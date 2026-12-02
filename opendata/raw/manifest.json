@@ -1,0 +1,315 @@
+{
+ "datagov": {
+  "5958": {
+   "source": "data.gov.tw",
+   "id": "5958",
+   "purpose": "各縣市警察局、分局、分駐（派出）所地址與座標（警政署）",
+   "files": [
+    {
+     "url": "https://www.tgos.tw/tgos/VirtualDir/Product/9927eb8a-efed-40c0-8bc4-83121ad6834a/1151106.zip",
+     "error": "HTTPError: HTTP Error 403: Forbidden"
+    }
+   ],
+   "time": "2026-12-02 23:46",
+   "status": "下載失敗"
+  },
+  "24419": {
+   "source": "data.gov.tw",
+   "id": "24419",
+   "purpose": "警政署所屬機關暨其所屬單位地址與座標（警政署）",
+   "files": [
+    {
+     "url": "https://www.tgos.tw/tgos/VirtualDir/Product/07d0b12c-8f61-45b1-a428-81d1c6468d21/1151106.zip",
+     "error": "HTTPError: HTTP Error 403: Forbidden"
+    }
+   ],
+   "time": "2026-12-02 23:46",
+   "status": "下載失敗"
+  },
+  "34102": {
+   "source": "data.gov.tw",
+   "id": "34102",
+   "purpose": "全國海嘯警報臺地址座標（警政署）",
+   "files": [
+    {
+     "url": "https://opdadm.moi.gov.tw/api/v1/no-auth/resource/api/dataset/A98A502C-C685-4683-91DB-46BA3029CCEE/resource/6C7AB13F-4B0E-4744-BB56-B33D9C05636A/download",
+     "file": "10805海嘯警報臺資料.csv",
+     "bytes": 42243,
+     "sha1": "91178459eb2e"
+    }
+   ],
+   "time": "2026-12-02 23:46",
+   "status": "ok"
+  },
+  "168341": {
+   "source": "data.gov.tw",
+   "id": "168341",
+   "purpose": "健保特約醫療院所名冊（健保署；取醫院，地址需定位）",
+   "files": [
+    {
+     "url": "https://info.nhi.gov.tw/api/iode0000s01/Dataset?rId=A21030000I-D2100G-001",
+     "file": "健保特約醫療院所名冊明細資料.csv",
+     "bytes": 4764712,
+     "sha1": "88414cd211b4"
+    }
+   ],
+   "time": "2026-12-02 23:46",
+   "status": "ok"
+  },
+  "128437": {
+   "source": "data.gov.tw",
+   "id": "128437",
+   "purpose": "桃園捷運車站出入口基本資料（桃園捷運公司）",
+   "files": [
+    {
+     "url": "https://opendata.tycg.gov.tw/api/dataset/6a201c67-0019-48c3-ad7a-ba78d19fa2c6/resource/211659b1-4fca-430f-88d8-823b4ca0703c/download",
+     "file": "StationExitList.xml.xml",
+     "bytes": 21418,
+     "sha1": "98860786f153"
+    }
+   ],
+   "time": "2026-12-02 23:47",
+   "status": "ok"
+  },
+  "128416": {
+   "source": "data.gov.tw",
+   "id": "128416",
+   "purpose": "臺北捷運車站無障礙設施資料（臺北捷運公司）",
+   "files": [
+    {
+     "url": "https://data.taipei/api/dataset/3c799405-4e44-40dd-b747-daed09e88cdb/resource/5d45ef49-d60d-4354-b634-8dcf7d28da07/download",
+     "file": "臺北捷運車站無障礙設施資料.csv",
+     "bytes": 27348,
+     "sha1": "e065358e4f1c"
+    }
+   ],
+   "time": "2026-12-02 23:47",
+   "status": "ok"
+  }
+ },
+ "tdx": {
+  "metro_station_TRTC": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/Station/TRTC",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 122
+  },
+  "metro_exit_TRTC": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationExit/TRTC",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 439
+  },
+  "metro_station_KRTC": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/Station/KRTC",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 39
+  },
+  "metro_exit_KRTC": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationExit/KRTC",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 155
+  },
+  "metro_station_TYMC": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/Station/TYMC",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 22
+  },
+  "metro_exit_TYMC": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationExit/TYMC",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 39
+  },
+  "metro_station_TMRT": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/Station/TMRT",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 18
+  },
+  "metro_exit_TMRT": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationExit/TMRT",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 29
+  },
+  "metro_station_KLRT": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/Station/KLRT",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 38
+  },
+  "metro_exit_KLRT": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationExit/KLRT",
+   "time": "2026-12-02 23:47",
+   "status": "HTTP 400"
+  },
+  "metro_station_NTDLRT": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/Station/NTDLRT",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 14
+  },
+  "metro_exit_NTDLRT": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationExit/NTDLRT",
+   "time": "2026-12-02 23:47",
+   "status": "HTTP 400"
+  },
+  "metro_station_NTMC": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/Station/NTMC",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 26
+  },
+  "metro_exit_NTMC": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationExit/NTMC",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 47
+  },
+  "metro_station_NTALRT": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/Station/NTALRT",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 9
+  },
+  "metro_exit_NTALRT": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationExit/NTALRT",
+   "time": "2026-12-02 23:47",
+   "status": "HTTP 400"
+  },
+  "metro_station_TRTCMG": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/Station/TRTCMG",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 4
+  },
+  "metro_exit_TRTCMG": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationExit/TRTCMG",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 4
+  },
+  "tra_station": {
+   "source": "TDX",
+   "path": "/v3/Rail/TRA/Station",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 245
+  },
+  "tra_exit": {
+   "source": "TDX",
+   "path": "/v3/Rail/TRA/StationExit",
+   "time": "2026-12-02 23:47",
+   "status": "ok",
+   "n": 245
+  },
+  "thsr_station": {
+   "source": "TDX",
+   "path": "/v2/Rail/THSR/Station",
+   "time": "2026-12-02 23:47",
+   "status": "HTTP 429"
+  },
+  "thsr_exit": {
+   "source": "TDX",
+   "path": "/v2/Rail/THSR/StationExit",
+   "time": "2026-12-02 23:47",
+   "status": "未執行（HTTP 429：額度用完或需要金鑰，後續停止）"
+  },
+  "metro_facility_TRTC": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationFacility/TRTC",
+   "time": "2026-12-02 23:47",
+   "status": "未執行（HTTP 429：額度用完或需要金鑰，後續停止）"
+  },
+  "metro_facility_KRTC": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationFacility/KRTC",
+   "time": "2026-12-02 23:47",
+   "status": "未執行（HTTP 429：額度用完或需要金鑰，後續停止）"
+  },
+  "metro_facility_TYMC": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationFacility/TYMC",
+   "time": "2026-12-02 23:47",
+   "status": "未執行（HTTP 429：額度用完或需要金鑰，後續停止）"
+  },
+  "metro_facility_TMRT": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationFacility/TMRT",
+   "time": "2026-12-02 23:47",
+   "status": "未執行（HTTP 429：額度用完或需要金鑰，後續停止）"
+  },
+  "metro_facility_KLRT": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationFacility/KLRT",
+   "time": "2026-12-02 23:47",
+   "status": "未執行（HTTP 429：額度用完或需要金鑰，後續停止）"
+  },
+  "metro_facility_NTDLRT": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationFacility/NTDLRT",
+   "time": "2026-12-02 23:47",
+   "status": "未執行（HTTP 429：額度用完或需要金鑰，後續停止）"
+  },
+  "metro_facility_NTMC": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationFacility/NTMC",
+   "time": "2026-12-02 23:47",
+   "status": "未執行（HTTP 429：額度用完或需要金鑰，後續停止）"
+  },
+  "metro_facility_NTALRT": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationFacility/NTALRT",
+   "time": "2026-12-02 23:47",
+   "status": "未執行（HTTP 429：額度用完或需要金鑰，後續停止）"
+  },
+  "metro_facility_TRTCMG": {
+   "source": "TDX",
+   "path": "/v2/Rail/Metro/StationFacility/TRTCMG",
+   "time": "2026-12-02 23:47",
+   "status": "未執行（HTTP 429：額度用完或需要金鑰，後續停止）"
+  },
+  "tra_facility": {
+   "source": "TDX",
+   "path": "/v3/Rail/TRA/StationFacility",
+   "time": "2026-12-02 23:47",
+   "status": "未執行（HTTP 429：額度用完或需要金鑰，後續停止）"
+  },
+  "thsr_facility": {
+   "source": "TDX",
+   "path": "/v2/Rail/THSR/StationFacility",
+   "time": "2026-12-02 23:47",
+   "status": "未執行（HTTP 429：額度用完或需要金鑰，後續停止）"
+  },
+  "air_airport": {
+   "source": "TDX",
+   "path": "/v2/Air/Airport",
+   "time": "2026-12-02 23:47",
+   "status": "未執行（HTTP 429：額度用完或需要金鑰，後續停止）"
+  }
+ },
+ "tdx_auth": "未註冊（次數有限）",
+ "updated": "2026-12-02 23:47"
+}

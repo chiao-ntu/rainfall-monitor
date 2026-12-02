@@ -1,0 +1,107 @@
+{
+ "help": "",
+ "success": true,
+ "result": {
+  "categoryService": "E00",
+  "categoryDataset": "A",
+  "datasetId": 5958,
+  "identifier": "",
+  "title": "各縣(市)警察(分)局暨所屬分駐(派出)所地址資料",
+  "description": "全國各警察局、警察分局、分駐所及派出所之所在地址及聯絡電話等資訊",
+  "type": "api",
+  "license": "1",
+  "cost": "free",
+  "dataProvider": "bannanng30",
+  "publisherOID": "2.16.886.101.20003.20001.20001",
+  "publisherContactName": "王琇慧",
+  "publisherContactPhone": "23931791#6122",
+  "publisherContactEmail": "shaochen@npa.gov.tw,vibe@npa.gov.tw,moi1844@moi.gov.tw,od@moi.gov.tw",
+  "updateFrequency": {
+   "regularupdate": "2"
+  },
+  "dataQuality": "無(白名單)",
+  "coverageStartedDate": "",
+  "coverageEndedDate": "1900-01-01",
+  "publishedDate": "2014-03-13",
+  "modifiedDate": "2026-11-06 15:54:05",
+  "spatialCoverage": "",
+  "language": "zh",
+  "relatedUrl": "https://www.tgos.tw/MDE/MetaData/CRUD/ViewMetaData?GUID=49351b88-cd5e-44ab-8c09-6b3d7464c53d&VIEW_TYPE=only&SOURCE=1",
+  "notes": "",
+  "apiDocUrl": "",
+  "distribution": [
+   {
+    "resourceDescription": "各縣(市)警察(分)局暨所屬分駐(派出)所地址資料",
+    "resourceField": [
+     {
+      "name": "中文單位名稱",
+      "description": ""
+     },
+     {
+      "name": "英文單位名稱",
+      "description": ""
+     },
+     {
+      "name": "郵遞區號",
+      "description": ""
+     },
+     {
+      "name": "地址",
+      "description": ""
+     },
+     {
+      "name": "電話",
+      "description": ""
+     },
+     {
+      "name": "POINT_X",
+      "description": ""
+     },
+     {
+      "name": "POINT_Y",
+      "description": ""
+     }
+    ],
+    "qcLevel": "",
+    "resourceFormat": "CSV",
+    "resourceCharacterEncoding": "UTF-8",
+    "resourceQualityCheckTime": "2026-12-01 08:10:07",
+    "resourceDownloadUrl": "https://www.tgos.tw/tgos/VirtualDir/Product/9927eb8a-efed-40c0-8bc4-83121ad6834a/1151106.zip",
+    "resourceAmount": 0,
+    "resourceNotes": "",
+    "resourceRequestMethod": "",
+    "resourceOasUrl": "",
+    "resourceRequestParameters": [],
+    "resourcePathParameters": []
+   }
+  ],
+  "keyword": [
+   "警政署、派出所"
+  ],
+  "en": {
+   "title": "Police (branch) bureau and its resident (outpost) address information for each county (city).",
+   "description": "Provide the address information of police stations and their subordinate branch offices in each county (city).",
+   "publisherContactName": "王琇慧",
+   "publisherContactPhone": "23931791#6122",
+   "publisherContactEmail": [
+    "shaochen@npa.gov.tw",
+    "vibe@npa.gov.tw",
+    "moi1844@moi.gov.tw",
+    "od@moi.gov.tw"
+   ],
+   "updateFrequency": "Irregular updates",
+   "cost": "free",
+   "keyword": [
+    "Bureau of Police Affairs",
+    "Police station"
+   ],
+   "resources": [
+    {
+     "description": "Police (branch) station addresses of each county (city)",
+     "fieldDesc": "Chinese unit name、English unit name、Postal code、Address、Phone、POINT_X、POINT_Y",
+     "note": ""
+    }
+   ]
+  }
+ }
+}

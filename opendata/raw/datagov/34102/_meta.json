@@ -1,0 +1,106 @@
+{
+ "help": "",
+ "success": true,
+ "result": {
+  "categoryService": "E00",
+  "categoryDataset": "A",
+  "datasetId": 34102,
+  "identifier": "",
+  "title": "全國海嘯警報臺地址座標資訊",
+  "description": "依所屬單位分類，提供海嘯警報臺設置地點及座標資料",
+  "type": "api",
+  "license": "1",
+  "cost": "free",
+  "dataProvider": "bannanng30",
+  "publisherOID": "2.16.886.101.20003.20001.20001",
+  "publisherContactName": "王琇慧",
+  "publisherContactPhone": "02-23931791#6122",
+  "publisherContactEmail": "vibe@npa.gov.tw",
+  "updateFrequency": {
+   "regularupdate": "2"
+  },
+  "dataQuality": "G",
+  "coverageStartedDate": "",
+  "coverageEndedDate": "1900-01-01",
+  "publishedDate": "2016-08-10",
+  "modifiedDate": "2025-12-02 11:34:21",
+  "spatialCoverage": "",
+  "language": "zh",
+  "relatedUrl": "https://www.tgos.tw/MDE/MetaData/CRUD/ViewMetaData?GUID=08e7cb05-8f01-4d7b-8e5e-023f341b895c&VIEW_TYPE=only&SOURCE=1",
+  "notes": "X座標：二度分帶X座標(TWD97)\r\nY座標：二度分帶Y座標(TWD97)\r\n",
+  "apiDocUrl": "",
+  "distribution": [
+   {
+    "resourceDescription": "10805海嘯警報臺資料",
+    "resourceField": [
+     {
+      "name": "警察局",
+      "description": ""
+     },
+     {
+      "name": "站臺名稱",
+      "description": ""
+     },
+     {
+      "name": "站臺地址",
+      "description": ""
+     },
+     {
+      "name": "有無語音廣播功能",
+      "description": ""
+     },
+     {
+      "name": "遙控或人工",
+      "description": ""
+     },
+     {
+      "name": "X座標",
+      "description": "",
+      "uri": "api/Resource/WaterResources/LandSubsidenceBasicInformation/X3826"
+     },
+     {
+      "name": "Y座標",
+      "description": "",
+      "uri": "api/Resource/WaterResources/LandSubsidenceBasicInformation/Y3826"
+     }
+    ],
+    "qcLevel": "",
+    "resourceFormat": "CSV",
+    "resourceCharacterEncoding": "UTF-8",
+    "resourceQualityCheckTime": "2026-06-02 03:19:07",
+    "resourceDownloadUrl": "https://opdadm.moi.gov.tw/api/v1/no-auth/resource/api/dataset/A98A502C-C685-4683-91DB-46BA3029CCEE/resource/6C7AB13F-4B0E-4744-BB56-B33D9C05636A/download",
+    "resourceAmount": 0,
+    "resourceNotes": "",
+    "resourceRequestMethod": "",
+    "resourceOasUrl": "",
+    "resourceRequestParameters": [],
+    "resourcePathParameters": []
+   }
+  ],
+  "keyword": [
+   "海嘯",
+   "AI-Ready Data 詮釋資料框架指標"
+  ],
+  "en": {
+   "title": "National Tsunami Warning Center Address Coordinates Information",
+   "description": "Provide national tsunami warning station coordinates.",
+   "publisherContactName": "王琇慧",
+   "publisherContactPhone": "02-23931791#6122",
+   "publisherContactEmail": [
+    "vibe@npa.gov.tw"
+   ],
+   "updateFrequency": "Irregular updates",
+   "cost": "free",
+   "keyword": [
+    "National Tsunami Warning Center Address Coordinate Information"
+   ],
+   "resources": [
+    {
+     "description": "10805 Tsunami Warning Center Data",
+     "fieldDesc": "Police station、Station name、Station address、Does it have a voice broadcast function?、Remote control or manual.、X coordinate、Y coordinate",
+     "note": ""
+    }
+   ]
+  }
+ }
+}

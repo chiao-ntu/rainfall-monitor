@@ -1,0 +1,125 @@
+{
+ "help": "",
+ "success": true,
+ "result": {
+  "categoryService": "A00",
+  "categoryDataset": "A",
+  "datasetId": 128437,
+  "identifier": "",
+  "title": "桃園捷運車站出入口基本資料",
+  "description": "提供桃園捷運車站出入口基本資料",
+  "type": "api",
+  "license": "1",
+  "cost": "free",
+  "dataProvider": "hapsburg",
+  "publisherOID": "2.16.886.101.90030.20002.20042",
+  "publisherContactName": "曾兆辰",
+  "publisherContactPhone": "03-283-8888#88479",
+  "publisherContactEmail": "88012300@mail.tycg.gov.tw",
+  "updateFrequency": {
+   "regularupdate": "2"
+  },
+  "dataQuality": "S",
+  "coverageStartedDate": "",
+  "coverageEndedDate": "",
+  "publishedDate": "2020-07-15",
+  "modifiedDate": "2026-11-21 10:09:19",
+  "spatialCoverage": "",
+  "language": "zh",
+  "relatedUrl": "",
+  "notes": "桃園市政府資料開放平台OAS標準之API說明文件：https://data.tycg.gov.tw/v2/api-docs\nSwagger產生API說明頁面網址：https://data.tycg.gov.tw/opendata/api-docs",
+  "apiDocUrl": "",
+  "distribution": [
+   {
+    "resourceDescription": "StationExitList.xml",
+    "resourceField": [
+     {
+      "name": "StationID",
+      "description": "車站代碼"
+     },
+     {
+      "name": "StationName",
+      "description": "車站名稱"
+     },
+     {
+      "name": "ExitID",
+      "description": "出入口代碼"
+     },
+     {
+      "name": "ExitName",
+      "description": "出入口名稱"
+     },
+     {
+      "name": "ExitPosition",
+      "description": " 出入口座標"
+     },
+     {
+      "name": "LocationDescription",
+      "description": "地址描述"
+     },
+     {
+      "name": "Stair",
+      "description": "是否有樓梯"
+     },
+     {
+      "name": "Escalator",
+      "description": "是否有電扶梯0沒有;1雙向;2出站;3入站"
+     },
+     {
+      "name": "Elevator",
+      "description": "是否有電梯"
+     },
+     {
+      "name": "SrcUpdateTime",
+      "description": "來源端資料更新時間",
+      "uri": "api/Commonality/Time/TimeAttributes/Datetimewithtimezone"
+     },
+     {
+      "name": "UpdateTime",
+      "description": "平台資料更新時間",
+      "uri": "api/Commonality/Time/TimeAttributes/Datetimewithtimezone"
+     },
+     {
+      "name": "VersionID",
+      "description": "資料版本編號"
+     }
+    ],
+    "qcLevel": "",
+    "resourceFormat": "XML",
+    "resourceCharacterEncoding": "UTF-8",
+    "resourceQualityCheckTime": "2026-09-30 17:39:41",
+    "resourceDownloadUrl": "https://opendata.tycg.gov.tw/api/dataset/6a201c67-0019-48c3-ad7a-ba78d19fa2c6/resource/211659b1-4fca-430f-88d8-823b4ca0703c/download",
+    "resourceAmount": "",
+    "resourceNotes": "",
+    "resourceRequestMethod": "",
+    "resourceOasUrl": "",
+    "resourceRequestParameters": [],
+    "resourcePathParameters": []
+   }
+  ],
+  "keyword": [
+   "出入口",
+   "捷運站",
+   "桃園捷運"
+  ],
+  "en": {
+   "title": "Taoyuan MRT station entrance and exit basic information",
+   "description": "Provide basic information on Taoyuan MRT station entrances and exits.",
+   "publisherContactName": "曾兆辰",
+   "publisherContactPhone": "03-283-8888#88479",
+   "publisherContactEmail": [
+    "88012300@mail.tycg.gov.tw"
+   ],
+   "updateFrequency": "Irregular updates",
+   "cost": "free",
+   "notes": "Taoyuan City Government Open Data Platform OAS Standard API Documentation: https://data.tycg.gov.tw/v2/api-docsURL for the Swagger-generated API documentation page: https://data.tycg.gov.tw/opendata/api-docs",
+   "resources": [
+    {
+     "description": "Basic information about the entry and exit of the Taoyuan MRT station",
+     "fieldDesc": "StationID、 StationName、 ExitID、 ExitName、 ExitPosition、 LocationDescription、 Stair、 Escalator、 Elevator、 SrcUpdateTime、 UpdateTime、 VersionID",
+     "note": ""
+    }
+   ]
+  }
+ }
+}

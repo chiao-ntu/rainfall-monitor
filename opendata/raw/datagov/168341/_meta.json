@@ -1,0 +1,124 @@
+{
+ "help": "",
+ "success": true,
+ "result": {
+  "categoryService": "B00",
+  "categoryDataset": "A",
+  "datasetId": 168341,
+  "identifier": "A21030000I-D2100G",
+  "title": "健保特約醫療院所名冊",
+  "description": "健保特約醫療院所名冊明細資料",
+  "type": "api",
+  "license": "1",
+  "cost": "free",
+  "dataProvider": "grace10055",
+  "publisherOID": "2.16.886.101.20003.20065.20022",
+  "publisherContactName": "張先生",
+  "publisherContactPhone": "2647",
+  "publisherContactEmail": "A200052@nhi.gov.tw",
+  "updateFrequency": {
+   "regularupdate": "1",
+   "Frequency": "1",
+   "unittime": "日"
+  },
+  "dataQuality": "G",
+  "coverageStartedDate": "2024-04-15",
+  "coverageEndedDate": "2910-12-31",
+  "publishedDate": "2024-04-22",
+  "modifiedDate": "2026-12-02 07:05:22",
+  "spatialCoverage": "臺灣",
+  "language": "zh",
+  "relatedUrl": "",
+  "notes": "「權屬別名稱」資料係依衛生福利部醫事司定義\r\n相關欄位定義可參考https://schema.gov.tw/lists/157#HOSP_CNT_TYPE\r\n授權說明網址: https://info.nhi.gov.tw/IODE0000/IODE0000S06 \r\nOAS標準之API說明文件：https://info.nhi.gov.tw/IODE0000/openapi.json \r\n本資料集編碼(resource_id)：A21030000I-D2100G-001（檔案更新時間：2026-12-02 07:00:42）",
+  "apiDocUrl": "",
+  "distribution": [
+   {
+    "resourceDescription": "健保特約醫療院所名冊明細資料",
+    "resourceField": [
+     {
+      "name": "分區業務組別代碼",
+      "description": "",
+      "uri": "api/HealthInsurance/medicalmanagement/medicalinstitution/BRANCHID"
+     },
+     {
+      "name": "醫事機構代碼",
+      "description": "",
+      "uri": "api/HealthInsurance/medicalmanagement/medicalinstitution/HOSPID"
+     },
+     {
+      "name": "權屬別名稱",
+      "description": ""
+     },
+     {
+      "name": "醫事機構名稱",
+      "description": ""
+     },
+     {
+      "name": "機構地址",
+      "description": ""
+     },
+     {
+      "name": "電話區域號碼",
+      "description": ""
+     },
+     {
+      "name": "電話號碼",
+      "description": ""
+     },
+     {
+      "name": "特約類別",
+      "description": "",
+      "uri": "api/HealthInsurance/medicalmanagement/medicalinstitution/HOSPCNTTYPE"
+     },
+     {
+      "name": "型態別代碼",
+      "description": ""
+     },
+     {
+      "name": "醫事機構種類",
+      "description": ""
+     },
+     {
+      "name": "終止合約或歇業日期",
+      "description": ""
+     },
+     {
+      "name": "原始合約起始日期",
+      "description": ""
+     }
+    ],
+    "qcLevel": "",
+    "resourceFormat": "CSV",
+    "resourceCharacterEncoding": "UTF-8",
+    "resourceQualityCheckTime": "2026-12-02 15:44:36",
+    "resourceDownloadUrl": "https://info.nhi.gov.tw/api/iode0000s01/Dataset?rId=A21030000I-D2100G-001",
+    "resourceAmount": "",
+    "resourceNotes": "",
+    "resourceRequestMethod": "",
+    "resourceOasUrl": "",
+    "resourceRequestParameters": [],
+    "resourcePathParameters": []
+   }
+  ],
+  "keyword": [],
+  "en": {
+   "title": "The list of contracted medical institutions under the National Health Insurance program",
+   "description": "Health Insurance Contracted Medical Institutions List Details",
+   "publisherContactName": "張先生",
+   "publisherContactPhone": "2647",
+   "publisherContactEmail": [
+    "A200052@nhi.gov.tw"
+   ],
+   "updateFrequency": "Every 1 day",
+   "cost": "free",
+   "notes": "Authorization Description URL: https://info.nhi.gov.tw/IODE0000/IODE0000S06API documentation for OAS standards: https://info.nhi.gov.tw/IODE0000/openapi.jsonThis dataset code (resource_id): A21030000I-D2100G (File update time: 2024-04-22 16:59:05)",
+   "resources": [
+    {
+     "description": "The detailed information of the contracted medical institutions of the National Health Insurance.",
+     "fieldDesc": "Regional business unit code、Medical institution code、Name of medical institution、Organization address、Area code、Phone number、Special category、Type code、Types of healthcare institutions、Termination of contract or closure date、Opening status、Original contract start date",
+     "note": ""
+    }
+   ]
+  }
+ }
+}

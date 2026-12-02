@@ -1,0 +1,159 @@
+{
+ "help": "",
+ "success": true,
+ "result": {
+  "categoryService": "A00",
+  "categoryDataset": "A",
+  "datasetId": 128416,
+  "identifier": "",
+  "title": "臺北捷運車站無障礙設施資料",
+  "description": "臺北捷運車站各種無障礙設施設置情形資料",
+  "type": "api",
+  "license": "1",
+  "cost": "free",
+  "dataProvider": "e21947",
+  "publisherOID": "2.16.886.101.90003.20002.20047",
+  "publisherContactName": "莊菁菁",
+  "publisherContactPhone": "02-25363001#8670",
+  "publisherContactEmail": "e28818@metro.taipei",
+  "updateFrequency": {
+   "regularupdate": "2"
+  },
+  "dataQuality": "G",
+  "coverageStartedDate": "2018-06-12",
+  "coverageEndedDate": "",
+  "publishedDate": "2018-06-12",
+  "modifiedDate": "2026-10-13 20:15:12",
+  "spatialCoverage": "",
+  "language": "zh",
+  "relatedUrl": "無",
+  "notes": "",
+  "apiDocUrl": "",
+  "distribution": [
+   {
+    "resourceDescription": "臺北捷運車站無障礙設施資料",
+    "resourceField": [
+     {
+      "name": "Line",
+      "description": ""
+     },
+     {
+      "name": "Station_Number",
+      "description": ""
+     },
+     {
+      "name": "Station_Name",
+      "description": ""
+     },
+     {
+      "name": "Station_Form",
+      "description": ""
+     },
+     {
+      "name": "PAO",
+      "description": ""
+     },
+     {
+      "name": "Elevator_and_Wheelchair_Ramps",
+      "description": ""
+     },
+     {
+      "name": "Ticket_Gates_for_the_Disabled",
+      "description": ""
+     },
+     {
+      "name": "Toilet_Facilities_for_Disabled",
+      "description": ""
+     },
+     {
+      "name": "Reserved_Spaces_for_Wheelchairs",
+      "description": ""
+     },
+     {
+      "name": "Doors_Open_Side",
+      "description": ""
+     },
+     {
+      "name": "Elevator",
+      "description": ""
+     },
+     {
+      "name": "Anti_slip_Strips",
+      "description": ""
+     },
+     {
+      "name": "Train_Destination_Announcements",
+      "description": ""
+     },
+     {
+      "name": "Public_Address_System",
+      "description": ""
+     },
+     {
+      "name": "Priority_Seats_for_Visually_Impaired_Passengers",
+      "description": ""
+     },
+     {
+      "name": "Tactile_Guide_Paths_quantity",
+      "description": ""
+     },
+     {
+      "name": "Passenger_Information_Display_Systems_count",
+      "description": "",
+      "uri": "api/BudgetAccountingandStatistics/BudgetandAccounting/GeneralFundBudgetandAccounting/Quantity"
+     },
+     {
+      "name": "door_indicator_light_count",
+      "description": "",
+      "uri": "api/BudgetAccountingandStatistics/BudgetandAccounting/GeneralFundBudgetandAccounting/Quantity"
+     },
+     {
+      "name": "Train_Passenger_Information_Systems_quantity",
+      "description": "",
+      "uri": "api/BudgetAccountingandStatistics/BudgetandAccounting/GeneralFundBudgetandAccounting/Quantity"
+     },
+     {
+      "name": "1999_Sign_Language_Service_quantity",
+      "description": "",
+      "uri": "api/BudgetAccountingandStatistics/BudgetandAccounting/GeneralFundBudgetandAccounting/Quantity"
+     }
+    ],
+    "qcLevel": "",
+    "resourceFormat": "CSV",
+    "resourceCharacterEncoding": "BIG5",
+    "resourceQualityCheckTime": "2026-12-02 03:58:29",
+    "resourceDownloadUrl": "https://data.taipei/api/dataset/3c799405-4e44-40dd-b747-daed09e88cdb/resource/5d45ef49-d60d-4354-b634-8dcf7d28da07/download",
+    "resourceAmount": "",
+    "resourceNotes": "",
+    "resourceRequestMethod": "",
+    "resourceOasUrl": "",
+    "resourceRequestParameters": [],
+    "resourcePathParameters": []
+   }
+  ],
+  "keyword": [
+   "無障礙設施"
+  ],
+  "en": {
+   "title": "Information on Taipei MRT station accessibility facilities",
+   "description": "Information about the installation of various barrier-free facilities at Taipei MRT stations",
+   "publisherContactName": "莊菁菁",
+   "publisherContactPhone": "02-25363001#8670",
+   "publisherContactEmail": [
+    "e28818@metro.taipei"
+   ],
+   "updateFrequency": "Irregular updates",
+   "cost": "free",
+   "keyword": [
+    "Accessible facilities"
+   ],
+   "resources": [
+    {
+     "description": "",
+     "fieldDesc": "Serial number/number、County/city code、Address - Administrative Area Code、Route、Station number、Serial Number / Registration Number、Station name、Station type、Inquiry desk、Elevator/Accessible ramp location、Accessible gate location、Accessible toilet location、Priority wheelchair access area for train carriages、Train door opening direction、Blind Passenger Guidance、Priority seat for visually impaired.、Tactile paving、Is there a 1999 sign language video service?",
+     "note": ""
+    }
+   ]
+  }
+ }
+}
