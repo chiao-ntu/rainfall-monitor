@@ -1,13 +1,18 @@
 {
  "fp": "cb1e96d631f82184",
  "first_seen": "2026-12-13T04:31",
- "last_checked": "2026-12-13T06:31",
- "stale": false,
+ "last_checked": "2026-12-13T07:47",
+ "stale": true,
  "stale_events": [
   {
    "fp": "87cb1cbff7153073",
    "since": "2026-11-13T04:25",
    "detected": "2026-11-13T15:25"
+  },
+  {
+   "fp": "cb1e96d631f82184",
+   "since": "2026-12-13T04:31",
+   "detected": "2026-12-13T07:47"
   }
  ]
 }
