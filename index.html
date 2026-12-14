@@ -23,7 +23,8 @@
     static now(){ return realNow() + off; }
   }
   window.Date = VDate;
-  window._REPLAY = {stem: q.slice(0,10), q: q,
+  var _v = new URLSearchParams(location.search).get('view');
+  window._REPLAY = {stem: q.slice(0,10), q: q, view: (_v && /^(today|past[0-8])$/.test(_v)) ? _v : '',
                     setNow: function(ms){ off = ms - realNow(); },
                     realNow: realNow};
 })();
@@ -12253,9 +12254,9 @@ function _replayAux(tasks){
       _fillReplayPicker();
       //  回看時，校驗面板直接切到「單日＝回看那一天」：地圖是當時的預報，表格是那天實際的校驗
       if(window._REPLAY){
-        const e = _rpEntries().find(x=>x.stem === window._REPLAY.stem);
+        const sd = _replayShownDate();
         const vd = document.getElementById('vf-days'), vt = document.getElementById('vf-date');
-        if(e && vd && vt){ vd.value = '1'; vt.value = e.date; }
+        if(sd && vd && vt){ vd.value = '1'; vt.value = sd; }
       }
     }catch(e){ console.warn('回看索引讀取失敗（尚無回看快照）', e.message); }
   })();
@@ -12264,6 +12265,14 @@ function _replayAux(tasks){
   window.ETR2_NOW_TIME = ''; window.TYPHOON_NOW_TIME = '';
   window.WIND_HIST = {}; window.ENV_HIST = {};
   return [tasks[0], idxTask];
+}
+//  回看畫面「指的是哪一天」：一般＝快照當天；全日實測＝快照前一天
+function _replayShownDate(){
+  const R = window._REPLAY; if(!R) return null;
+  const e = _rpEntries().find(x=>x.stem === R.stem); if(!e) return null;
+  if(R.view !== 'past0') return e.date;
+  const d = new Date(e.date + 'T00:00:00'); d.setDate(d.getDate() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 function _rpEntries(){
   const m = ((window.REPLAY_INDEX || {}).maps) || {};
@@ -12275,7 +12284,7 @@ function _fillReplayPicker(){
   const es = _rpEntries();
   if(!es.length){ row.style.display = 'none'; return; }
   const dates = [...new Set(es.map(e=>e.date))].sort().reverse();
-  const cur = window._REPLAY ? (es.find(e=>e.stem === window._REPLAY.stem) || {}).date : null;
+  const cur = _replayShownDate();
   const vfd = (document.getElementById('vf-date') || {}).value;
   sel.innerHTML = dates.map(d=>{
     const [y, mo, dd] = d.split('-');
@@ -12290,10 +12299,17 @@ function _fillReplaySlots(){
   const sel = document.getElementById('rp-slot'), ds = document.getElementById('rp-date');
   if(!sel || !ds) return;
   const es = _rpEntries().filter(e=>e.date === ds.value);
-  sel.innerHTML = es.map(e=>`<option value="${e.stem}">${e.slot} 版</option>`).join('');
-  const cur = window._REPLAY && es.find(e=>e.stem === window._REPLAY.stem);
+  // ★ 「全日實測」：那一天的雨量要等隔天才完整 → 用隔天 05:30 版、切到「昨天」視窗
+  const nd = new Date(ds.value + 'T00:00:00'); nd.setDate(nd.getDate() + 1);
+  const nds = `${nd.getFullYear()}-${String(nd.getMonth()+1).padStart(2,'0')}-${String(nd.getDate()).padStart(2,'0')}`;
+  const nx = _rpEntries().find(e=>e.date === nds && e.slot === '05:30');
+  sel.innerHTML = es.map(e=>`<option value="${e.stem}">${e.slot} 版</option>`).join('')
+    + (nx ? `<option value="${nx.stem}|past0">全日實測（隔天 05:30 版）</option>` : '');
+  const R = window._REPLAY;
+  const curV = R ? (R.stem + (R.view ? '|' + R.view : '')) : null;
   const p05 = es.find(e=>e.slot === '05:30');
-  sel.value = cur ? cur.stem : (p05 ? p05.stem : (es[0] || {}).stem);
+  sel.value = (curV && [...sel.options].some(o=>o.value === curV)) ? curV
+            : (p05 ? p05.stem : (sel.options[0] || {}).value);
 }
 function _syncReplayDate(){
   const vfd = (document.getElementById('vf-date') || {}).value, ds = document.getElementById('rp-date');
@@ -12301,25 +12317,37 @@ function _syncReplayDate(){
   if([...ds.options].some(o=>o.value === vfd)){ ds.value = vfd; _fillReplaySlots(); }
 }
 function _replayUrl(){
-  const stem = (document.getElementById('rp-slot') || {}).value;
+  const [stem, view] = String((document.getElementById('rp-slot') || {}).value || '').split('|');
   const e = _rpEntries().find(x=>x.stem === stem);
   if(!e) return null;
   const mm = String(e.generated_at || '').slice(14, 16) || '30';
   const u = new URL(location.href);
   u.searchParams.set('replay', stem + mm);
+  if(view) u.searchParams.set('view', view); else u.searchParams.delete('view');
   return u.toString();
+}
+//  回看網址帶 view=past0 時，載入後直接切到那個視窗（「全日實測」用）
+function _replayView(){
+  if(!window._REPLAY) return null;
+  const v = new URLSearchParams(location.search).get('view') || '';
+  return /^(today|past[0-8])$/.test(v) ? v : null;
 }
 function _goReplay(){ const u = _replayUrl(); if(u) location.href = u; }
 function _showReplayBar(){
   if(!window._REPLAY || document.getElementById('replay-bar')) return;
   const g = String(window._REPLAY.genAt || '');
-  const lab = g ? `${+g.slice(5,7)}/${+g.slice(8,10)} ${g.slice(11,16)}` : window._REPLAY.stem;
+  let lab = g ? `${+g.slice(5,7)}/${+g.slice(8,10)} ${g.slice(11,16)}` : window._REPLAY.stem;
+  if(window._REPLAY.view === 'past0' && g){
+    const pd = new Date(g.slice(0,10) + 'T00:00:00'); pd.setDate(pd.getDate() - 1);
+    lab = `${pd.getMonth()+1}/${pd.getDate()} 全日實測（取自 ${lab}`;
+    lab += '）';
+  }
   const u = new URL(location.href); u.searchParams.delete('replay');
   document.body.insertAdjacentHTML('beforeend',
     `<div id="replay-bar" style="position:fixed;left:50%;bottom:10px;transform:translateX(-50%);
       z-index:2000;background:rgba(60,40,6,.92);border:1px solid #c8962a;border-radius:16px;
       padding:5px 14px;font-size:12px;color:#ffe2a0;white-space:nowrap">
-      回看中：${lab} 版的系統資料（雷達、逐時觀測等即時圖層，以及氣溫、潮汐、浪高預報不顯示）
+      回看中：${lab}${window._REPLAY.view === 'past0' ? '' : ' 版'}的系統資料（雷達、逐時觀測等即時圖層，以及氣溫、潮汐、浪高預報不顯示）
       <a href="${u.toString()}" style="color:#9fd8ff;margin-left:10px">回到即時</a></div>`);
 }
 async function tryLoadLive(){
@@ -13509,7 +13537,7 @@ function init(){
     buildFuture1hBtns();
     buildDayBtns();
     try{ _fillNavSelects(); }catch(e){}
-    setWin('today');   // 預設顯示今天（觀測至今+預測補滿24h）
+    setWin(_replayView() || 'today');   // 預設顯示今天（觀測至今+預測補滿24h）；回看「全日實測」切到昨天
   });
   // 資料每 10 分鐘更新一輪（雷達與觀測），故前端也縮短輪詢間隔
   //  回看時不輪詢（輪詢只會再讀一次同一份快照；即時資料不能混進回看畫面）
