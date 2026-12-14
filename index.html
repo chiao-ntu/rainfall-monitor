@@ -1436,7 +1436,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-14T02:00Z';
+const FORMOSA_BUILD = '2026-12-14T03:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -6692,6 +6692,8 @@ const BLEND_BLOCK = new Set(['cma', 'icon']);
 const FAKE_CEIL_RATIO = 0.1081;   // 警戒值 × 此值＝偽造公式的理論上限
 const FAKE_CORR_MIN   = 0.25;     // 實測：偽造 +0.36~+0.50、真實 -0.24~-0.05
 const FAKE_MED_MIN    = 0.01;     // 乾日全為 0 時不判（沒東西可判）
+const FAKE_ALLPOS_MIN = 0.95;     // 有警戒值鄉鎮中「48h 每段都 >0」的比例（偽造 1.00）
+const FAKE_MEANRATIO_MIN = 0.015; // 6h 平均／警戒值 的鄉鎮中位數（偽造 0.035–0.040、真實 ≤0.006）
 let _FAKE_BLOCK = new Set();      // 本輪判定為合成資料的模式（前端自行量測）
 let _FAKE_WHY = {};
 let _FAKE_SUSPECT = {};           // 總量離譜但未排除者（需人工判斷）
@@ -6740,7 +6742,7 @@ function detectSynthetic(towns){
   keys.forEach(k=>{
     const f = MODEL_FIELD[k];
     const av=[], mn=[], rat=[];
-    let nWithAlert=0, posWithAlert=0, nNoAlert=0, zeroNoAlert=0;
+    let nWithAlert=0, posWithAlert=0, nNoAlert=0, zeroNoAlert=0, allPos=0;
     (towns||[]).forEach(t=>{
       const a = t[f];
       if(!Array.isArray(a) || a.length < 8) return;
@@ -6750,6 +6752,7 @@ function detectSynthetic(towns){
       const sum = vals.reduce((x,y)=>x+y,0);
       if(t.alert_val > 0){
         nWithAlert++; if(sum > 0) posWithAlert++;
+        if(vals.every(v=>v > 0)) allPos++;
         av.push(t.alert_val); mn.push(sum/vals.length); rat.push(mx/t.alert_val);
       }else{
         nNoAlert++; if(mx === 0) zeroNoAlert++;
@@ -6760,8 +6763,19 @@ function detectSynthetic(towns){
     const rs = rat.slice().sort((x,y)=>x-y);
     const med = rs[Math.floor(rs.length/2)];
     const r = _corrXY(av, mn);
+    // ★★ 2026-12-14 誤判修正（使用者：「北部雨量 FORMOSA 反而下降、F-c 才正常」）：
+    //   原本只看「與警戒值正相關＋最大值全在 0.108×警戒值以下」。乾季或東北季風小雨時，
+    //   真實模式也全在這個上限底下（雨本來就小），而迎風山區警戒值高、雨也多 → 正相關。
+    //   12/09 起 ECMWF、GFS、AIFS、GEM 幾乎每天被當成偽造資料踢掉；12/13–14 只剩
+    //   Météo-France 一個成員 → FORMOSA 直接等於 Météo-France（連 CWA 都沒進去，
+    //   因為只剩一個成員時融合提早結束）。42 天 05:30 版裡有 15 天被誤判。
+    //   偽造公式還有兩個真實資料不會有的特徵，改為三者同時成立才判定：
+    //     ‧ 每個有警戒值的鄉鎮、48 小時 8 段全部 >0（偽造 100%；真實最高 AIFS 98%，其他 ≤37%）
+    //     ‧ 鄉鎮 6h 平均雨量／警戒值 的中位數 ≥ 0.015（偽造 0.035–0.040；真實 80 份快照最高 0.006）
+    const _mr = mn.map((v, i)=>v / av[i]).sort((x, y)=>x - y)[Math.floor(mn.length / 2)];
     if(r > FAKE_CORR_MIN && med > FAKE_MED_MIN
-       && rat.every(x=>x <= FAKE_CEIL_RATIO)){
+       && rat.every(x=>x <= FAKE_CEIL_RATIO)
+       && allPos >= nWithAlert * FAKE_ALLPOS_MIN && _mr >= FAKE_MEANRATIO_MIN){
       blocked.add(k);
       why[k] = `與警戒值相關 ${r.toFixed(2)}、最大值全數 ≤ 警戒值×${FAKE_CEIL_RATIO}`;
       return;

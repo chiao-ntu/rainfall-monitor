@@ -6619,6 +6619,7 @@ CWA_PNG_WINDOWS = []
 #    平日 4 報：05、11、17、23 時
 #    加強作業期間另加 02、08、14、20 時，共 8 報
 CWA_QPF_SLOTS = (2, 5, 8, 11, 14, 17, 20, 23)
+CWA_ROUTINE_SLOTS = (5, 11, 17, 23)
 
 
 def cwa_gap_windows(prev, cur_issued, first_start, now_h):
@@ -6669,9 +6670,24 @@ def cwa_issue_slot(sent):
     if not sent:
         return None
     try:
-        t = _tpe_naive(sent) + timedelta(minutes=30)
+        t0 = _tpe_naive(sent)
+        t = t0 + timedelta(minutes=30)
     except Exception:
         return None
+    # ★★ 2026-12-14：官方會「提早送」—— 12/13 那一報 Sent 04:20、標題寫發布 05:30。
+    #   舊規則取「≤ Sent+30 分的最後一個班次」→ 02 時（加強作業班次），整組有效時間錯位 3 小時。
+    #   改為：先找離 Sent 最近的常態班次（05/11/17/23 時 :30），相差 150 分鐘內就是它；
+    #   找不到才退回舊規則（加強作業期間的 02/08/14/20 時）。
+    _best_r, _gap = None, None
+    for dd in (-1, 0, 1):
+        d0 = (t0 + timedelta(days=dd)).replace(minute=0, second=0, microsecond=0)
+        for h in CWA_ROUTINE_SLOTS:
+            c = d0.replace(hour=h)
+            g = abs((c + timedelta(minutes=30) - t0).total_seconds())
+            if _gap is None or g < _gap:
+                _best_r, _gap = c, g
+    if _gap is not None and _gap <= 150 * 60:
+        return _best_r
     best = None
     for dd in (-1, 0):
         d0 = (t + timedelta(days=dd)).replace(minute=0, second=0, microsecond=0)
@@ -6858,17 +6874,21 @@ def fetch_cwa_routine_qpf(now_tpe):
                 #   「發布 05:30／有效 08:00~20:00、20:00~08:00、08:00~20:00、20:00~08:00」
                 #   → 起點＝班次 + 3 小時 + 12h×序。原本用「班次 + 12h×序」，整組時段早了 3 小時。
                 #   以標題文字為準（OCR）；讀不到或不合理才用規則，兩者不一致時記錄並採標題。
-                _win_start = (_issue + timedelta(hours=CWA_VALID_OFFSET_H + 12*_worder)
-                              if (_issue and _worder is not None) else None)
-                _tt = cwa_png_title_times(r.content) if _worder is not None else None
+                _win_start = cwa_rule_window_start(_issue, _worder) if _worder is not None else None
+                _tt = cwa_png_title_times(r.content, _PNG_SENT.get(u)) if _worder is not None else None
                 _time_src = 'rule'
                 if _tt:
                     _time_src = 'title'
-                    _iss_slot = _tt['issued'].replace(minute=0)
-                    if _win_start is not None and (_tt['start'] != _win_start or _iss_slot != _issue):
-                        print(f"    ⚠ {did} 標題時間（發布 {_tt['issued']:%m/%d %H:%M}、有效 {_tt['start']:%m/%d %H:%M}起）"
-                              f"與規則推算（{_issue:%m/%d %H}時、{_win_start:%m/%d %H:%M}起）不同 → 採標題")
+                    _iss_slot = (_tt['issued'].replace(minute=0) if _tt.get('issued') else _issue)
+                    if _win_start is not None and _tt['start'] != _win_start:
+                        print(f"    ⚠ {did} 標題有效時間 {_tt['start']:%m/%d %H:%M} 起 與規則推算"
+                              f"（{_issue:%m/%d %H}時報 → {_win_start:%m/%d %H:%M} 起）不同 → 採標題")
                     _issue, _win_start = _iss_slot, _tt['start']
+                # ★ 防呆：官方 (I)–(IV) 起點只會是 08:00 或 20:00；不是就表示判定出錯，記錄並改用規則
+                if _win_start is not None and (_win_start.hour not in (8, 20) or _win_start.minute):
+                    print(f"    ⚠ [CWA 時段] {did} 起點 {_win_start:%m/%d %H:%M} 不在 08/20 時 → 改用規則推算")
+                    _win_start = cwa_rule_window_start(_issue, _worder)
+                    _time_src = 'rule'
                 print(f"    {did} 有效時間 {_win_start:%m/%d %H:%M} 起 12 小時（{'標題' if _time_src == 'title' else '規則推算'}）"
                       if _win_start is not None else f"    {did} 無法判定有效時間")
                 # 轉段索引（今天00:00起算、吸附6h邊界）供內部陣列定位
@@ -7352,12 +7372,89 @@ def _png_register(arr, H3_unused=None):
     return None, info
 
 
-def cwa_png_title_times(png_bytes):
-    """從官方圖標題讀「發布時間」與「有效時間」（tesseract）。
-    ★ 2026-11-09 根因修正：系統原本假設時段從發布班次起算（05:30 報＝05~17 時），
-      官方圖標題寫的是 08:00~20:00 —— 有效時間比發布晚 2.5 小時，整組時段錯位 3 小時。
-    回傳 {'issued','start','end'}（naive TST datetime）或 None（讀不到→呼叫端用規則推算）。"""
-    import io, re as _re, subprocess, tempfile
+def cwa_rule_window_start(issue_slot, order):
+    """讀不到標題時的有效時間推算：官方 (I) 圖一律是 08–20 或 20–08（12/1–12/14 共 1,464 張實測無例外）。
+    (I) 起點＝「發布班次＋3 小時」往前取最近的 08:00／20:00：
+      05:30 報→08:00、11:30 報→08:00、17:30 報→20:00、23:30 報→當天 20:00；其後逐張 +12 小時。
+    ★ 舊規則「發布班次＋3 小時」只對 05／17 時報成立；11／23 時報整組早了 6 小時。"""
+    if issue_slot is None or order is None:
+        return None
+    t = issue_slot.replace(minute=0, second=0, microsecond=0) + timedelta(hours=3)
+    day0 = t.replace(hour=0)
+    cands = [day0 - timedelta(hours=4), day0 + timedelta(hours=8), day0 + timedelta(hours=20)]
+    base = max(c for c in cands if c <= t)
+    return base + timedelta(hours=12 * order)
+
+
+def parse_cwa_title(text, sent=None):
+    """官方圖標題 OCR 文字 → {'issued','start','end','issued_src'}；有效時間讀不到回 None。
+    ★★ 2026-12-14 根因修正（使用者：「前幾天讀圖的結果連降雨熱區都不太一樣」）：
+      12/1–12/14 共 1,464 張圖，有 482 張（33%）被放錯時段，錯 3 或 6 小時。原因兩個：
+      ① 原本要求「發布時間」和「有效時間」三個時刻都讀到才採用。發布時間那一行
+         tesseract 常讀壞（2026/1205 1130、2026712100530…），62% 的圖因此整個退回規則推算；
+         但有效時間那一行每一張都讀對了。
+      ② 合理性檢查要求「有效起點晚於發布」—— 23:30 報的 (I) 是當天 20:00 起，早於發布，
+         永遠被判不合理。
+      而退回的規則本身對 11／23 時報是錯的（見 cwa_rule_window_start）。
+      改為：有效時間只看有效時間那一行（決定雨量落在哪個時段的就是它）；
+      發布時間盡量讀、讀不到用 Sent 推，只拿來標示，不再左右時段。"""
+    import re as _re
+    if not text:
+        return None
+    m = _re.search(r'(20\d\d)/(\d\d)/(\d\d)\s*(\d\d):(\d\d)\s*[~～∼\-–—]+\s*'
+                   r'(20\d\d)/(\d\d)/(\d\d)\s*(\d\d):(\d\d)', text)
+    if not m:
+        return None
+    g = [int(x) for x in m.groups()]
+    try:
+        st = datetime(g[0], g[1], g[2], g[3], g[4])
+        en = datetime(g[5], g[6], g[7], g[8], g[9])
+    except ValueError:
+        return None
+    if en - st != timedelta(hours=12) or st.minute != 0 or st.hour not in (8, 20):
+        return None
+    # 發布時間：先嚴格讀，讀不到從數字串裡容錯找；都不行用 Sent 推
+    head = text[:m.start()]
+    iss, src = None, None
+    for mm in _re.finditer(r'(20\d\d)/(\d\d)/(\d\d)\s*(\d\d):(\d\d)', head):
+        try:
+            c = datetime(*[int(x) for x in mm.groups()])
+        except ValueError:
+            continue
+        iss, src = c, 'title'
+    if iss is None:
+        dg = _re.sub(r'\D', '', head)
+        cands = set()
+        for drop in range(-1, len(dg)):
+            s2 = dg if drop < 0 else dg[:drop] + dg[drop + 1:]
+            for i in range(0, max(0, len(s2) - 11)):
+                w = s2[i:i + 12]
+                try:
+                    c = datetime.strptime(w, '%Y%m%d%H%M')
+                except ValueError:
+                    continue
+                if c.minute == 30 and timedelta(hours=-4) <= st - c <= timedelta(hours=48):
+                    cands.add(c)
+        if sent:
+            try:
+                t0 = _tpe_naive(sent)
+                cands = {c for c in cands if abs((c - t0).total_seconds()) <= 3 * 3600}
+            except Exception:
+                pass
+        if len(cands) == 1:
+            iss, src = cands.pop(), 'title_digits'
+    if iss is None and sent:
+        _sl = cwa_issue_slot(sent)
+        if _sl is not None:
+            iss, src = _sl.replace(minute=30), 'sent'
+    if iss is not None and not (timedelta(hours=-4) <= st - iss <= timedelta(hours=48)):
+        iss, src = None, None
+    return {'issued': iss, 'start': st, 'end': en, 'issued_src': src}
+
+
+def cwa_png_title_times(png_bytes, sent=None):
+    """從官方圖標題讀「有效時間」（與盡量讀到的發布時間）。讀不到有效時間回 None（呼叫端用規則推算）。"""
+    import io, subprocess, tempfile
     try:
         from PIL import Image as _Im
         im = _Im.open(io.BytesIO(png_bytes)).convert('L').crop((0, 40, 1000, 150))
@@ -7370,16 +7467,10 @@ def cwa_png_title_times(png_bytes):
     except Exception as e:
         print(f"    標題時間讀取失敗（{type(e).__name__}），改用規則推算")
         return None
-    ts = [datetime.strptime(f"{m[0]} {m[1]}", '%Y/%m/%d %H:%M')
-          for m in _re.findall(r'(20\d\d/\d\d/\d\d)\s*(\d\d:\d\d)', out)]
-    if len(ts) != 3:
-        print(f"    標題時間讀取不完整（{len(ts)} 筆）：{out.strip()[:80]!r}")
-        return None
-    iss, st, en = ts
-    if not (en - st == timedelta(hours=12) and timedelta(0) < st - iss <= timedelta(hours=48)):
-        print(f"    標題時間不合理（發布 {iss}、有效 {st}~{en}），改用規則推算")
-        return None
-    return {'issued': iss, 'start': st, 'end': en}
+    r = parse_cwa_title(out, sent)
+    if r is None:
+        print(f"    標題有效時間讀不到：{out.strip()[:80]!r}")
+    return r
 
 def decode_qpf_png(png_bytes, did, now_tpe, towns, fname='', win_seg=None, win_nseg=2):
     """CWA 定量降水預報 PNG → 各鄉鎮 QPF 值（單應性 + 質心多點取樣多數決）。

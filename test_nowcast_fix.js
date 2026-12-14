@@ -30,7 +30,14 @@ const puppeteer=require('puppeteer');
   const key=(t.county||'')+(t.township||'');
   const reset=()=>{ Object.values(MODEL_FIELD).forEach(f=>{ delete t[f]; });
     delete t._blendCache; delete t._warnCache; delete t._blendKey; delete t._warnKey;
-    delete t._ncInfo; t.official_segs=[]; t.qpf_cwa=[]; delete t.qpf_radar_1h; };
+    delete t._ncInfo; t.official_segs=[]; t.qpf_cwa=[]; delete t.qpf_radar_1h;
+    // ★ 2026-12-14：連官方 QPF 的可加量也要清掉。先前這支測試「剛好」通過，是因為偽造資料偵測
+    //   把五個模式誤判踢掉、融合只剩一個成員就提早結束，CWA 根本沒進來；修好誤判後 CWA 會參與加權。
+    t.qpf_cwa_q=[]; t.band_segs=[]; };
+  //  ★ 2026-12-14：「模式值」＝關掉觀測接管時的融合值（含偏差校正、CWA 加權），
+  //    不再寫死 6 —— 先前寫死能過，是因為偽造資料誤判把模式全踢掉、融合退回單一陣列。
+  const _modelOnly=()=>{ const o=_nowcastOn; _nowcastOn=false;
+    delete t._blendCache; const r=_blendQpf(t,'mean')[ns]; _nowcastOn=o; return r; };
   const put=v=>Object.entries(v).forEach(([k,x])=>{ const f=MODEL_FIELD[k];
     if(f){ const a=new Array(64).fill(0); a[ns]=x; t[f]=a; } });
 
@@ -59,7 +66,8 @@ const puppeteer=require('puppeteer');
     window.RAIN_HOURLY={[key]:x2}; window.RAIN_HOURLY_MEAN={[key]:m2};
     reset(); put({best:6,ecmwf:6,gfs:6,jma:6,aifs:6,gc:6});
     const v=_blendQpf(t,'mean')[ns];
-    ok(Math.abs(v-6)<0.2, `段內缺一小時 → 整段退回模式 ${v}mm（不拿鄰近小時頂替）`);
+    const base=_modelOnly();
+    ok(Math.abs(v-base)<0.2, `段內缺一小時 → 整段退回模式 ${v}mm（不拿鄰近小時頂替；模式融合值 ${base}mm）`);
     window.RAIN_HOURLY_HOURS=hrs;
     window.RAIN_HOURLY={[key]:maxA}; window.RAIN_HOURLY_MEAN={[key]:meanA};
   } else { log.push('--  （段內已過 <2 小時，略過缺口測試）'); }
@@ -87,7 +95,8 @@ const puppeteer=require('puppeteer');
   window._radarQpfTime='';
   reset(); put({best:6,ecmwf:6,gfs:6,jma:6,aifs:6,gc:6});
   const none=_blendQpf(t,'mean')[ns];
-  ok(Math.abs(none-6)<0.2, `無任何觀測 → 維持模式值 ${none}mm`);
+  const base0=_modelOnly();
+  ok(Math.abs(none-base0)<0.2, `無任何觀測 → 維持模式值 ${none}mm（模式融合值 ${base0}mm）`);
   window.Date = RealDate;
   return {log, fails};
  });
