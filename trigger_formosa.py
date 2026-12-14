@@ -27,8 +27,14 @@ Render Cron Job 設定：
                probe_latency.yml    API 延遲量測
   發布班次 :43 update_rainfall.yml  氣象署定量降水預報發布時次（02/05/08/11/14/17/20/23）
                                     補抓一次，避免官方晚送時要再等一小時
+               probe_latency.yml    同時量一次延遲（補足發布時段的樣本）
   每次         看門狗：查最近一次「成功」的主排程／雷達排程，
                超過門檻就以非 0 結束 → Render 會把這次標成失敗並通知。
+  每次         網站看門狗（2026-12-14）：讀「網站上實際提供的」data.json 開頭的
+               generated_at。排程成功不代表網站有更新 —— 12 月 archive/ 長到 9GB，
+               排程每輪都成功，但 Pages 部署失敗，網站停在舊資料好幾個小時，
+               原本的看門狗完全沒發現。只讀前 400 bytes（Range），不耗流量。
+               環境變數 SITE_URL 可改網址（預設 https://chiao-ntu.github.io/rainfall-monitor/）。
 
 安全：token 只從環境變數讀，任何輸出都不印 token 內容。
 """
@@ -56,6 +62,12 @@ CWA_ISSUE_HOURS = {2, 5, 8, 11, 14, 17, 20, 23}
 # 看門狗門檻（分鐘）：主排程每小時一次、執行最長 50 分 → 超過 150 分沒有成功就是出事
 WATCH_LIMIT_MIN = {WF_RAIN: 150, WF_QPE: 45}
 
+# 網站看門狗：網站上 data.json 的 generated_at 距今超過此分鐘數就報。
+#   主排程每小時一次＋產出到上線約 10–40 分；前端 90 分就顯示「未更新」，這裡取 120 分
+#   （比前端寬，避免單一輪慢一點就報）。
+SITE_URL = os.getenv("SITE_URL", "https://chiao-ntu.github.io/rainfall-monitor/").strip()
+SITE_LIMIT_MIN = 120
+
 
 def plan(now_tpe):
     """依臺灣時間決定這一輪要觸發哪些 workflow（純函式，方便測試）。"""
@@ -64,7 +76,11 @@ def plan(now_tpe):
     if 20 <= m < 30:
         wfs += [WF_RAIN, WF_LAT]
     elif 40 <= m < 50 and h in CWA_ISSUE_HOURS:
-        wfs.append(WF_RAIN)
+        # ★ 2026-12-14：發布班次的 :43 也量一次 API 延遲。原本只在 :23 量，
+        #   05/11/17/23 時那一輪幾乎沒有樣本（14 天只有 1 筆），
+        #   無法回答「鄉鎮預報、定量降水預報在 :43 是否已經換新」——
+        #   要決定各 API 錯開到哪個分鐘抓，先要有這段時間的實測。
+        wfs += [WF_RAIN, WF_LAT]
     return wfs
 
 
@@ -158,6 +174,42 @@ def _run_txt(run):
     return f"{t:%m/%d %H:%M} {ev} {st}"
 
 
+def parse_generated_at(head):
+    """data.json 開頭的位元組 → generated_at（臺灣時間，aware）。找不到回傳 None。純函式，方便測試。"""
+    import re
+    if isinstance(head, (bytes, bytearray)):
+        head = head.decode("utf-8", "ignore")
+    m = re.search(r'"generated_at"\s*:\s*"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?)', head or "")
+    if not m:
+        return None
+    try:
+        t = datetime.fromisoformat(m.group(1))
+    except ValueError:
+        return None
+    return t.replace(tzinfo=TPE) if t.tzinfo is None else t
+
+
+def site_age_min(now_utc):
+    """網站上 data.json 的 generated_at 距今幾分鐘；讀不到回傳 None（不判定）。"""
+    url = SITE_URL.rstrip("/") + "/data.json"
+    try:
+        r = requests.get(url, headers={"Range": "bytes=0-399", "Cache-Control": "no-cache"},
+                         params={"t": int(time.time())}, timeout=15, stream=True)
+        if r.status_code not in (200, 206):
+            print(f"  [網站] data.json 讀取失敗 HTTP {r.status_code}")
+            return None
+        head = r.raw.read(400)
+        r.close()
+    except Exception as e:
+        print(f"  [網站] data.json 讀取例外：{type(e).__name__}")
+        return None
+    t = parse_generated_at(head)
+    if t is None:
+        print("  [網站] data.json 開頭找不到 generated_at")
+        return None
+    return (now_utc - t.astimezone(timezone.utc)).total_seconds() / 60
+
+
 def main():
     if not GH_TOKEN:
         print("[ERROR] 缺少 GH_TOKEN 環境變數")
@@ -186,6 +238,16 @@ def main():
                 failed.append(wf)
         if age > lim:
             late.append(wf)
+
+    # 網站看門狗：排程成功但網站沒更新（Pages 部署失敗／排隊）的情況
+    s_age = site_age_min(now_utc)
+    if s_age is not None:
+        s_flag = "逾時" if s_age > SITE_LIMIT_MIN else "正常"
+        print(f"  [網站] 網站上的資料產出距今 {s_age:.0f} 分（門檻 {SITE_LIMIT_MIN}）{s_flag}")
+        if s_age > SITE_LIMIT_MIN:
+            late.append("網站（Pages 部署）")
+            if not any(w in late for w in WATCH_LIMIT_MIN):
+                print("  [網站] 排程都正常但網站沒跟上 → 到 GitHub Actions 看 pages build and deployment 的錯誤")
 
     if failed:
         print(f"[ERROR] 觸發失敗：{', '.join(failed)}")

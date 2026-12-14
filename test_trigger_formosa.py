@@ -15,9 +15,9 @@ def ok(c, m):
 P = lambda h, mi: T.plan(datetime(2026, 11, 8, h, mi, tzinfo=TPE))
 ok(P(19, 3) == [T.WF_QPE], ':03 只有雷達')
 ok(P(19, 23) == [T.WF_QPE, T.WF_RAIN, T.WF_LAT], ':23 雷達＋主排程＋延遲量測')
-ok(P(17, 43) == [T.WF_QPE, T.WF_RAIN], '17:43 發布班次補抓主排程')
+ok(P(17, 43) == [T.WF_QPE, T.WF_RAIN, T.WF_LAT], '17:43 發布班次補抓主排程＋量延遲')
 ok(P(18, 43) == [T.WF_QPE], '18:43 非發布班次不補抓')
-ok(P(2, 43) == [T.WF_QPE, T.WF_RAIN], '02:43 加強作業班次也補抓')
+ok(P(2, 43) == [T.WF_QPE, T.WF_RAIN, T.WF_LAT], '02:43 加強作業班次也補抓')
 # 一天內：主排程每小時至少一次、雷達 144 次
 n_rain = n_qpe = 0
 for h in range(24):
@@ -83,4 +83,36 @@ fake_get.age = {T.WF_RAIN: 40, T.WF_QPE: 10}
 fake_post.resp = [R(204)] * 5
 with contextlib.redirect_stdout(io.StringIO()): rc = T.main()
 ok(rc == 0, '都在門檻內 → 0')
+
+# ── 網站看門狗（2026-12-14）：排程成功但 Pages 沒部署 → 網站停在舊資料 ──
+ok(T.parse_generated_at(b'{"base_time":"2026-12-14T06:00:00","generated_at":"2026-12-14T07:31:03","source"')
+   == datetime(2026, 12, 14, 7, 31, 3, tzinfo=TPE), '從 data.json 開頭讀出 generated_at（臺灣時間）')
+ok(T.parse_generated_at(b'{"base_time":"x"') is None, '開頭沒有 generated_at → None（不判定）')
+class RS:
+    def __init__(s, code, body): s.status_code = code; s.raw = io.BytesIO(body)
+    def close(s): pass
+site_hdr = {}
+def fake_get2(url, headers=None, timeout=None, params=None, stream=False):
+    if url.endswith('/data.json'):
+        site_hdr.update(headers or {})
+        g = (now - timedelta(minutes=fake_get2.site_age)).astimezone(TPE).strftime('%Y-%m-%dT%H:%M:%S')
+        return RS(206, ('{"base_time":"x","generated_at":"%s","source":"' % g).encode() + b'x' * 2000)
+    return fake_get(url, headers=headers, timeout=timeout, params=params)
+T.requests.get = fake_get2
+T.datetime = FDT2; now = datetime(2026, 11, 8, 15, 23, tzinfo=timezone.utc)
+fake_get.age = {T.WF_RAIN: 40, T.WF_QPE: 10}
+fake_get2.site_age = 30
+fake_post.resp = [R(204)] * 5
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf): rc = T.main()
+ok(rc == 0 and '[網站] 網站上的資料產出距今 30 分' in buf.getvalue(), '網站資料 30 分前產出 → 正常')
+ok(site_hdr.get('Range') == 'bytes=0-399', '只讀前 400 bytes，不下載整份 data.json')
+fake_get2.site_age = 300
+fake_post.resp = [R(204)] * 5
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf): rc = T.main()
+out = buf.getvalue()
+ok(rc == 1 and '網站（Pages 部署）' in out and 'pages build and deployment' in out,
+   '排程都正常、網站資料已 300 分 → 非 0 結束並指出是 Pages 部署（12 月這次原看門狗沒抓到的情況）')
+T.datetime = FDT; now = datetime(2026, 11, 8, 11, 47, tzinfo=timezone.utc)
 print('ALL PASS' if not fails else f'{fails} FAIL'); sys.exit(1 if fails else 0)

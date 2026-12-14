@@ -3502,6 +3502,261 @@ def _verify_only_today():
 OM_MODELS   = OM_PHYSICAL + OM_AI + _verify_only_today()
 
 
+# ══════════════════════════════════════════════════════════
+#  Open-Meteo 新鮮度快取（2026-12-14）
+# ══════════════════════════════════════════════════════════
+# ★★ 問題（由 archive 942 份快照量到）：
+#   每輪（每小時）都把 10 個模式 × 368 個鄉鎮全部重抓，加上「昨日回算」13 個模式 × 209 點，
+#   一輪約 6,600 次呼叫（Open-Meteo 多點查詢按點數計次），一天約 16 萬次；
+#   免費額度是每日 1 萬、每小時 5 千 → 大量 429 → 模式隨機整批消失：
+#     11/23–12/07 best_match 一天 24 輪有 13–20 輪抓不到、AIFS 同樣；
+#     Météo-France 幾乎每輪缺一半；11/17 05 時那一輪所有模式全缺。
+#   缺哪個模式就少一個融合成員 → FORMOSA 每輪組成都不同、數字跟著跳。
+#   但模式本身一天只更新 2–4 次（延遲量測的指紋紀錄），每小時重抓 20 次裡有 16 次是白抓。
+# ★★ 做法：每輪先用「1 個點」探測該模式的序列（1 次呼叫），
+#   與上次抓到時的探測值在「相同有效時刻」上比對：
+#     ‧ 有差異 → 新的一報進來了 → 全量重抓（368 點）；
+#     ‧ 完全相同 → 還是同一報 → 沿用上次全量結果（不打 API）；
+#     ‧ 重抓失敗（429）→ 沿用上一報並在記錄標明，不再整個模式消失；
+#     ‧ 同一報持續超過 OM_FROZEN_H 小時沒換 → 上游凍結（GraphCast 兩週沒變就是這種）
+#       → 視為無資料，不拿舊報冒充新報。
+#   比對用「有效時刻」對齊，所以跨日（序列起點往後移）不會誤判為新報；
+#   快取的序列起點是昨天時，整體往前平移一天再用。
+#   快取檔 om_cache.json 由 workflow 的 actions/cache 保存，不進 repo（不讓 repo 再長大）。
+OM_CACHE_FILE = 'om_cache.json'
+OM_FROZEN_H = 36            # 同一報超過這麼久沒換 → 視為上游凍結
+OM_STALE_REUSE_H = 30       # 重抓失敗時，沿用上一報的最長時效
+OM_PROBE_PT = (23.7, 121.0)  # 探測點（臺灣中部）
+_OM_CACHE = None
+_OM_CACHE_LOG = []           # 本輪各模式採用情形（印在記錄，也寫進 data.json 的 om_fresh）
+
+
+def _om_cache():
+    global _OM_CACHE
+    if _OM_CACHE is None:
+        _OM_CACHE = {}
+        try:
+            with open(OM_CACHE_FILE, encoding='utf-8') as f:
+                _OM_CACHE = json.load(f) or {}
+        except Exception:
+            _OM_CACHE = {}
+    return _OM_CACHE
+
+
+def om_cache_save():
+    if _OM_CACHE is None:
+        return
+    try:
+        with open(OM_CACHE_FILE, 'w', encoding='utf-8') as f:
+            json.dump(_OM_CACHE, f, ensure_ascii=False, separators=(',', ':'))
+    except Exception as e:
+        print(f"    Open-Meteo 快取寫入失敗（不影響本輪）：{e}")
+
+
+def _om_locset(townships):
+    import hashlib
+    s = ';'.join(f"{t.get('lat', 0):.4f},{t.get('lng', 0):.4f}" for t in townships)
+    return hashlib.sha1(s.encode()).hexdigest()[:10]
+
+
+def om_probe(model):
+    """1 個點的探測序列 → {有效時刻: [氣溫, 雨量]}；失敗回 None。
+    氣溫幾乎每報都會變，用它判斷「換報了沒」比只看雨量可靠（乾季雨量常全 0）。"""
+    params = {'latitude': OM_PROBE_PT[0], 'longitude': OM_PROBE_PT[1],
+              'hourly': 'temperature_2m,precipitation', 'forecast_days': 16,
+              'timezone': 'Asia/Taipei'}
+    if model != 'best_match':
+        params['models'] = model
+    try:
+        r = cwa_get(OPENMETEO, params=params, timeout=60)
+        if r.status_code != 200:
+            return None
+        h = (r.json() or {}).get('hourly') or {}
+        tt, ta, pr = h.get('time') or [], h.get('temperature_2m') or [], h.get('precipitation') or []
+        out = {}
+        for i, t in enumerate(tt):
+            a = ta[i] if i < len(ta) else None
+            p = pr[i] if i < len(pr) else None
+            if a is None and p is None:
+                continue
+            out[t] = [a, p]
+        return out or None
+    except Exception:
+        return None
+
+
+def om_same_run(old, new):
+    """兩次探測在重疊的有效時刻上完全相同 → 同一報。重疊太少（<24 小時）不判定，回 False。"""
+    if not old or not new:
+        return False
+    common = [t for t in new if t in old]
+    if len(common) < 24:
+        return False
+    return all(old[t] == new[t] for t in common)
+
+
+def _om_shift(arr, n):
+    """序列往前平移 n 格（丟掉已過的、尾端補 None）。"""
+    if not arr or n <= 0:
+        return list(arr or [])
+    return list(arr[n:]) + [None] * min(n, len(arr))
+
+
+def _om_entry_for_today(ent, today):
+    """快取的序列起點是 today 之前 → 平移成今天起算；起點比今天還新（不可能）或差太多回 None。"""
+    try:
+        o = datetime.strptime(ent.get('origin', ''), '%Y-%m-%d')
+        d = (datetime.strptime(today, '%Y-%m-%d') - o).days
+    except Exception:
+        return None
+    if d == 0:
+        return ent
+    if d < 0 or d > 2:
+        return None
+    sh = lambda m, k: {key: _om_shift(v, k) for key, v in (m or {}).items()}
+    return {**ent, 'origin': today,
+            'result': sh(ent.get('result'), 4 * d), 'maxh': sh(ent.get('maxh'), 4 * d),
+            'hourly': sh(ent.get('hourly'), 24 * d), 'warn': sh(ent.get('warn'), 4 * d),
+            'hcache': sh(ent.get('hcache'), 24 * d), 'shifted': d}
+
+
+def _om_restore_side(model, ent):
+    """全量抓取會順手填 WARN_SEG_CACHE／HOURLY_CACHE；沿用快取時要補回同樣的東西。"""
+    if ent.get('warn'):
+        WARN_SEG_CACHE.setdefault(model, {}).update(ent['warn'])
+    if model == 'best_match' and ent.get('hcache'):
+        HOURLY_CACHE.update(ent['hcache'])
+
+
+def fetch_openmeteo_model_cached(townships, model, now_tpe=None):
+    """有新報才全量抓；同一報沿用快取；抓不到沿用上一報；凍結視為無資料。
+    回傳與 fetch_openmeteo_model 相同的 (result, max_hourly, hourly)。"""
+    now_tpe = now_tpe or datetime.now(timezone(timedelta(hours=8)))
+    now_s = now_tpe.strftime('%Y-%m-%dT%H:%M')
+    today = now_tpe.strftime('%Y-%m-%d')
+    cache = _om_cache().setdefault('models', {})
+    ck = f"{model}|{_om_locset(townships)}"
+    ent = cache.get(ck)
+    probe = om_probe(model)
+    log = {'model': model, 'n': len(townships)}
+
+    def _age_h(ts):
+        try:
+            return (datetime.strptime(now_s, '%Y-%m-%dT%H:%M')
+                    - datetime.strptime(ts, '%Y-%m-%dT%H:%M')).total_seconds() / 3600
+        except Exception:
+            return 1e9
+
+    def _use(e, why):
+        e2 = _om_entry_for_today(e, today)
+        if e2 is None:
+            return None
+        _om_restore_side(model, e2)
+        log.update({'use': why, 'run_seen': e.get('changed_at'), 'fetched': e.get('fetched_at')})
+        _OM_CACHE_LOG.append(log)
+        return e2.get('result') or {}, e2.get('maxh') or {}, e2.get('hourly') or {}
+
+    # ① 同一報：沿用（先檢查凍結）
+    if ent and probe and om_same_run(ent.get('probe'), probe):
+        ent['checked_at'] = now_s
+        ent['probe'] = probe
+        if _age_h(ent.get('changed_at', '')) > OM_FROZEN_H:
+            log.update({'use': 'frozen', 'run_seen': ent.get('changed_at')})
+            _OM_CACHE_LOG.append(log)
+            print(f"    ⚠ {model}：同一報已 {_age_h(ent.get('changed_at', '')):.0f} 小時沒換"
+                  f"（自 {ent.get('changed_at')}）→ 視為上游凍結，不使用")
+            return {}, {}, {}
+        got = _use(ent, 'same_run')
+        if got is not None:
+            print(f"    {model}：仍是 {ent.get('changed_at')} 進來的那一報 → 沿用（不重抓）")
+            return got
+
+    # ② 有新報（或無快取／探測失敗）：全量抓
+    result, maxh, hourly = fetch_openmeteo_model(townships, model)
+    if result:
+        if probe is not None or not ent:
+            new_run = not (ent and om_same_run(ent.get('probe'), probe))
+        else:
+            #  探測失敗、全量成功：拿全量結果和快取（平移到今天）比，內容一樣就不算新報
+            _e2 = _om_entry_for_today(ent, today) or {}
+            new_run = (_e2.get('result') or {}) != result
+        e = {'origin': today, 'fetched_at': now_s, 'checked_at': now_s,
+             'changed_at': now_s if (new_run or not ent) else ent.get('changed_at', now_s),
+             'probe': probe or (ent or {}).get('probe'),
+             'result': result, 'maxh': maxh, 'hourly': hourly,
+             'warn': {k: v for k, v in (WARN_SEG_CACHE.get(model) or {}).items() if k in result}}
+        if model == 'best_match':
+            e['hcache'] = {k: v for k, v in HOURLY_CACHE.items() if k in result}
+        cache[ck] = e
+        log.update({'use': 'fetched', 'run_seen': e['changed_at'], 'fetched': now_s})
+        _OM_CACHE_LOG.append(log)
+        return result, maxh, hourly
+
+    # ③ 抓不到：沿用上一報（時效內）
+    if ent and _age_h(ent.get('fetched_at', '')) <= OM_STALE_REUSE_H:
+        got = _use(ent, 'reuse_after_fail')
+        if got is not None:
+            print(f"    {model}：本輪抓取失敗 → 沿用 {ent.get('fetched_at')} 抓到的上一報")
+            return got
+    log.update({'use': 'missing'})
+    _OM_CACHE_LOG.append(log)
+    return {}, {}, {}
+
+
+def om_daily_cached(tag, townships, fetch_fn, now_tpe=None, need=None):
+    """一天只需要抓一次的資料（昨日回算、過去 48 小時）：當天抓過就沿用。
+    fetch_fn() 回傳 (data, extra)；data 為空視為失敗，下一輪再試。
+    need(data) 回 False 表示不完整（例如部分模式失敗），下一輪補抓。"""
+    now_tpe = now_tpe or datetime.now(timezone(timedelta(hours=8)))
+    today = now_tpe.strftime('%Y-%m-%d')
+    cache = _om_cache().setdefault('daily', {})
+    ck = f"{tag}|{_om_locset(townships)}"
+    ent = cache.get(ck)
+    if ent and ent.get('date') == today and (need is None or need(ent.get('data'))):
+        print(f"    {tag}：今天已抓過（{ent.get('fetched_at')}）→ 沿用")
+        return ent.get('data'), ent.get('extra')
+    data, extra = fetch_fn()
+    if data:
+        cache[ck] = {'date': today, 'fetched_at': now_tpe.strftime('%Y-%m-%dT%H:%M'),
+                     'data': data, 'extra': extra}
+        return data, extra
+    if ent and ent.get('date') == today:
+        return ent.get('data'), ent.get('extra')
+    return data, extra
+
+
+YDAY_TAGS = ('best', 'ecmwf', 'gfs', 'jma', 'aifs', 'graphcast', 'icon', 'kma',
+             'gem', 'ukmo', 'mf', 'cma', 'bom')
+YDAY_MAX_TRIES = 4          # 同一天對同一個模式最多補抓幾次（上游本來就沒資料的不要每輪重試）
+
+
+def models_yesterday_cached(townships, now_tpe=None, fetch_fn=None):
+    """逐模式昨日回算：當天已有的模式沿用，缺的才補抓（每個模式一天最多試 YDAY_MAX_TRIES 次）。"""
+    now_tpe = now_tpe or datetime.now(timezone(timedelta(hours=8)))
+    fetch_fn = fetch_fn or fetch_models_yesterday
+    today = now_tpe.strftime('%Y-%m-%d')
+    cache = _om_cache().setdefault('daily', {})
+    ck = f"yday_models|{_om_locset(townships)}"
+    ent = cache.get(ck)
+    if not ent or ent.get('date') != today:
+        ent = {'date': today, 'data': {}, 'tries': {}}
+    data, tries = ent['data'], ent.setdefault('tries', {})
+    have = {m for v in data.values() for m in v}
+    todo = [m for m in YDAY_TAGS if m not in have and tries.get(m, 0) < YDAY_MAX_TRIES]
+    if todo:
+        got = fetch_fn(townships, only=set(todo)) or {}
+        for k, v in got.items():
+            data.setdefault(k, {}).update(v)
+        for m in todo:
+            tries[m] = tries.get(m, 0) + 1
+        ent['fetched_at'] = now_tpe.strftime('%Y-%m-%dT%H:%M')
+        print(f"    昨日回算：補抓 {len(todo)} 個模式（{', '.join(todo)}）")
+    else:
+        print(f"    昨日回算：今天已齊（{len(have)} 個模式）→ 沿用")
+    cache[ck] = ent
+    return data
+
+
 def fetch_openmeteo(townships):
     """抓取所有 Open-Meteo 模式 → (totals, max_hourly, hourly)。
 
@@ -3515,13 +3770,14 @@ def fetch_openmeteo(townships):
     all_results, all_max_hourly, all_hourly = {}, {}, {}
     for i, model in enumerate(OM_MODELS):
         if i > 0:
-            time.sleep(4)  # ★ 由 2 秒加長為 4 秒：13 個模式時 2 秒仍會觸發 429
-        result, max_hourly, hourly = fetch_openmeteo_model(townships, model)
+            time.sleep(2)  # 探測只有 1 點；真的要全量抓時 fetch_openmeteo_model 內有 429 退避
+        # ★ 2026-12-14：有新報才全量抓、同一報沿用、抓不到沿用上一報（見 fetch_openmeteo_model_cached）
+        result, max_hourly, hourly = fetch_openmeteo_model_cached(townships, model)
         if not result and model in ('ecmwf_ifs',):
             # IFS HRES 若不可用，退回 0.25° 版本（至少有 ECMWF 資料）
             print("    IFS HRES 無回應 → 退回 ECMWF IFS 0.25°")
             time.sleep(2)
-            result, max_hourly, hourly = fetch_openmeteo_model(townships, 'ecmwf_ifs025')
+            result, max_hourly, hourly = fetch_openmeteo_model_cached(townships, 'ecmwf_ifs025')
         all_results[model] = result
         all_max_hourly[model] = max_hourly
         all_hourly[model] = hourly
@@ -3533,6 +3789,13 @@ def fetch_openmeteo(townships):
     for m in dead:
         print(f"    ⚠ {m}：所有點全時段恰為 0、其他模式有雨 → 視為上游無資料（清空）")
         all_results[m], all_max_hourly[m], all_hourly[m] = {}, {}, {}
+    om_cache_save()
+    _u = {}
+    for L in _OM_CACHE_LOG[-len(OM_MODELS) - 1:]:
+        _u.setdefault(L.get('use'), []).append(L['model'])
+    print("    Open-Meteo 本輪：" + "；".join(
+        f"{ {'fetched': '新報全量抓', 'same_run': '同一報沿用', 'reuse_after_fail': '抓不到沿用上一報', 'frozen': '上游凍結不用', 'missing': '無資料'}.get(k, k)}"
+        f" {len(v)}（{', '.join(v)}）" for k, v in _u.items()))
     return all_results, all_max_hourly, all_hourly
 
 
@@ -3860,6 +4123,8 @@ def load_qpesums_p48():
 
 # ── 系集強弱降雨比值（縣級） ──────────────────────
 ENSEMBLE_API = "https://ensemble-api.open-meteo.com/v1/ensemble"
+ENSEMBLE_MODELS = ('ecmwf_ifs025_ensemble', 'ecmwf_ifs025')
+ENSEMBLE_REFRESH_H = 6      # 系集一天 2 報（00/12Z），6 小時內抓過就沿用
 
 def compute_warn_seg_from_hourly(hourly):
     """從逐時降雨陣列算 CWA 警特報逐段等級（與各模式主掃描同標準）。
@@ -3904,22 +4169,34 @@ def fetch_ensemble_ratios(townships):
         'latitude':  ','.join(f"{x:.4f}" for x in lats),
         'longitude': ','.join(f"{x:.4f}" for x in lngs),
         'hourly':    'precipitation',
-        'models':    'ecmwf_ifs',      # IFS HRES 9km（原 0.25°）
+        # ★★ 2026-12-14：原本填 'ecmwf_ifs'（決定性 HRES 的名稱），系集端點沒有這個模式 ——
+        #   archive 裡 942 份快照 ens_active 全部是 false，高／低情境從來沒有作用過
+        #   （qpf_hi＝qpf_lo＝qpf_best）。系集端點的 ECMWF 名稱是 ecmwf_ifs025_ensemble；
+        #   舊名 ecmwf_ifs025 留作退路。
+        'models':    ENSEMBLE_MODELS[0],
         'forecast_days': 15,   # ECMWF 系集支援 15 天（全期強/弱降雨情境）
         'timezone':  'Asia/Taipei',
     }
-    for attempt in range(3):
-        try:
-            r = cwa_get(ENSEMBLE_API, params=params, timeout=120)
-            if r.status_code == 429:
-                time.sleep(5*(attempt+1)); continue
-            r.raise_for_status(); raw = r.json()
+    raw = None
+    for _mname in ENSEMBLE_MODELS:
+        params['models'] = _mname
+        for attempt in range(3):
+            try:
+                r = cwa_get(ENSEMBLE_API, params=params, timeout=120)
+                if r.status_code == 429:
+                    time.sleep(5*(attempt+1)); continue
+                if r.status_code == 400:
+                    print(f"    系集 {_mname}：HTTP 400 {r.text[:120]}")
+                    break                    # 模式名不被接受 → 換下一個名稱
+                r.raise_for_status(); raw = r.json()
+                break
+            except Exception as e:
+                print(f"    系集失敗（{_mname} {attempt+1}/3）：{e}")
+                time.sleep(3)
+        if raw is not None:
+            print(f"    系集模式：{_mname}")
             break
-        except Exception as e:
-            print(f"    系集失敗（{attempt+1}/3）：{e}")
-            if attempt == 2: return {}
-            time.sleep(3)
-    else:
+    if raw is None:
         return {}
 
     ratios = {}
@@ -3956,6 +4233,36 @@ def fetch_ensemble_ratios(townships):
     return ratios
 
 
+def ensemble_ratios_cached(townships, now_tpe=None, fetch_fn=None):
+    """系集比值：當天、ENSEMBLE_REFRESH_H 小時內抓過就沿用；重抓失敗也沿用當天的。"""
+    now_tpe = now_tpe or datetime.now(timezone(timedelta(hours=8)))
+    fetch_fn = fetch_fn or fetch_ensemble_ratios
+    today = now_tpe.strftime('%Y-%m-%d')
+    now_s = now_tpe.strftime('%Y-%m-%dT%H:%M')
+    cache = _om_cache().setdefault('daily', {})
+    ck = f"ens|{_om_locset(townships)}"
+    ent = cache.get(ck)
+    fresh = False
+    if ent and ent.get('date') == today:
+        try:
+            age = (datetime.strptime(now_s, '%Y-%m-%dT%H:%M')
+                   - datetime.strptime(ent['fetched_at'], '%Y-%m-%dT%H:%M')).total_seconds() / 3600
+            fresh = age < ENSEMBLE_REFRESH_H
+        except Exception:
+            fresh = False
+    if fresh and ent.get('data'):
+        print(f"    系集比值：{ent['fetched_at']} 抓過 → 沿用")
+        return ent['data']
+    data = fetch_fn(townships)
+    if data:
+        cache[ck] = {'date': today, 'fetched_at': now_s, 'data': data}
+        return data
+    if ent and ent.get('date') == today and ent.get('data'):
+        print(f"    系集比值：本輪失敗 → 沿用 {ent['fetched_at']} 的")
+        return ent['data']
+    return {}
+
+
 def apply_hourly_ratio(hourly, county, ens_ratios, kind):
     """逐時QPF × 縣級系集比值（比值以6h段為單位，套用至段內各小時；全期）。"""
     r = ens_ratios.get(county, {}).get(kind)
@@ -3977,7 +4284,7 @@ def apply_ensemble_ratio(qpf, maxh, county, ens_ratios, kind):
 
 
 # ── 昨日模式偏差比（動態偏差比 v1，顯示層） ────────
-def fetch_models_yesterday(townships):
+def fetch_models_yesterday(townships, only=None):
     """抓四個模式各自的昨日 24h 雨量，供誤差追蹤逐來源比對。
 
     ★ 與 fetch_model_yesterday 的差別：後者只取 best_match 一個模式（供
@@ -4000,6 +4307,8 @@ def fetch_models_yesterday(townships):
               'bom': 'bom_access_global'}
     out = {}
     for tag, mid in MODELS.items():
+        if only is not None and tag not in only:
+            continue
         params = {
             'latitude':  ','.join(str(x) for x in lats),
             'longitude': ','.join(str(x) for x in lngs),
@@ -4116,7 +4425,8 @@ VERIFY_KEEP_DAYS = 60            # 保留 60 天，供選日期回溯
 #      這是它比其他項目急迫的真正理由，不是因為它最有效。
 FORECAST_LOG_FILE = "forecast_log.json"
 FORECAST_LOG_KEEP = 12           # 保留 12 天的發布（足夠比對 D+7 與相鄰報次）
-FORECAST_LOG_DAYS = 7            # 每次存未來 7 個完整日曆日
+FORECAST_LOG_DAYS = 7            # 每次存未來 7 個完整日曆日（另加今天）
+FCLOG_ISSUE_HHMM = (5, 30)       # 每天存「最接近 05:30」的那一輪（使用者主要用這一報出資料）
 #  ★★ 2026-10-09：補上 'cwa'（中央氣象署官方 QPF）。
 #    CWA 的值來自官方 PNG 判讀，Open-Meteo 沒有它，所以沒有「昨日回算」
 #    可抓 —— 先前整個校驗與排行因此完全看不到 CWA。
@@ -4167,6 +4477,23 @@ def update_forecast_log(out_towns, base_dt, now_tpe):
     log['towns'] = towns
 
     issue = now_tpe.strftime('%Y-%m-%d')
+    # ★★ 2026-12-14（使用者：「大部分出資料都用早上 05:30 更新的資料，紀錄也以接近這一筆為主」）：
+    #   原本每一輪都覆寫當天這一報 → 實際存下來的是當天「最後一輪」（約 23:30）。
+    #   改為：當天各輪中「最接近 FCLOG_ISSUE_HHMM」的那一輪才寫入；已存的那一輪比較接近就不覆寫。
+    #   並從「今天」起存（原本只存明天以後），05:30 那一報對今天的預報也留得下來。
+    log.setdefault('issue_time', {})
+    _tgt = now_tpe.replace(hour=FCLOG_ISSUE_HHMM[0], minute=FCLOG_ISSUE_HHMM[1],
+                           second=0, microsecond=0)
+    def _gap(ts):
+        try:
+            t = datetime.fromisoformat(ts)
+            t = t.replace(tzinfo=None) if t.tzinfo else t
+            return abs((t - _tgt.replace(tzinfo=None)).total_seconds())
+        except Exception:
+            return 1e18
+    _prev_t = log['issue_time'].get(issue)
+    _keep_prev = (issue in log['issues'] and _prev_t
+                  and _gap(_prev_t) <= _gap(now_tpe.replace(tzinfo=None).isoformat()))
     # ★★ 2026-11-08：陣列第 0 段是「今天 00:00」（Open-Meteo timezone=Asia/Taipei
     #   的 forecast 從當地 00 時起；cwa_overlay 用 today00；前端 SEG_EPOCH 也是
     #   BASE_TIME 當日 00 時）。base_dt 卻是 6 小時取整的 06/12/18 時 ——
@@ -4180,7 +4507,7 @@ def update_forecast_log(out_towns, base_dt, now_tpe):
         day_segs.setdefault(d, []).append(i)
     # 只要未來的、且四段齊全的日子
     days = [d for d, ss in sorted(day_segs.items())
-            if len(ss) == 4 and d > issue][:FORECAST_LOG_DAYS]
+            if len(ss) == 4 and d >= issue][:FORECAST_LOG_DAYS + 1]
 
     rec = {}
     for d in days:
@@ -4209,8 +4536,12 @@ def update_forecast_log(out_towns, base_dt, now_tpe):
                 per_model[m] = vec
         if per_model:
             rec[d] = per_model
-    if rec:
+    if rec and not _keep_prev:
         log['issues'][issue] = rec
+        log['issue_time'][issue] = now_tpe.replace(tzinfo=None).isoformat(timespec='minutes')
+    elif _keep_prev:
+        print(f"  預報存檔：今天已存 {_prev_t} 那一報（較接近 "
+              f"{FCLOG_ISSUE_HHMM[0]:02d}:{FCLOG_ISSUE_HHMM[1]:02d}），本輪不覆寫")
 
     # ★ 逐日逐鄉鎮觀測也存進同一份檔：驗證腳本才不必再去湊第二個資料來源，
     #   而且觀測與預報的鄉鎮索引保證一致（分開存最容易錯位）。
@@ -4223,6 +4554,7 @@ def update_forecast_log(out_towns, base_dt, now_tpe):
 
     cut = (now_tpe - timedelta(days=FORECAST_LOG_KEEP)).strftime('%Y-%m-%d')
     log['issues'] = {k: v for k, v in log['issues'].items() if k >= cut}
+    log['issue_time'] = {k: v for k, v in log['issue_time'].items() if k in log['issues']}
     log['obs'] = {k: v for k, v in (log.get('obs') or {}).items() if k >= cut}
     log['updated'] = now_tpe.isoformat()
     try:
@@ -4588,6 +4920,245 @@ def _vf_add(day, scope, m, obs, mv):
         td = d.setdefault(f'thr{thr}', {'hit': 0, 'miss': 0, 'false': 0, 'correct_neg': 0})
         td[_contingency(obs, mv, thr)] += 1
     return d
+
+
+# ★★ 2026-12-14 快照瘦身（使用者回報：網站常顯示「已 2–18 小時未更新」、Pages 建置一直轉）
+#   根本原因：快照原本存「整份 data.json」（每份約 11MB），11/09 主排程改每小時跑之後
+#   每天 24 份 × 保留 60 天 → archive/ 到 12/14 已有 942 份、9.2GB，還會漲到約 16GB。
+#   archive/ 在 Pages 發布的 main 分支根目錄，於是：
+#     ‧ GitHub Pages 發布上限 1GB、部署 10 分鐘逾時 → 部署失敗或一直排隊，網站停在舊資料；
+#     ‧ 每輪 checkout 都要拉下 9GB、git add 要掃 9GB → commit 比資料產出晚 7–30 分。
+#   快照只有兩個用途，各自只用到少數欄位：
+#     ① cwa_pairs_from_archive()（CWA 校驗回補）：base_time、townships 的
+#        county/township/qpf_cwa_q/daily_rain[1]/obs_src；只取「前一天最後一份有 CWA 的」
+#        與「隔天最後一份」。
+#     ② audit_data_sources.py [D]：最近 6 份的 etr2、daily_rain[0]。
+#   所以：只存這些欄位（每份約 55KB；整個目錄穩態約 10MB），近 48 小時逐時保留，更早的每天只留
+#   「最後一份」與「最後一份有 CWA 判讀的」（兩者常是同一份）。
+#   ★ 防止再發生：archive_maintain() 回報目錄總量，超過 ARCHIVE_BUDGET_MB 會在記錄裡標 [容量]；
+#     test_archive_slim.py 檢查 60 天穩態總量必須在預算內，且兩個用途的結果與完整快照一致。
+ARCHIVE_DIR = 'archive'
+ARCHIVE_KEEP_DAYS = 60
+ARCHIVE_KEEP_HOURLY_H = 48
+ARCHIVE_BUDGET_MB = 60          # 精簡快照約 6MB＋地圖回看快照約 30MB
+ARCHIVE_TOP_KEYS = ('base_time', 'generated_at', 'cwa_qpf_active', 'cwa_qpf_issued')
+ARCHIVE_TOWN_KEYS = ('county', 'township', 'qpf_cwa_q', 'etr2', 'obs_src')
+
+
+def archive_slim(d):
+    """完整 data.json → 精簡快照（只留校驗回補與稽核用得到的欄位）。已是精簡的原樣回傳。"""
+    if not isinstance(d, dict):
+        return d
+    if d.get('slim'):
+        return d
+    out = {k: d[k] for k in ARCHIVE_TOP_KEYS if k in d}
+    out['slim'] = 1
+    T = []
+    for t in d.get('townships') or []:
+        if not isinstance(t, dict):
+            continue
+        r = {k: t[k] for k in ARCHIVE_TOWN_KEYS if t.get(k) is not None}
+        dr = t.get('daily_rain')
+        if isinstance(dr, list) and dr:
+            r['daily_rain'] = dr[:2]
+        T.append(r)
+    out['townships'] = T
+    return out
+
+
+def _archive_has_cwa(d):
+    T = (d or {}).get('townships') or []
+    if not T:
+        return False
+    n = sum(1 for t in T if any(v is not None for v in (t.get('qpf_cwa_q') or [])))
+    return n >= len(T) * FCLOG_MIN_COV['cwa']
+
+
+def archive_maintain(now_tpe, archive_dir=None):
+    """分級保留＋舊檔轉精簡。回傳 {'removed','slimmed','n','mb'}。
+    規則：超過 ARCHIVE_KEEP_DAYS 天刪除；ARCHIVE_KEEP_HOURLY_H 小時內全留；
+    其餘每天留「最後一份」與「最後一份有 CWA 判讀的」。保留下來的完整快照就地轉精簡。"""
+    archive_dir = archive_dir or ARCHIVE_DIR
+    st = {'removed': 0, 'slimmed': 0, 'n': 0, 'mb': 0.0}
+    if not os.path.isdir(archive_dir):
+        return st
+    names = sorted(fn for fn in os.listdir(archive_dir)
+                   if fn.endswith('.json') and len(fn) == 15 and fn[:10].isdigit())
+    cut_old = (now_tpe - timedelta(days=ARCHIVE_KEEP_DAYS)).strftime('%Y%m%d%H')
+    cut_hourly = (now_tpe - timedelta(hours=ARCHIVE_KEEP_HOURLY_H)).strftime('%Y%m%d%H')
+    def _load(fn):
+        # ★ 不快取：舊格式每份解析後約數百 MB 記憶體，60 天份留在記憶體會撐爆 runner
+        try:
+            with open(os.path.join(archive_dir, fn), encoding='utf-8') as f:
+                return json.load(f)
+        except Exception:
+            return None
+
+    keep = set()
+    by_day = {}
+    for fn in names:
+        stem = fn[:-5]
+        if stem < cut_old:
+            continue
+        if stem >= cut_hourly:
+            keep.add(fn)
+        else:
+            by_day.setdefault(stem[:8], []).append(fn)
+    for day, fns in by_day.items():
+        fns.sort()
+        keep.add(fns[-1])
+        for fn in reversed(fns):
+            if _archive_has_cwa(_load(fn)):
+                keep.add(fn)
+                break
+    for fn in names:
+        p = os.path.join(archive_dir, fn)
+        if fn not in keep:
+            os.remove(p); st['removed'] += 1
+            continue
+        # 完整快照（舊格式）轉精簡；先看檔案大小，精簡檔不必解析
+        if os.path.getsize(p) > 2_000_000:
+            d = _load(fn)
+            if isinstance(d, dict):
+                with open(p, 'w', encoding='utf-8') as f:
+                    json.dump(archive_slim(d), f, ensure_ascii=False, separators=(',', ':'))
+                st['slimmed'] += 1
+            d = None
+    left = [fn for fn in os.listdir(archive_dir) if fn.endswith('.json')]
+    st['n'] = len(left)
+    st['mb'] = sum(os.path.getsize(os.path.join(archive_dir, fn)) for fn in left) / 1e6
+    return st
+
+
+# ★★ 2026-12-14 地圖回看快照（使用者：「保留 60 天的資料，在校驗那邊可以選哪一天或哪個時段，
+#   就在地圖上顯示當時的資料」；「大部分出資料用早上 05:30 更新的資料，紀錄以接近這一筆為主」）
+#   ‧ 只在官方定量降水預報發布後的四個時次存：05/11/17/23 時，每個時次存「最接近 HH:30」的那一輪
+#     （:25 那輪約 HH:31 產出；:43 補抓那輪約 HH:50，較遠，除非 :25 失敗才會用它）。
+#   ‧ 05:30 保留 60 天，其餘三個時次保留 14 天。
+#   ‧ 內容＝當輪 data.json 去掉氣溫／潮汐／浪高逐時預報（佔一半，與雨量回看無關），
+#     gzip 後每份約 300KB；穩態約 30MB（05:30×60 天＋其餘三時次×14 天）。
+#   ‧ archive/maps/index.json 列出可回看的時次，前端據此產生選單。
+ARCHIVE_MAP_DIR = os.path.join(ARCHIVE_DIR, 'maps')
+ARCHIVE_MAP_SLOTS = {5: 60, 11: 14, 17: 14, 23: 14}      # 時次 → 保留天數
+ARCHIVE_MAP_DROP = ('temp_fcst', 'tide_fcst', 'wave_fcst')   # 風力保留（風場圖層預設開啟）
+
+
+def _tpe_naive(s):
+    try:
+        t = datetime.fromisoformat(str(s))
+        return t.replace(tzinfo=None) if t.tzinfo else t
+    except Exception:
+        return None
+
+
+def archive_map_snapshot(output, now_tpe, map_dir=None):
+    """寫入地圖回看快照並維護 index.json。回傳 'written'／'kept'／None（非存檔時次）。"""
+    import gzip
+    map_dir = map_dir or ARCHIVE_MAP_DIR
+    h = now_tpe.hour
+    if h not in ARCHIVE_MAP_SLOTS:
+        return None
+    os.makedirs(map_dir, exist_ok=True)
+    idx_p = os.path.join(map_dir, 'index.json')
+    try:
+        with open(idx_p, encoding='utf-8') as f:
+            idx = json.load(f) or {}
+    except Exception:
+        idx = {}
+    maps = idx.setdefault('maps', {})
+    stem = now_tpe.strftime('%Y%m%d') + f'{h:02d}'
+    target = now_tpe.replace(minute=30, second=0, microsecond=0, tzinfo=None)
+    gen = output.get('generated_at') or now_tpe.replace(tzinfo=None).isoformat(timespec='seconds')
+    g_new = _tpe_naive(gen) or now_tpe.replace(tzinfo=None)
+    old = maps.get(stem)
+    st = 'written'
+    if old and os.path.exists(os.path.join(map_dir, old.get('file', ''))):
+        g_old = _tpe_naive(old.get('generated_at'))
+        if g_old and abs((g_old - target).total_seconds()) <= abs((g_new - target).total_seconds()):
+            st = 'kept'
+    if st == 'written':
+        snap = {k: v for k, v in output.items() if k not in ARCHIVE_MAP_DROP}
+        raw = json.dumps(snap, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        fn = stem + '.json.gz'
+        with open(os.path.join(map_dir, fn), 'wb') as f:
+            f.write(gzip.compress(raw, 9, mtime=0))
+        maps[stem] = {'date': now_tpe.strftime('%Y-%m-%d'), 'slot': f'{h:02d}:30',
+                      'generated_at': str(gen)[:16], 'file': fn,
+                      'kb': os.path.getsize(os.path.join(map_dir, fn)) // 1024}
+    # 依時次保留天數清理
+    for k in list(maps):
+        try:
+            hh = int(k[8:10])
+            d0 = datetime.strptime(k[:8], '%Y%m%d')
+        except Exception:
+            maps.pop(k, None); continue
+        keep_days = ARCHIVE_MAP_SLOTS.get(hh, 0)
+        if (now_tpe.replace(tzinfo=None) - d0).days >= keep_days:
+            try:
+                os.remove(os.path.join(map_dir, maps[k].get('file', '')))
+            except Exception:
+                pass
+            maps.pop(k, None)
+    # 目錄裡不在索引上的殘檔一併清掉（索引才是唯一真相）
+    listed = {v.get('file') for v in maps.values()}
+    for fn in os.listdir(map_dir):
+        if fn.endswith('.json.gz') and fn not in listed:
+            os.remove(os.path.join(map_dir, fn))
+    idx['maps'] = dict(sorted(maps.items()))
+    idx['updated'] = now_tpe.replace(tzinfo=None).isoformat(timespec='minutes')
+    idx['note'] = '地圖回看快照：05:30 保留 60 天，11:30／17:30／23:30 保留 14 天'
+    with open(idx_p, 'w', encoding='utf-8') as f:
+        json.dump(idx, f, ensure_ascii=False, separators=(',', ':'))
+    return st
+
+
+def archive_map_backfill(now_tpe, archive_dir=None, map_dir=None):
+    """升級後第一輪：舊格式的完整快照被轉精簡之前，先把落在存檔時次、仍在保留期內的
+    那幾份做成地圖回看快照 —— 過去 60 天的 05 時資料就不會因為瘦身而消失。回傳補了幾份。"""
+    archive_dir = archive_dir or ARCHIVE_DIR
+    map_dir = map_dir or os.path.join(archive_dir, 'maps')
+    if not os.path.isdir(archive_dir):
+        return 0
+    try:
+        with open(os.path.join(map_dir, 'index.json'), encoding='utf-8') as f:
+            have = set((json.load(f) or {}).get('maps', {}))
+    except Exception:
+        have = set()
+    n = 0
+    tz = now_tpe.tzinfo
+    for fn in sorted(os.listdir(archive_dir)):
+        if not (fn.endswith('.json') and len(fn) == 15 and fn[:10].isdigit()):
+            continue
+        stem = fn[:10]
+        hh = int(stem[8:10])
+        if hh not in ARCHIVE_MAP_SLOTS or stem in have:
+            continue
+        t0 = datetime.strptime(stem, '%Y%m%d%H').replace(tzinfo=tz)
+        if (now_tpe - t0).days >= ARCHIVE_MAP_SLOTS[hh]:
+            continue
+        p = os.path.join(archive_dir, fn)
+        if os.path.getsize(p) <= 2_000_000:      # 已是精簡快照，沒有地圖需要的欄位
+            continue
+        try:
+            with open(p, encoding='utf-8') as f:
+                d = json.load(f)
+        except Exception:
+            continue
+        g = _tpe_naive(d.get('generated_at'))
+        t_run = t0.replace(minute=(g.minute if g and g.hour == hh else 30))
+        if archive_map_snapshot(d, t_run, map_dir) == 'written':
+            n += 1
+        d = None
+    return n
+
+
+def archive_total_mb(archive_dir=None):
+    archive_dir = archive_dir or ARCHIVE_DIR
+    tot = 0
+    for root, _, fs in os.walk(archive_dir):
+        for fn in fs:
+            tot += os.path.getsize(os.path.join(root, fn))
+    return tot / 1e6
 
 
 def cwa_pairs_from_archive(valid_date, archive_dir='archive'):
@@ -7328,11 +7899,20 @@ def main():
 
     # 系集強弱降雨比值（縣級）+ 昨日模式偏差比
     time.sleep(2)
-    ens_ratios = fetch_ensemble_ratios(static_list)
+    ens_ratios = ensemble_ratios_cached(static_list)
     time.sleep(2)
-    model_yday = fetch_model_yesterday(static_list)
+    # ★ 2026-12-14：昨日回算一天只會變一次，改為「當天抓過就沿用」（原本每小時重抓 14 個模式 × 209 點，
+    #   是 Open-Meteo 限流的最大來源）；部分模式失敗的，下一輪只補抓缺的那幾個。
+    def _fmy():
+        _d = fetch_model_yesterday(static_list)
+        return _d, dict(PAST48_CACHE)
+    model_yday, _p48 = om_daily_cached('yday_best', static_list, _fmy)
+    model_yday = model_yday or {}
+    if _p48:
+        PAST48_CACHE.update(_p48)
     time.sleep(2)
-    models_yday = fetch_models_yesterday(static_list)
+    models_yday = models_yesterday_cached(static_list)
+    om_cache_save()
 
     # 基準時間
     h=(now_tpe.hour//6)*6
@@ -8160,6 +8740,10 @@ def main():
             print('  · 本輪未排程（B 組輪流抓，非故障）：'
                   + '、'.join(f'{_mk}×{_c}' for _mk, _c in _unsched))
     output['qpf_missing'] = dict(_QPF_MISS)
+    # ★ 2026-12-14：各模式這一輪用的是哪一報（新報全量抓／同一報沿用／抓不到沿用上一報／凍結）。
+    #   後台紀錄用；回看快照也帶著它，日後查「那天 FORMOSA 少了哪個模式」有據可查。
+    output['om_fresh'] = {L['model']: {k: L.get(k) for k in ('use', 'run_seen', 'fetched')}
+                          for L in _OM_CACHE_LOG if L.get('n') == len(static_list)}
 
     output['ens_active'] = len(ens_ratios) > 0  # 系集比值是否成功抓取
     # 全臺偏差比摘要（模式昨日≥10mm的鄉鎮之中位數）
@@ -8266,17 +8850,26 @@ def main():
         print(f"  昨日偏差比中位數：{output['bias_24h_median']}（n={output['bias_24h_n']}）")
 
     # ── 預測快照存檔（校驗資料庫基礎；保留60天） ──
+    #  ★★ 2026-12-14：改存精簡快照＋分級保留，見 archive_slim()／archive_maintain()。
     try:
-        os.makedirs('archive', exist_ok=True)
-        snap_name = f"archive/{now_tpe.strftime('%Y%m%d%H')}.json"
+        os.makedirs(ARCHIVE_DIR, exist_ok=True)
+        snap_name = os.path.join(ARCHIVE_DIR, f"{now_tpe.strftime('%Y%m%d%H')}.json")
         with open(snap_name,'w',encoding='utf-8') as f:
-            json.dump(output,f,ensure_ascii=False,separators=(',',':'))
-        cutoff = (now_tpe - timedelta(days=60)).strftime('%Y%m%d%H')
-        removed = 0
-        for fn in os.listdir('archive'):
-            if fn.endswith('.json') and fn[:-5] < cutoff:
-                os.remove(os.path.join('archive', fn)); removed += 1
-        print(f"  快照：{snap_name}（清除{removed}個過期檔）")
+            json.dump(archive_slim(output),f,ensure_ascii=False,separators=(',',':'))
+        _nb = archive_map_backfill(now_tpe)
+        if _nb:
+            print(f"  地圖回看快照：由舊的完整快照補建 {_nb} 份（瘦身前先保留下來）")
+        st = archive_maintain(now_tpe)
+        print(f"  快照：{snap_name}（{os.path.getsize(snap_name)//1024}KB；"
+              f"刪除{st['removed']}個、轉精簡{st['slimmed']}個；目錄共{st['n']}個 {st['mb']:.1f}MB）")
+        _ms = archive_map_snapshot(output, now_tpe)
+        if _ms:
+            print(f"  地圖回看快照（{now_tpe.hour:02d}:30 時次）：" +
+                  ('已寫入' if _ms == 'written' else '本時次已有更接近 :30 的一輪，保留原檔'))
+        _tot = archive_total_mb()
+        if _tot > ARCHIVE_BUDGET_MB:
+            print(f"  [容量] archive/ {_tot:.1f}MB 超過預算 {ARCHIVE_BUDGET_MB}MB"
+                  f"——快照內容或保留規則被改大了，請檢查 archive_slim()／ARCHIVE_MAP_SLOTS")
     except Exception as e:
         print(f"  快照存檔失敗（不影響主流程）：{e}")
 

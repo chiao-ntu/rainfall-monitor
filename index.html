@@ -4,6 +4,30 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>FORMOSA</title>
+<script>
+// ★★ 2026-12-14 地圖回看（?replay=YYYYMMDDHHMM）
+//   回看時整頁的「現在」必須是當時的時刻，不然今天／過去／未來的切分、
+//   「已 N 小時未更新」、ETR2 推算全部會以真實的今天去算舊資料而錯位。
+//   全系統有 70 多處用 Date.now()／new Date() 取現在，逐處改容易漏，
+//   所以在任何程式之前把時鐘整體平移到當時（只在回看網址才做，平常完全不動）。
+//   離開回看＝重新載入不帶參數的網址，所有狀態回到即時。
+(function(){
+  var q = new URLSearchParams(location.search).get('replay');
+  if(!q || !/^\d{10}(\d{2})?$/.test(q)) return;
+  var RealDate = Date, realNow = RealDate.now.bind(RealDate);
+  var target = RealDate.UTC(+q.slice(0,4), +q.slice(4,6)-1, +q.slice(6,8),
+                            +q.slice(8,10)-8, q.length >= 12 ? +q.slice(10,12) : 30, 0);
+  var off = target - realNow();
+  class VDate extends RealDate{
+    constructor(...a){ if(a.length === 0) super(realNow() + off); else super(...a); }
+    static now(){ return realNow() + off; }
+  }
+  window.Date = VDate;
+  window._REPLAY = {stem: q.slice(0,10), q: q,
+                    setNow: function(ms){ off = ms - realNow(); },
+                    realNow: realNow};
+})();
+</script>
 <!-- ★ Leaflet 與 html2canvas 改由本站提供，不再依賴 unpkg／cdnjs。
      原因：這兩個是「載不到就整頁不能用」的硬相依，而第三方 CDN 的
      可用性不在我們掌控之內。改成本地檔之後，只要網頁本身載得到，
@@ -1107,9 +1131,23 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
             <option value="60">近 60 日</option>
             <option value="1">單日</option>
           </select>
-          <input id="vf-date" type="date" onchange="renderVerify()"
+          <input id="vf-date" type="date" onchange="renderVerify();_syncReplayDate()"
             style="font-size:11px;padding:2px;background:#061220;color:#cfe4f5;
             border:1px solid #1a4060;border-radius:3px">
+        </div>
+        <!-- ★ 2026-12-14 地圖回看：選一天、選時次 → 地圖換成當時系統上的資料 -->
+        <div id="rp-row" style="display:none;gap:4px;margin-bottom:5px;align-items:center;
+          font-size:11px;color:#9fc8e8">
+          <span style="flex:0 0 auto">地圖回看</span>
+          <select id="rp-date" onchange="_fillReplaySlots()"
+            style="flex:1;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;
+            border:1px solid #1a4060;border-radius:3px"></select>
+          <select id="rp-slot"
+            style="flex:0 0 auto;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;
+            border:1px solid #1a4060;border-radius:3px"></select>
+          <button onclick="_goReplay()"
+            style="flex:0 0 auto;font-size:11px;padding:3px 8px;background:#0d3350;color:#cfe4f5;
+            border:1px solid #2a6090;border-radius:3px;cursor:pointer">在地圖上看</button>
         </div>
         <div id="vf-table" style="font-size:10px"></div>
         <canvas id="cv-verify" style="width:100%;height:190px;display:block;
@@ -1398,7 +1436,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-11-09T05:00Z';
+const FORMOSA_BUILD = '2026-12-14T02:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -12176,11 +12214,114 @@ function renderLegend(){
 // ════════════════════════════════════════════════
 //  載入即時資料
 // ════════════════════════════════════════════════
+// ★★ 2026-12-14 地圖回看：讀 archive/maps/ 的當時快照（gzip）。
+//   GitHub Pages 對 .gz 檔不一定加 Content-Encoding，所以自己看前兩個位元組判斷要不要解壓。
+async function _replayFetch(stem){
+  const r = await fetch(`archive/maps/${stem}.json.gz`);
+  if(!r.ok) throw new Error(`回看快照 ${stem} HTTP ${r.status}`);
+  const buf = new Uint8Array(await r.arrayBuffer());
+  if(buf[0] === 0x1f && buf[1] === 0x8b){
+    if(typeof DecompressionStream === 'undefined')
+      throw new Error('此瀏覽器不支援解壓縮，無法回看（請改用新版 Chrome／Edge／Firefox／Safari）');
+    const ds = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return JSON.parse(await new Response(ds).text());
+  }
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+// 回看時只讀校驗與回看索引；雷達、逐時觀測、ETR2 現值、颱風、風力等「即時」輔助檔
+//   一律不讀 —— 混進來就變成「舊的預報配今天的觀測」，畫面看起來合理但完全是錯的。
+function _replayAux(tasks){
+  const idxTask = ()=>(async()=>{
+    try{
+      const r = await fetch('archive/maps/index.json?t=' + Math.floor(Date.now() / 6e5));
+      if(!r.ok) return;
+      window.REPLAY_INDEX = await r.json();
+      _fillReplayPicker();
+      //  回看時，校驗面板直接切到「單日＝回看那一天」：地圖是當時的預報，表格是那天實際的校驗
+      if(window._REPLAY){
+        const e = _rpEntries().find(x=>x.stem === window._REPLAY.stem);
+        const vd = document.getElementById('vf-days'), vt = document.getElementById('vf-date');
+        if(e && vd && vt){ vd.value = '1'; vt.value = e.date; }
+      }
+    }catch(e){ console.warn('回看索引讀取失敗（尚無回看快照）', e.message); }
+  })();
+  if(!window._REPLAY) return tasks.concat([idxTask]);
+  window.RAIN_HOURLY = {}; window.RAIN_HOURLY_MEAN = {}; window.RAIN_HOURLY_HOURS = [];
+  window.ETR2_NOW_TIME = ''; window.TYPHOON_NOW_TIME = '';
+  window.WIND_HIST = {}; window.ENV_HIST = {};
+  return [tasks[0], idxTask];
+}
+function _rpEntries(){
+  const m = ((window.REPLAY_INDEX || {}).maps) || {};
+  return Object.keys(m).sort().map(k=>Object.assign({stem: k}, m[k]));
+}
+function _fillReplayPicker(){
+  const row = document.getElementById('rp-row'), sel = document.getElementById('rp-date');
+  if(!row || !sel) return;
+  const es = _rpEntries();
+  if(!es.length){ row.style.display = 'none'; return; }
+  const dates = [...new Set(es.map(e=>e.date))].sort().reverse();
+  const cur = window._REPLAY ? (es.find(e=>e.stem === window._REPLAY.stem) || {}).date : null;
+  const vfd = (document.getElementById('vf-date') || {}).value;
+  sel.innerHTML = dates.map(d=>{
+    const [y, mo, dd] = d.split('-');
+    const wd = '日一二三四五六'[new Date(+y, +mo - 1, +dd).getDay()];
+    return `<option value="${d}">${+mo}/${+dd}（${wd}）</option>`;
+  }).join('');
+  sel.value = cur || (dates.includes(vfd) ? vfd : dates[0]);
+  row.style.display = 'flex';
+  _fillReplaySlots();
+}
+function _fillReplaySlots(){
+  const sel = document.getElementById('rp-slot'), ds = document.getElementById('rp-date');
+  if(!sel || !ds) return;
+  const es = _rpEntries().filter(e=>e.date === ds.value);
+  sel.innerHTML = es.map(e=>`<option value="${e.stem}">${e.slot} 版</option>`).join('');
+  const cur = window._REPLAY && es.find(e=>e.stem === window._REPLAY.stem);
+  const p05 = es.find(e=>e.slot === '05:30');
+  sel.value = cur ? cur.stem : (p05 ? p05.stem : (es[0] || {}).stem);
+}
+function _syncReplayDate(){
+  const vfd = (document.getElementById('vf-date') || {}).value, ds = document.getElementById('rp-date');
+  if(!vfd || !ds) return;
+  if([...ds.options].some(o=>o.value === vfd)){ ds.value = vfd; _fillReplaySlots(); }
+}
+function _replayUrl(){
+  const stem = (document.getElementById('rp-slot') || {}).value;
+  const e = _rpEntries().find(x=>x.stem === stem);
+  if(!e) return null;
+  const mm = String(e.generated_at || '').slice(14, 16) || '30';
+  const u = new URL(location.href);
+  u.searchParams.set('replay', stem + mm);
+  return u.toString();
+}
+function _goReplay(){ const u = _replayUrl(); if(u) location.href = u; }
+function _showReplayBar(){
+  if(!window._REPLAY || document.getElementById('replay-bar')) return;
+  const g = String(window._REPLAY.genAt || '');
+  const lab = g ? `${+g.slice(5,7)}/${+g.slice(8,10)} ${g.slice(11,16)}` : window._REPLAY.stem;
+  const u = new URL(location.href); u.searchParams.delete('replay');
+  document.body.insertAdjacentHTML('beforeend',
+    `<div id="replay-bar" style="position:fixed;left:50%;bottom:10px;transform:translateX(-50%);
+      z-index:2000;background:rgba(60,40,6,.92);border:1px solid #c8962a;border-radius:16px;
+      padding:5px 14px;font-size:12px;color:#ffe2a0;white-space:nowrap">
+      回看中：${lab} 版的系統資料（雷達、逐時觀測等即時圖層，以及氣溫、潮汐、浪高預報不顯示）
+      <a href="${u.toString()}" style="color:#9fd8ff;margin-left:10px">回到即時</a></div>`);
+}
 async function tryLoadLive(){
   try{
-    const r=await fetch('data.json?t='+Date.now());
-    if(!r.ok) throw new Error(`data.json HTTP ${r.status}`);
-    const d=await r.json();
+    let d;
+    if(window._REPLAY){
+      d = await _replayFetch(window._REPLAY.stem);
+      //  以快照的實際產出時刻校正時鐘（網址只帶到分鐘）
+      try{ const _gm = _tpeMs(d.generated_at); if(_gm) window._REPLAY.setNow(_gm + 60e3); }catch(e){}
+      window._REPLAY.genAt = d.generated_at || '';
+      try{ _showReplayBar(); }catch(e){}
+    } else {
+      const r=await fetch('data.json?t='+Date.now());
+      if(!r.ok) throw new Error(`data.json HTTP ${r.status}`);
+      d=await r.json();
+    }
     console.log('data.json 載入：', d.township_count, '個鄉鎮，來源：', d.source);
     // ★ 歷史雨量診斷：過去視圖依賴 daily_rain（[0]=今天、[1]=昨天…）。
     //   若後端某輪觀測抓取失敗，該輪產出的 data.json 會缺過去資料，
@@ -12350,7 +12491,7 @@ async function tryLoadLive(){
       };
       return Promise.all(Array.from({length: Math.min(n, tasks.length)}, run));
     };
-    window._auxDone = _auxLimit([
+    window._auxDone = _auxLimit(_replayAux([
       ()=>(async()=>{
     // ── 預報校驗（verify.json，保留 60 天供回溯）──
     try{
@@ -12532,7 +12673,7 @@ async function tryLoadLive(){
       }
     }catch(e){ console.warn('env_hist.json 載入失敗（氣溫/浪高圖僅顯示預報段）：', e.message); }
       })(),
-    ], 3).then(()=>{
+    ]), 3).then(()=>{
       console.log('輔助資料載入完成');
       // 這些資料到齊後才需要重畫的面板
       try{ if(typeof renderVerify === 'function') renderVerify(); }catch(e){}
@@ -12545,8 +12686,11 @@ async function tryLoadLive(){
       //   否則會固定顯示「本次無資料」。
       try{
         const _rt2 = document.getElementById('radar-time');
-        if(_rt2) _rt2.textContent = _radarDt
-          ? ('發布 ' + _radarDt.replace('T', ' ').slice(5, 16)) : '（本次無資料）';
+        //  ★ 2026-12-14：原本引用雷達那個區塊裡的區域變數 _radarDt —— 這裡看不到它，
+        //    丟出 ReferenceError 被 try 吞掉，雷達發布時間永遠停在「載入中…」。改讀全域值。
+        const _rdt = window._radarQpfTime || '';
+        if(_rt2) _rt2.textContent = _rdt
+          ? ('發布 ' + _rdt.replace('T', ' ').slice(5, 16)) : '（本次無資料）';
       }catch(e){}
     }).catch(e=>console.warn('輔助資料部分失敗', e));
 
@@ -13354,7 +13498,8 @@ function init(){
     setWin('today');   // 預設顯示今天（觀測至今+預測補滿24h）
   });
   // 資料每 10 分鐘更新一輪（雷達與觀測），故前端也縮短輪詢間隔
-  setInterval(()=>{ tryLoadLive(); }, 5*60*1000);
+  //  回看時不輪詢（輪詢只會再讀一次同一份快照；即時資料不能混進回看畫面）
+  setInterval(()=>{ if(!window._REPLAY) tryLoadLive(); }, 5*60*1000);
   // 初始繪製各分署整合圖
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     updateAllDistrictCharts();
