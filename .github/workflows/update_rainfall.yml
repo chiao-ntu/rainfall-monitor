@@ -45,10 +45,26 @@ jobs:
           # ★ 2026-11-09 讀官方定量降水預報圖標題的「有效時間」（OCR）；裝不起來時程式改用規則推算，不會中斷
           sudo apt-get install -y -qq tesseract-ocr > /dev/null || echo "::warning::tesseract 安裝失敗，有效時間改用規則推算"
 
+      # ★ 2026-12-14 Open-Meteo 新鮮度快取：各模式「同一報就沿用、有新報才全量抓」，
+      #   快取檔放 actions/cache（不進 repo，不讓 repo 再長大）。還原不到就全部重抓，行為與舊版相同。
+      - name: 還原 Open-Meteo 快取
+        uses: actions/cache/restore@v4
+        with:
+          path: om_cache.json
+          key: om-cache-${{ github.run_id }}
+          restore-keys: om-cache-
+
       - name: Fetch rainfall data
         env:
           CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
         run: python fetch_rainfall.py
+
+      - name: 儲存 Open-Meteo 快取
+        if: always() && hashFiles('om_cache.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: om_cache.json
+          key: om-cache-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Commit and push
         run: |
