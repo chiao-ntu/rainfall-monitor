@@ -193,7 +193,13 @@ item('W', 'OK' if 'ctx.clearRect(0, 0, cv._cw, cv._ch)' in CODE else 'FAIL',
      '每幀整張清空（畫布上不留任何累積）')
 
 # ── [V] 預報校驗：取值與排名必須單一來源 ──────────────────────
-section('V', '[V] 預報校驗面板')
+#  ★ 2026-12-24 面板獨立成 verify.html；這一段改讀那個檔，檢查完再換回來。
+section('V', '[V] 預報校驗頁（verify.html）')
+_IDX = (text, CODE)
+_V = open('verify.html', encoding='utf-8').read()
+item('V', 'OK' if not re.search(r'verify\.json|lead_stats\.json', re.sub(r'//[^\n]*|<!--.*?-->', '', text, flags=re.S)) else 'FAIL',
+     '首頁不下載校驗資料（點開校驗頁才讀，檔案再大也不影響平常使用）')
+text, CODE = _V, _js_code_only(_V)
 item('V', 'OK' if count(r'function _vfMainOf\(') == 1 else 'FAIL',
      '主指標取值只有一份（_vfMainOf）—— 表格與圖表共用')
 item('V', 'OK' if not re.search(r'd\.scores\[m\]\.CSI', CODE) else 'FAIL',
@@ -212,9 +218,11 @@ item('V', 'OK' if 'function _vfHasEvent(' not in text else 'FAIL',
      '排名統計涵蓋所有天數（使用者指定，不得再篩掉無事件日）')
 item('V', 'OK' if 'function _vfNiceRange(' in text else 'FAIL',
      '趨勢圖縱軸貼齊資料（固定 0~1 會把資料壓在底部三分之一）')
+text, CODE = _IDX
 item('F', 'OK' if 'bounded_interp' in CODE and '(b - a) <= 5' in CODE else 'FAIL',
      'ETR2 過去段有前端第二道防線（被官方值夾住、間隔 ≤5 段才補）',
      '後端封口失效時線還是會斷；已回報三次，不能只靠單一道防線')
+text, CODE = _V, _js_code_only(_V)
 item('V', 'OK' if '_VF_RANK_VIEWS' in CODE else 'FAIL',
      '排行拆成單一用途的圖（一張圖只講一件事）')
 item('V', 'OK' if "avg:  {title" not in CODE else 'FAIL',
@@ -235,6 +243,7 @@ item('V', 'OK' if 'r.dist' in CODE else 'FAIL',
      '排名統計含名次分布（第1名幾次、第2名幾次…）')
 item('V', 'OK' if '勝過當日最佳單一模式' in text else 'FAIL',
      '趨勢圖寫出「融合 vs 最佳單一模式」的結論')
+text, CODE = _IDX
 
 # ── [C] 觀看者時鐘當原點 ────────────────────────────────────────
 section('C', '[C] Date.now() 當 h 偏移原點（僅「距現在第 h 小時」語意才正確）')

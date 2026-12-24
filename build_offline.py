@@ -27,7 +27,7 @@ TPE = timezone(timedelta(hours=8))
 # 前端會 fetch 的資料檔（缺的自動略過）
 DATA_FILES = [
     'data.json', 'radar.json', 'rain_hourly.json', 'etr2_now.json',
-    'verify.json', 'model_skill.json', 'obs_history.json',
+    'model_skill.json', 'obs_history.json',
     'landslide_warning_stations.json', 'town_polys.json',
     'terrain_zones_official.json', 'coastal_towns.json',
     'all_townships.json', 'east_asia_geo.json', 'terrain_relief.json',
@@ -124,6 +124,8 @@ window.__FORMOSA_BUILT__ = %s;
       window.__FORMOSA_BUILT__.built + '）　'
       + '此檔不會自動更新，僅供連線中斷時查閱；恢復連線後請改用線上版。';
     document.body.insertBefore(d, document.body.firstChild);
+    var vp = document.getElementById('bVerifyPage');      // 預報校驗是另一個網頁，單檔裡打不開
+    if(vp) vp.style.display = 'none';
   });
 })();
 </script>

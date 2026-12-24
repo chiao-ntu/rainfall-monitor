@@ -29,7 +29,7 @@
           #   —— 推上去就是全體使用者看到壞資料。
           pushed=0
           for f in data.json radar.json rain_hourly.json etr2_now.json \
-                   verify.json typhoon_now.json env_hist.json wind_hist.json \
+                   verify.json lead_stats.json typhoon_now.json env_hist.json wind_hist.json \
                    debris_geo.json landslide_geo.json forecast_log.json; do
             if [ -s "$f" ] && python3 -c "import json,sys;json.load(open(sys.argv[1]))" "$f"; then
               cp "$f" "pub/$f"; pushed=$((pushed+1))

@@ -47,7 +47,8 @@
           cp public/index.html pub/index.html
           for f in town_polys.json east_asia_geo.json town_terrain2.json \
                    terrain_zones_4class.json terrain_relief.json \
-                   landslide_warning_stations.json coast_dist_final.json; do
+                   landslide_warning_stations.json coast_dist_final.json \
+                   verify.html taiwan_blank_map.html; do
             [ -f "$f" ] && cp "$f" "pub/$f" || true
           done
           [ -f terrain_relief.png ] && cp terrain_relief.png pub/ || true
@@ -59,7 +60,7 @@
           #   也不要推一個空檔或半截檔 —— 推上去就是全體使用者看到壞資料。
           ok=0; skip=0
           for f in data.json radar.json rain_hourly.json etr2_now.json \
-                   verify.json typhoon_now.json env_hist.json wind_hist.json \
+                   verify.json lead_stats.json typhoon_now.json env_hist.json wind_hist.json \
                    debris_geo.json landslide_geo.json forecast_log.json; do
             if [ -s "$f" ] && python3 -c "import json,sys;json.load(open(sys.argv[1]))" "$f" 2>/dev/null; then
               cp "$f" "pub/$f"; ok=$((ok+1))

@@ -8,7 +8,8 @@ GitHub Pages 發布上限 1GB、部署 10 分鐘逾時，網站因此停在舊�
   ② 用精簡快照算出的 CWA 校驗配對，與用完整快照算出的完全相同
   ③ 保留規則：60 天外刪除、48 小時內全留、更早每天留「最後一份」與「最後一份有 CWA 的」
   ④ 每小時一輪、連跑 62 天的穩態總量必須在 ARCHIVE_BUDGET_MB 內（防止再長回去）
-  ⑥ 地圖回看快照：只存 05/11/17/23 時次、取最接近 :30 的一輪、05:30 留 60 天其餘 14 天、索引與檔案一致
+  ⑥ 地圖回看快照：只存 05/11/17/23 時次、取最接近 :30 的一輪、05:30 永久保存、其餘 14 天、索引與檔案一致
+  ⑥b 索引壞掉或遺失時，永久保存的檔案不得被當成殘檔刪掉，索引要能自己補回來
   ⑦ 升級第一輪：舊的完整快照在瘦身前先補建成地圖回看快照（過去 60 天的 05 時不會消失）
 另外檢查：舊格式（大檔）會被就地轉精簡；workflow 仍會 git add -A archive（刪除才會被 commit）。
 
@@ -180,10 +181,27 @@ try:
     idx = json.load(open(os.path.join(md, 'index.json'), encoding='utf-8'))['maps']
     n05 = sum(1 for v in idx.values() if v['slot'] == '05:30')
     nother = sum(1 for v in idx.values() if v['slot'] != '05:30')
-    check(n05 == FR.ARCHIVE_MAP_SLOTS[5], f'05:30 保留 {n05} 天（應 {FR.ARCHIVE_MAP_SLOTS[5]}）')
+    check(FR.ARCHIVE_MAP_SLOTS[5] is None and n05 == 70, f'05:30 永久保存：連跑 70 天後 {n05} 份都還在')
     check(nother == 3 * FR.ARCHIVE_MAP_SLOTS[11], f'其餘三時次共保留 {nother} 份（應 {3 * FR.ARCHIVE_MAP_SLOTS[11]}）')
     files = {f for f in os.listdir(md) if f.endswith('.json.gz')}
     check(files == {v['file'] for v in idx.values()}, '目錄檔案與索引完全一致（沒有殘檔、沒有缺檔）')
+    print('⑥b 索引損壞')
+    open(os.path.join(md, 'index.json'), 'w').write('{壞掉')
+    open(os.path.join(md, '2026120205.json.gz'), 'wb').write(b'not gzip')       # 讀不出來的永久檔也不能刪
+    _run(70, 5, 25, 'after')
+    idx2 = json.load(open(os.path.join(md, 'index.json'), encoding='utf-8'))['maps']
+    left = [f for f in os.listdir(md) if f[8:10] == '05']
+    check(len(left) == 71, f'索引壞掉後 05:30 檔案一份都沒少（{len(left)}）')
+    check(sum(1 for k in idx2 if k.endswith('05')) == 70 and '2026120205' not in idx2,
+          '索引由檔案自動補回；讀不出來的那一份保留原檔、不列入索引')
+    check(idx2['2026120105']['generated_at'][:10] == '2026-12-01', '補回的索引帶得回產出時刻')
+    print('⑥c 快照附 FORMOSA 融合結果、不影響 data.json')
+    t = d0 + timedelta(days=71, hours=5, minutes=25); dd = fake_full(t, n_town=3)
+    for x in dd['townships']: x.pop('qpf_formosa')
+    FR.archive_map_snapshot(dd, t, md, extra={'qpf_formosa': [[1.0], [2.0], [3.0]]})
+    sn = json.loads(gzip.decompress(open(os.path.join(md, t.strftime('%Y%m%d') + '05.json.gz'), 'rb').read()))
+    check([x['qpf_formosa'] for x in sn['townships']] == [[1.0], [2.0], [3.0]] and 'qpf_formosa' not in dd['townships'][0],
+          '融合結果只寫進快照')
 finally:
     shutil.rmtree(tmp)
 
@@ -196,7 +214,7 @@ try:
         d = fake_full(t, n_town=20, pad_mb=2.2); d['generated_at'] = t.strftime('%Y-%m-%dT%H:%M:%S')
         write(tmp, t, d)
     n = FR.archive_map_backfill(now, tmp)
-    check(n == 3, f'補建 {n} 份（05 時兩天＋11 時 3 天前；20 天前的 11 時與 70 天前的超過保留期不補）')
+    check(n == 4, f'補建 {n} 份（05 時三天，70 天前的也補＝永久保存；11 時 3 天前；20 天前的 11 時超過保留期不補）')
     FR.archive_maintain(now, tmp)
     idx = json.load(open(os.path.join(tmp, 'maps', 'index.json'), encoding='utf-8'))['maps']
     check(all(os.path.exists(os.path.join(tmp, 'maps', v['file'])) for v in idx.values()),

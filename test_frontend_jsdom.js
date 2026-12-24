@@ -3140,34 +3140,34 @@ if (need('_blendQpf') && need('_skillOf') && need('_blendSpread')) {
   const mk = v => new Array(60).fill(v);
   setLex(`TMAP['南投縣仁愛鄉'] = Object.assign(TMAP['南投縣仁愛鄉']||{}, {
       county:'南投縣', township:'仁愛鄉',
-      qpf_best: ${JSON.stringify(mk(10))}, qpf_ecmwf: ${JSON.stringify(mk(20))},
-      qpf_gfs: ${JSON.stringify(mk(30))}, qpf_icon: ${JSON.stringify(mk(40))}});
+      qpf_best: ${JSON.stringify(mk(99))}, qpf_ecmwf: ${JSON.stringify(mk(10))},
+      qpf_gfs: ${JSON.stringify(mk(20))}, qpf_jma: ${JSON.stringify(mk(30))}, qpf_icon: ${JSON.stringify(mk(40))}});
     window.MODEL_SKILL = {}; window._dataGenAt='t1';`);
   const t = getLex("TMAP['南投縣仁愛鄉']");
 
-  // 無樣本 → 等權重（10+20+30+40）/4 = 25
+  // 無樣本 → 等權重（10+20+30）/3 = 20；best（＝ECMWF 的重複）與 ICON（排除名單）不得參與
   const eq = G._blendQpf(t);
   console.log(`   無樣本（等權重）：${eq[0]} mm`);
-  chk('★樣本不足退回等權重', eq[0], 25);
+  chk('★樣本不足退回等權重', eq[0], 20);
 
   // 有樣本 → MAE 小者權重高、且套用偏差校正
   setLex(`window.MODEL_SKILL = {'山區': {
-      best:  {short:{bias:1.5, mae:10, n:30}},
-      ecmwf: {short:{bias:1.0, mae:50, n:30}},
+      ecmwf: {short:{bias:1.5, mae:10, n:30}},
       gfs:   {short:{bias:1.0, mae:50, n:30}},
+      jma:   {short:{bias:1.0, mae:50, n:30}},
       icon:  {short:{bias:1.0, mae:50, n:30}}}};
     window._dataGenAt='t2';`);
-  const sk = G._skillOf(t, 'best');
-  console.log(`   best 在山區：偏差比 ${sk.bias}、MAE ${sk.mae}、n=${sk.n}`);
+  const sk = G._skillOf(t, 'ecmwf');
+  console.log(`   ecmwf 在山區：偏差比 ${sk.bias}、MAE ${sk.mae}、n=${sk.n}`);
   chk('取得地形別表現', sk.zone, '山區');
   chk('偏差比正確', sk.bias, 1.5);
   const w = G._blendQpf(t);
-  console.log(`   加權後：${w[0]} mm（best 校正後 15、MAE最小權重最高）`);
-  chk('★MAE 小者權重高（結果偏向 best 的校正值）', w[0] < 25, true);
+  console.log(`   加權後：${w[0]} mm（ecmwf 校正後 15、MAE最小權重最高）`);
+  chk('★MAE 小者權重高（結果偏向 ecmwf 的校正值）', w[0] < 20, true);
   chk('★已套用偏差校正（>10 原值）', w[0] > 10, true);
 
   // 偏差限幅：極端值不得放大過頭
-  setLex(`window.MODEL_SKILL = {'山區': {best:{short:{bias:9.0, mae:5, n:30}}}};
+  setLex(`window.MODEL_SKILL = {'山區': {ecmwf:{short:{bias:9.0, mae:5, n:30}}}};
     window._dataGenAt='t3';`);
   const cap = G._blendQpf(t);
   console.log(`   極端偏差比 9.0 → ${cap[0]} mm（限幅 2.0 內）`);
@@ -3180,7 +3180,7 @@ if (need('_blendQpf') && need('_skillOf') && need('_blendSpread')) {
   chk('★差異大→信心低', sp.level, '低');
   // 四模式一致 → 信心高
   setLex(`TMAP['南投縣仁愛鄉'].qpf_ecmwf = ${JSON.stringify(mk(10))};
-    TMAP['南投縣仁愛鄉'].qpf_gfs = ${JSON.stringify(mk(11))};
+    TMAP['南投縣仁愛鄉'].qpf_gfs = ${JSON.stringify(mk(11))}; TMAP['南投縣仁愛鄉'].qpf_jma = ${JSON.stringify(mk(10))};
     TMAP['南投縣仁愛鄉'].qpf_icon = ${JSON.stringify(mk(10))};`);
   chk('★一致→信心高', G._blendSpread(getLex("TMAP['南投縣仁愛鄉']"), 0, 3).level, '高');
 
@@ -3234,8 +3234,8 @@ if (need('renderBlendDetail')) {
       qpf_best: ${JSON.stringify(mk(10))}, qpf_ecmwf: ${JSON.stringify(mk(20))},
       qpf_gfs: ${JSON.stringify(mk(30))}, qpf_icon: ${JSON.stringify(mk(40))}});
     window.MODEL_SKILL = {'山區': {
-      best:  {short:{bias:1.5, mae:10, n:30}},
-      ecmwf: {short:{bias:1.0, mae:50, n:30}}}};
+      ecmwf: {short:{bias:1.5, mae:10, n:30}},
+      gfs:   {short:{bias:1.0, mae:50, n:30}}}};
     window.FORECASTER_PRECIP = {'24h': {title:'測試事件', areas:
       {'南投縣': {mountain:{lo:150, hi:250}}}}};
     forecastModel='blend'; segFrom=0; segTo=3; window._dataGenAt='b1';`);

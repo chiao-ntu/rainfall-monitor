@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FORMOSA 預報校驗</title>
+<link rel="icon" href="data:,">
+<!--
+  FORMOSA 預報校驗（2026-12-24 由 index.html 的側欄面板獨立成頁）
+  ★ 點開才讀資料：lead_stats.json（分時距校驗）與 verify.json（逐日校驗）只在這一頁載入，
+    平常看預報的首頁不下載它們，資料再累積也不會拖慢首頁。
+  ★ 兩份資料回答的問題不同，不可混用：
+    lead_stats.json＝當時真的發布出去的 05:30 預報，對照後來的實測（第 N 天前的預報準不準）
+    verify.json    ＝各模式對「昨天」的回算對照實測（目前這種天氣，誰比較準）
+-->
+<style>
+:root{
+  --bg:#050f1a; --panel:#071421; --line:#16324a; --grid:#12283c;
+  --ink:#dceaf6; --ink2:#9fc0d8; --ink3:#7494ae; --accent:#6bc8e8;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:14px 18px 10px;border-bottom:1px solid var(--line)}
+header h1{font-size:19px;margin:0;font-weight:700}
+header .through{color:var(--ink3);font-size:13px}
+header a{margin-left:auto;color:var(--accent);text-decoration:none;font-size:13px}
+main{max-width:1180px;margin:0 auto;padding:16px 16px 48px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px 12px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 2px}
+.what{color:var(--ink2);margin:0 0 10px;max-width:62em}
+.lead{font-size:15px;margin:8px 0 4px}
+.lead b{color:#7ee8a8}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px}
+select,input[type=date]{background:#061220;color:var(--ink);border:1px solid #24506e;border-radius:4px;padding:5px 7px;font:inherit;font-size:13px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #24506e;border-radius:14px;padding:3px 11px;font-size:13px;
+  color:var(--ink2);cursor:pointer;background:none;font-family:inherit}
+.chip i{width:10px;height:10px;border-radius:5px;background:#33506a;display:block}
+.chip[aria-pressed=true]{color:var(--ink);background:#0d2538}
+.chip:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:inherit;fill:var(--ink2);font-size:13px}
+svg .ttl{fill:var(--ink)}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.cols h3{font-size:14px;margin:0 0 4px;font-weight:600}
+.note{color:var(--ink3);font-size:13px;margin:6px 0 0}
+details{margin-top:8px;color:var(--ink2)}
+summary{cursor:pointer;color:var(--accent);font-size:13px}
+table{border-collapse:collapse;font-size:13px}
+.num td,.num th{padding:3px 9px;text-align:right;border-top:1px solid var(--grid);font-variant-numeric:tabular-nums}
+.num td:first-child,.num th:first-child{text-align:left}
+.scroll{overflow-x:auto}
+#tip{position:fixed;pointer-events:none;display:none;background:#0b2236;border:1px solid #2f5f80;border-radius:6px;padding:7px 10px;
+  font-size:13px;line-height:1.5;z-index:9;white-space:nowrap}
+#vf-table table{width:100%;font-size:13px !important}
+#vf-table table td,#vf-table table th{padding:4px 6px !important}
+#vf-table div,#vf-table details div,#vf-table summary,#vf-table span{font-size:13px !important}
+#cv-verify{width:100%;height:440px;display:block;margin-top:10px;border-radius:4px}
+@media(max-width:760px){.cols{grid-template-columns:1fr}#cv-verify{height:300px}main{padding:10px 8px 32px}section{padding:12px 10px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>FORMOSA 預報校驗</h1>
+  <span class="through" id="through"></span>
+  <a href="index.html">回到 FORMOSA</a>
+</header>
+<main>
+  <section id="s-lead">
+    <h2>第幾天以前的預報，可以拿來看雨會下在哪裡</h2>
+    <p class="what">線在虛線之上，代表 50 公里範圍內的落雨位置可以拿來判斷；掉到虛線之下，只能看有沒有降雨趨勢，不宜指到鄉鎮。越高越好。</p>
+    <div class="ctl">
+      <select id="ld-thr" aria-label="日雨量門檻" onchange="renderLead()"><option value="10">日雨量 10mm 以上</option><option value="30">日雨量 30mm 以上</option></select>
+      <select class="ld-win" aria-label="校驗期間" onchange="setWin(this.value)"></select>
+      <span id="ld-chips" style="display:contents"></span>
+    </div>
+    <p class="lead" id="ld-head"></p>
+    <div id="ld-fss"></div>
+    <details><summary>數字表</summary><div class="scroll" id="ld-table"></div></details>
+  </section>
+
+  <section id="s-pod">
+    <h2>FORMOSA 事先報到幾成、白報幾成</h2>
+    <p class="what">綠線是實際下雨的鄉鎮中，有幾成事先報到，越高越好；橘線是報了雨的鄉鎮中，有幾成最後沒下，越低越好。橘線超過 50% 之後，報出來的雨區有一半以上不會下。</p>
+    <div id="ld-pod"></div>
+  </section>
+
+  <section id="s-acc">
+    <h2>累積雨量可以看到多遠</h2>
+    <p class="what">把好幾天加總後，單日早一天、晚一天的誤差會互相抵銷，可以看得比逐日更遠。長條超過虛線，代表那一段期間「累積 50mm 以上落在哪一帶」可以參考。</p>
+    <div class="cols" id="ld-acc"></div>
+    <p class="note" id="ld-accn"></p>
+  </section>
+
+  <section id="s-day">
+    <h2>逐日校驗：目前這種天氣，哪個模式比較準</h2>
+    <p class="what">用各模式對前一天的回算對照實測。FORMOSA 每天依這份成績調整各模式的權重，近期表現好的分到比較多。</p>
+    <div class="ctl">
+      <select id="vf-scope" aria-label="範圍" onchange="renderVerify()">
+        <option value="全臺">全臺</option><option value="山區">山區</option><option value="淺山區">淺山區</option>
+        <option value="平地">平地</option><option value="沿海地區">沿海地區</option></select>
+      <select id="vf-metric" aria-label="指標" onchange="renderVerify()">
+        <option value="ETS80">ETS ≥80mm（主）</option><option value="ETS10">ETS ≥10mm</option>
+        <option value="ETS50">ETS ≥50mm</option><option value="ETS200">ETS ≥200mm</option>
+        <option value="ETS350">ETS ≥350mm</option><option value="SEDI80">SEDI ≥80mm</option>
+        <option value="SEDIH40">SEDI 時雨量 ≥40mm/h</option>
+        <option value="MAE">雨量誤差 MAE 平均絕對誤差（越小越好）</option>
+        <option value="RMSE">雨量誤差 RMSE 均方根誤差（越小越好）</option>
+        <option value="basic">相對誤差 30% → 主欄顯示 CSI</option></select>
+      <select id="vf-view" aria-label="圖的種類" onchange="renderVerify()">
+        <option value="trend">逐日趨勢</option><option value="dist">名次分布（依平均名次排序）</option>
+        <option value="top3">進前三次數／占比</option><option value="best">當日最佳次數</option></select>
+      <select id="vf-days" aria-label="期間" onchange="renderVerify()">
+        <option value="7">近 7 日</option><option value="14">近 14 日</option><option value="30" selected>近 30 日</option>
+        <option value="60">近 60 日</option><option value="120">近 120 日</option><option value="1">單日</option></select>
+      <input id="vf-date" type="date" aria-label="單日日期" onchange="document.getElementById('vf-days').value='1';renderVerify()">
+    </div>
+    <canvas id="cv-verify" role="img" aria-label="逐日校驗圖"></canvas>
+    <div id="vf-table"></div>
+  </section>
+</main>
+<div id="tip" role="status"></div>
+<script>
+'use strict';
+// ══════════════════════════════════════════════════════════
+//  名稱與顏色（顏色跟著模式走，不隨勾選或排名改變）
+// ══════════════════════════════════════════════════════════
+//  ★ 與 index.html 的 MODEL_LABEL 必須一致（test_verify_page.js 比對）
+const MODEL_LABEL = {
+  blend:'FORMOSA', cwa:'CWA 官方', ecmwf:'ECMWF', gfs:'GFS', jma:'JMA',
+  aifs:'EC-AIFS', aigfs:'NCEP-AIGFS', graphcast:'GC-NCEP',
+  icon:'ICON', kma:'KMA 韓國', gem:'GEM 加拿大', ukmo:'UK Met Office',
+  mf:'Météo-France', cma:'CMA GRAPES', bom:'BOM ACCESS',
+};
+const COLOR = {blend:'#1fae6e', ecmwf:'#3987e5', gfs:'#d95926', aifs:'#9085e9', ukmo:'#c98500', gem:'#d55181'};
+const GREY = '#8aa3b8';
+const colorOf = m => COLOR[m] || GREY;
+const VF_MODELS = ['blend', 'cwa', 'ecmwf', 'gfs', 'jma', 'aifs', 'aigfs',
+                   'gem', 'ukmo', 'mf', 'icon', 'cma', 'kma', 'bom', 'graphcast'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ══════════════════════════════════════════════════════════
+//  分時距校驗（lead_stats.json）
+// ══════════════════════════════════════════════════════════
+let LS = null, LD_WIN = '60';
+let LD_ON = new Set(['ecmwf', 'aifs', 'gfs']);
+const LD_CHOICES = ['ecmwf', 'aifs', 'gfs', 'ukmo', 'gem', 'jma', 'aigfs', 'cwa'];
+const MIN_DAYS = 5;                    // 共同樣本少於這個天數就不畫
+
+function setWin(v){ LD_WIN = v; document.querySelectorAll('.ld-win').forEach(e=>e.value = v); renderLead(); }
+//  所選期間的逐日紀錄；「全部」另外併入已彙整的月統計
+function _days(){
+  const ks = Object.keys(LS.days || {}).sort();
+  if(LD_WIN === 'all') return ks.map(k=>LS.days[k]).concat(Object.keys(LS.months || {}).map(k=>LS.months[k]));
+  const last = new Date(ks[ks.length - 1] + 'T00:00:00');
+  const cut = new Date(last); cut.setDate(cut.getDate() - (+LD_WIN) + 1);
+  const c = `${cut.getFullYear()}-${String(cut.getMonth()+1).padStart(2,'0')}-${String(cut.getDate()).padStart(2,'0')}`;
+  return ks.filter(k=>k >= c).map(k=>LS.days[k]);
+}
+//  ★ 只用「要比較的模式當天都有資料」的日子：各模式缺的日子不同，
+//    直接各算各的，等於拿不同天的考卷比分數。
+function _common(models, key){
+  const D = _days(), sum = {}; let n = 0;
+  D.forEach(d=>{
+    if(!models.every(m=>d[m] && d[m][key])) return;
+    n++;
+    models.forEach(m=>{ const r = d[m][key]; sum[m] = sum[m] ? sum[m].map((x, i)=>x + r[i]) : r.slice(); });
+  });
+  return {n, sum};
+}
+//  欄位：n,h10,m10,f10,h30,m30,f30,ae,fc,ob,num10,den10,num30,den30
+function _score(r, thr){
+  const o = thr === 30 ? 4 : 1, q = thr === 30 ? 12 : 10;
+  const [h, m, f] = [r[o], r[o+1], r[o+2]];
+  return {fss: r[q+1] > 0 ? 1 - r[q] / r[q+1] : null, base: 0.5 + (h + m) / r[0] / 2,
+          pod: h + m ? h / (h + m) : null, far: h + f ? f / (h + f) : null, mae: r[7] / r[0]};
+}
+function _acc(r){
+  return {fss: r[8] > 0 ? 1 - r[7] / r[8] : null, base: 0.5 + (r[1] + r[2]) / r[0] / 2};
+}
+
+// ── 折線圖：一條橫軸（第幾天前發布）、一條縱軸 ──
+function lineChart(el, series, opt){
+  const W = Math.max(320, el.clientWidth || 900), narrow = W < 620;
+  const H = narrow ? 270 : 330, L = 44, R = narrow ? 14 : 116, T = 14, B = 44;
+  const n = 14, x = i => L + (W - L - R) * i / (n - 1), y = v => T + (H - T - B) * (1 - Math.max(0, Math.min(1, v)));
+  let g = '';
+  for(let v = 0; v <= 1.001; v += 0.25)
+    g += `<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#12283c"/>`
+       + `<text x="${L-8}" y="${y(v)+4}" text-anchor="end">${opt.pct ? Math.round(v*100)+'%' : v.toFixed(2)}</text>`;
+  for(let i = 0; i < n; i += (narrow ? 2 : 1))
+    g += `<text x="${x(i)}" y="${H-B+20}" text-anchor="middle">${i === 0 ? '當天' : i}</text>`;
+  g += `<text x="${(L+W-R)/2}" y="${H-4}" text-anchor="middle">${narrow ? '幾天前發布的預報' : '幾天前發布的預報（天）'}</text>`;
+  const path = pts => { let d = '', on = false;
+    pts.forEach((v, i)=>{ if(v == null){ on = false; return; } d += (on ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); on = true; }); return d; };
+  if(opt.base){
+    g += `<path d="${path(opt.base)}" fill="none" stroke="#b9cbd9" stroke-width="1.5" stroke-dasharray="6 5"/>`;
+    const bi = opt.base.findIndex(v=>v != null);
+    if(bi >= 0) g += `<text x="${x(n-1)}" y="${y(opt.base.filter(v=>v!=null).slice(-1)[0])-8}" text-anchor="end">可用門檻</text>`;
+  }
+  // 線尾名稱：依高低排開，避免互相壓字
+  const ends = [];
+  series.forEach(s=>{
+    g += `<path d="${path(s.v)}" fill="none" stroke="${s.c}" stroke-width="${s.main ? 3.5 : 2}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    s.v.forEach((v, i)=>{ if(v != null) g += `<circle cx="${x(i)}" cy="${y(v)}" r="${s.main ? 4.5 : 3}" fill="${s.c}" stroke="#071421" stroke-width="1.5"/>`; });
+    let k = -1; s.v.forEach((v, i)=>{ if(v != null) k = i; });
+    if(k >= 0) ends.push({y: y(s.v[k]), s});
+  });
+  if(!narrow){
+    ends.sort((a, b)=>a.y - b.y);
+    for(let i = 1; i < ends.length; i++) if(ends[i].y - ends[i-1].y < 17) ends[i].y = ends[i-1].y + 17;
+    const over = ends.length ? ends[ends.length-1].y - (H - B) : 0;
+    if(over > 0) ends.forEach(e=>e.y -= over);
+    ends.forEach(e=>{ g += `<circle cx="${W-R+12}" cy="${e.y}" r="4" fill="${e.s.c}"/><text class="ttl" x="${W-R+21}" y="${e.y+4}" ${e.s.main ? 'font-weight="700"' : ''}>${esc(e.s.name)}</text>`; });
+  }
+  g += `<line class="cross" x1="0" x2="0" y1="${T}" y2="${H-B}" stroke="#4a7a9a" visibility="hidden"/>`
+     + `<rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="transparent" class="hit"/>`;
+  const legend = narrow ? `<div class="ctl" style="margin:4px 0 0">` + series.map(s=>
+    `<span style="display:inline-flex;align-items:center;gap:6px;color:var(--ink2);font-size:13px"><i style="width:10px;height:10px;border-radius:5px;background:${s.c}"></i>${esc(s.name)}</span>`).join('') + '</div>' : '';
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.label)}">${g}</svg>${legend}`;
+  const svg = el.querySelector('svg'), hit = el.querySelector('.hit'), cross = el.querySelector('.cross');
+  const show = ev=>{
+    const b = svg.getBoundingClientRect(), i = Math.max(0, Math.min(n-1, Math.round(((ev.clientX-b.left)*W/b.width - L) / (W-L-R) * (n-1))));
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+    const f = v => v == null ? '樣本不足' : opt.pct ? Math.round(v*100)+'%' : v.toFixed(2);
+    const t = $('tip');
+    t.innerHTML = `<b>${i === 0 ? '當天發布' : i + ' 天前發布'}</b>${opt.n ? `　${opt.n[i]} 天樣本` : ''}<br>`
+      + series.slice().sort((a, c)=>(c.v[i] ?? -1) - (a.v[i] ?? -1)).map(s=>`<span style="color:${s.c}">●</span> ${esc(s.name)}　${f(s.v[i])}`).join('<br>')
+      + (opt.base ? `<br><span style="color:#b9cbd9">┄</span> 可用門檻　${f(opt.base[i])}` : '');
+    t.style.display = 'block';
+    const w = t.offsetWidth; t.style.left = Math.min(innerWidth - w - 8, ev.clientX + 14) + 'px'; t.style.top = Math.max(8, ev.clientY - 20) + 'px';
+  };
+  hit.addEventListener('pointermove', show); hit.addEventListener('pointerdown', show);
+  hit.addEventListener('pointerleave', ()=>{ cross.setAttribute('visibility', 'hidden'); $('tip').style.display = 'none'; });
+}
+
+function renderLead(){
+  if(!LS) return;
+  const thr = +$('ld-thr').value;
+  $('ld-chips').innerHTML = LD_CHOICES.map(m=>`<button class="chip" type="button" aria-pressed="${LD_ON.has(m)}" onclick="toggleModel('${m}')"><i style="${LD_ON.has(m) ? 'background:'+colorOf(m) : ''}"></i>${esc(MODEL_LABEL[m])}</button>`).join('');
+  const ms = ['blend'].concat(LD_CHOICES.filter(m=>LD_ON.has(m)));
+  const v = {}, base = [], ns = [], pod = [], far = []; ms.forEach(m=>v[m] = []);
+  for(let i = 0; i < 14; i++){
+    //  某模式在這個時距沒有預報（例如 UKMO 只到第 5 天）就不參加這一天的比較，其他模式照常
+    const has = ms.filter(m=>m === 'blend' || _days().filter(d=>d[m] && d[m][i]).length >= MIN_DAYS);
+    const C = _common(has, String(i)), ok = C.n >= MIN_DAYS;
+    ns.push(C.n);
+    ms.forEach(m=>v[m].push(ok && C.sum[m] ? _score(C.sum[m], thr).fss : null));
+    base.push(ok ? _score(C.sum.blend, thr).base : null);
+    const F = _common(['blend'], String(i)), fs = F.n >= MIN_DAYS ? _score(F.sum.blend, thr) : {};
+    pod.push(fs.pod ?? null); far.push(fs.far ?? null);
+  }
+  lineChart($('ld-fss'), ms.map(m=>({name: MODEL_LABEL[m], c: colorOf(m), v: v[m], main: m === 'blend'})),
+            {base, n: ns, label: '各時距的落雨位置可信程度'});
+  lineChart($('ld-pod'), [{name:'事先報到', c:'#1fae6e', v: pod, main:true}, {name:'白報', c:'#d95926', v: far, main:true}],
+            {pct:true, label:'FORMOSA 各時距的報到比例與白報比例'});
+  //  連續高於門檻到第幾天
+  let k = -1; for(let i = 0; i < 14; i++){ if(v.blend[i] != null && v.blend[i] >= base[i]) k = i; else break; }
+  $('ld-head').innerHTML = k < 0
+    ? (v.blend[0] == null ? '所選期間的共同樣本不足，請拉長期間或減少比較的模式。' : `日雨量 ${thr}mm 以上的落雨位置，這段期間 FORMOSA 連當天的預報都未達可用門檻，只宜看趨勢。`)
+    : `日雨量 ${thr}mm 以上的落雨位置，FORMOSA <b>${k === 0 ? '當天' : k + ' 天前'}</b>發布的預報仍在可用門檻之上。`;
+  $('ld-table').innerHTML = `<table class="num"><tr><th>幾天前發布</th>${ms.map(m=>`<th>${esc(MODEL_LABEL[m])}</th>`).join('')}<th>可用門檻</th><th>共同樣本（天）</th></tr>`
+    + base.map((b, i)=>`<tr><td>${i === 0 ? '當天' : i}</td>${ms.map(m=>`<td>${v[m][i] == null ? '—' : v[m][i].toFixed(2)}</td>`).join('')}<td>${b == null ? '—' : b.toFixed(2)}</td><td>${ns[i]}</td></tr>`).join('') + '</table>';
+  renderAcc(ms);
+}
+function toggleModel(m){ LD_ON.has(m) ? LD_ON.delete(m) : LD_ON.add(m); renderLead(); }
+
+function renderAcc(ms){
+  const T = {w1: '第 1 週（當天到第 6 天）', mid: '第 4 到 7 天', w2: '第 2 週（第 7 到 13 天）'};
+  const ns = [];
+  $('ld-acc').innerHTML = Object.keys(T).map(k=>{
+    const has = ms.filter(m=>m === 'blend' || _days().filter(d=>d[m] && d[m][k]).length >= MIN_DAYS);
+    const C = _common(has, k); ns.push(C.n);
+    if(C.n < MIN_DAYS) return `<div><h3>${T[k]}</h3><p class="note">共同樣本不足</p></div>`;
+    const W = 340, rh = 30, L = 108, R = 52, H = has.length * rh + 26, x = v => L + (W-L-R) * Math.max(0, Math.min(1, v));
+    const base = _acc(C.sum.blend).base;
+    let g = '';
+    has.forEach((m, i)=>{
+      const f = _acc(C.sum[m]).fss, y = i * rh + 4;
+      g += `<text class="ttl" x="${L-8}" y="${y+15}" text-anchor="end" ${m === 'blend' ? 'font-weight="700"' : ''}>${esc(MODEL_LABEL[m])}</text>`
+         + `<rect x="${L}" y="${y}" width="${Math.max(1, x(f)-L)}" height="20" rx="3" fill="${colorOf(m)}"/>`
+         + `<text class="ttl" x="${W-4}" y="${y+15}" text-anchor="end">${f.toFixed(2)}</text>`;
+    });
+    g += `<line x1="${x(base)}" x2="${x(base)}" y1="0" y2="${has.length*rh}" stroke="#e8f1f8" stroke-width="1.5" stroke-dasharray="5 4"/>`
+       + `<text x="${x(base)}" y="${H-6}" text-anchor="middle">可用門檻</text>`;
+    return `<div><h3>${T[k]}</h3><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${T[k]}累積雨量可信程度">${g}</svg></div>`;
+  }).join('');
+  $('ld-accn').textContent = `樣本：第 1 週 ${ns[0]} 報、第 4 到 7 天 ${ns[1]} 報、第 2 週 ${ns[2]} 報；相鄰幾報的期間互相重疊，實際獨立的天氣事件比報數少。`;
+}
+
+// ══════════════════════════════════════════════════════════
+//  逐日校驗（verify.json）
+// ══════════════════════════════════════════════════════════
+const BLEND_BLOCK = new Set(['cma', 'icon']);      // 與 index.html 的 BLEND_BLOCK 一致（test_verify_page.js 比對）
+function blendExcluded(m){ return BLEND_BLOCK.has(m); }
+function _vfBlendZones(m){
+  if(m === 'blend') return 0;                      // 融合本身不是成員，不掛 ◆
+  const ab = window.ADAPTIVE_BLEND || {}, zs = Object.keys(ab);
+  if(blendExcluded(m)) return 0;
+  return zs.filter(z=>((ab[z] || {}).models || {})[m] != null).length;
+}
+function _fitCanvas(cv, fallbackW, fallbackH){
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const w = cv.offsetWidth || fallbackW || 300;
+  const h = cv.offsetHeight || fallbackH || 200;
+  cv.width = Math.round(w * dpr);
+  cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);   // 之後都用 CSS 座標作圖
+  ctx.clearRect(0, 0, w, h);
+  // ★ 實填深色背景：canvas 未填背景時是「透明」，
+  //   複製或另存成圖片時透明區會被貼成白底，深色主題的圖就變成白底黑字難看。
+  //   CSS 的 background 只影響顯示，不會進到 canvas 的像素資料。
+  ctx.fillStyle = '#040c14';
+  ctx.fillRect(0, 0, w, h);
+  return {ctx, w, h};
+}
+
+// 預報校驗表的排序狀態（點欄位標題切換）
+let _vfSortKey = 'main', _vfSortDesc = true, _vfSortFlip = false;
+function _vfSortBy(k){
+  if(_vfSortKey === k) _vfSortDesc = !_vfSortDesc;
+  else { _vfSortKey = k; _vfSortDesc = (k !== 'FAR'); }   // FAR 越低越好，預設升冪
+  renderVerify();
+}
+//  校驗面板用較正式的稱呼（要標出是誰發布的），其餘沿用唯一來源
+const VF_NAME = Object.assign({}, MODEL_LABEL,
+  {blend:'FORMOSA 融合', cwa:'CWA 氣象署'});
+// ★ ETS：扣除隨機命中後的 CSI（乾季不虛高，跨季節可比）
+function _vfEts(c){
+  const h = c.hit||0, m = c.miss||0, f = c['false']||0, n0 = h+m+f+(c.correct_neg||0);
+  if(!n0) return null;
+  const hr = (h+f)*(h+m)/n0, den = h+m+f-hr;
+  return Math.abs(den) > 1e-9 ? Math.round((h-hr)/den*1000)/1000 : null;
+}
+// ★ SEDI：罕見事件不退化的指標（極端門檻時 CSI/ETS 會趨近 0）
+function _vfSedi(c){
+  const h = c.hit||0, m = c.miss||0, f = c['false']||0, cn = c.correct_neg||0;
+  if(!(h+m) || !(f+cn)) return null;
+  const H = h/(h+m), F = f/(f+cn);
+  if(!(H>0&&H<1) || !(F>0&&F<1)) return null;
+  const num = Math.log(F)-Math.log(H)-Math.log(1-F)+Math.log(1-H);
+  const den = Math.log(F)+Math.log(H)+Math.log(1-F)+Math.log(1-H);
+  return Math.abs(den) > 1e-9 ? Math.round(num/den*1000)/1000 : null;
+}
+
+// ★★ 2026-10-09：主指標的唯一取值入口。
+//   先前表格走 sc.main（跟著下拉選單），圖表卻寫死 d.scores[m].CSI ——
+//   選了 SEDI、ETS 或 MAE，趨勢圖畫的還是 CSI。兩邊各一份實作，
+//   使用者看到的「現在用的是 CSI」其實是圖表忽略了選擇。
+//   本函式吃「列聯表紀錄」（逐日或彙總皆可），回傳該指標的值、樣本數、方向。
+function _vfMainOf(c, metric){
+  const NUL = {v: null, n: 0, lowerBetter: false};
+  if(!c) return NUL;
+  if(metric === 'MAE' || metric === 'RMSE'){
+    const a = c.amt;
+    if(!a || !a.n) return {v: null, n: 0, lowerBetter: true};
+    return {v: (metric === 'MAE') ? a.ae / a.n : Math.sqrt(a.se / a.n),
+            n: a.n, lowerBetter: true};
+  }
+  if(metric === 'SEDIH40'){
+    const hd = c.hourly40;
+    return {v: hd ? _vfSedi(hd) : null,
+            n: hd ? (hd.hit + hd.miss + hd['false']) : 0, lowerBetter: false};
+  }
+  if(metric && metric !== 'basic'){
+    const thr = metric.replace(/^(ETS|SEDI)/, '');
+    const td = c['thr' + thr];
+    return {v: td ? (metric.startsWith('SEDI') ? _vfSedi(td) : _vfEts(td)) : null,
+            n: td ? (td.hit + td.miss + td['false']) : 0, lowerBetter: false};
+  }
+  const sc0 = _vfScores(c);
+  return {v: sc0.CSI, n: sc0.n, lowerBetter: false};
+}
+// 指標顯示名稱的唯一來源（表頭、圖標題、說明文字共用；原本各寫一份）
+function _vfMetricLabel(metric){
+  return metric === 'basic' ? 'CSI（相對誤差30%）'
+       : metric === 'SEDIH40' ? 'SEDI ≥40mm/h'
+       : metric === 'MAE' ? 'MAE mm'
+       : metric === 'RMSE' ? 'RMSE mm'
+       : String(metric).replace(/(\d+)/, ' ≥$1mm');
+}
+// 目前選取的主指標（表格與圖表共用同一個來源）
+function _vfMetric(){
+  return (document.getElementById('vf-metric') || {}).value || 'ETS80';
+}
+// 軸範圍：資料貼齊，刻度取整。固定 0~1 會把 0.2~0.35 的資料全壓在底部 1/3。
+function _vfNiceRange(lo, hi, nDiv){
+  const d = nDiv || 4;
+  if(!isFinite(lo) || !isFinite(hi)) return {lo: 0, hi: 1, step: 0.25};
+  if(hi - lo < 1e-9){ lo -= 0.05; hi += 0.05; }
+  const pad = (hi - lo) * 0.12;
+  lo -= pad; hi += pad;
+  //  ★ 必須保證 L + step*d >= hi，否則資料會畫到圖框外（實測：FORMOSA
+  //    線的最高點被切掉）。floor 取下界後可用範圍會變少，所以級距要往上找
+  //    到真的裝得下為止，而不是只看原始跨距。
+  const NICE = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+  const raw = (hi - lo) / d;
+  let p = Math.pow(10, Math.floor(Math.log10(raw)));
+  for(let guard = 0; guard < 40; guard++){
+    for(const mlt of NICE){
+      const step = mlt * p;
+      if(step < raw * (1 - 1e-9)) continue;
+      const L = Math.floor(lo / step + 1e-9) * step;
+      //  ★ 容差要用相對值：資料在 90 附近、級距 0.06 時，絕對容差 1e-12
+      //    會被浮點誤差吃掉，判成「裝得下」然後把頂端切掉。
+      const eps = Math.max(Math.abs(hi), Math.abs(L), 1) * 1e-9;
+      if(L <= lo + eps && L + step * d >= hi - eps)
+        return {lo: L, hi: L + step * d, step};
+    }
+    p *= 10;
+  }
+  const step = raw * 1.5, L = Math.floor(lo / step) * step;
+  return {lo: L, hi: L + step * d, step};
+}
+
+function _vfScores(c){
+  const h = c.hit || 0, m = c.miss || 0, f = c['false'] || 0;
+  const r = (x, d)=> d ? Math.round(x / d * 1000) / 1000 : null;
+  return {POD: r(h, h+m), FAR: r(f, h+f), CSI: r(h, h+m+f), BIAS: r(h+f, h+m),
+          n: h + m + f};
+}
+// 取所選範圍的逐日資料 → [{date, scores:{model:{...}}}]
+function _vfSeries(){
+  const V = window.VERIFY_DATA;
+  if(!V || !V.days) return [];
+  const scope = (document.getElementById('vf-scope') || {}).value || '全臺';
+  const nDays = parseInt((document.getElementById('vf-days') || {}).value) || 7;
+  const pick = (document.getElementById('vf-date') || {}).value || '';
+  let keys = Object.keys(V.days).sort();
+  if(nDays === 1){
+    keys = pick ? keys.filter(k=>k === pick) : keys.slice(-1);
+  } else {
+    keys = keys.slice(-nDays);
+  }
+  return keys.map(k=>{
+    const day = (V.days[k] || {})[scope] || {};
+    const sc = {};
+    VF_MODELS.forEach(m=>{ if(day[m]) sc[m] = _vfScores(day[m]); });
+    return {date: k, scores: sc, raw: day};
+  });
+}
+function renderVerify(){
+  const el = document.getElementById('vf-table');
+  if(!el) return;
+  const ser = _vfSeries();
+  if(!ser.length){
+    el.innerHTML = '<div style="color:#7a94ac">尚無校驗資料（需累積至少一天）</div>';
+    try{ drawVerifyChart(); }catch(e){}
+    return;
+  }
+  // 彙整所選期間（各模式的列聯表相加後再算分數，而非分數平均——
+  // 分數平均會讓樣本少的日子佔同等權重）
+  const agg = {};
+  ser.forEach(d=>{
+    VF_MODELS.forEach(m=>{
+      const c = d.raw[m];
+      if(!c) return;
+      const a = agg[m] || (agg[m] = {hit:0, miss:0, 'false':0, correct_neg:0});
+      ['hit','miss','false','correct_neg'].forEach(k=> a[k] += (c[k] || 0));
+      // ★ 雨量誤差累計（後端 amt 欄位）：欄位名與列聯表不同，另外加總
+      if(c.amt){
+        const am = a.amt || (a.amt = {n:0, ae:0, se:0, err:0, obs:0, mod:0});
+        ['n','ae','se','err','obs','mod'].forEach(k=> am[k] += (c.amt[k] || 0));
+      }
+      // 門檻列聯表一併加總（ETS/SEDI 用）
+      Object.keys(c).filter(k=>k.startsWith('thr') || k === 'hourly40').forEach(tk=>{
+        const ta = a[tk] || (a[tk] = {hit:0, miss:0, 'false':0, correct_neg:0});
+        ['hit','miss','false','correct_neg'].forEach(k=> ta[k] += (c[tk][k] || 0));
+      });
+    });
+  });
+  // ★ 指標切換（依討論後採用）：主指標為多門檻 ETS，
+  //   罕見門檻用 SEDI，相對誤差保留當基線。
+  const metric = (document.getElementById('vf-metric') || {}).value || 'ETS80';
+  // 雨量誤差（mm）：MAE／RMSE／平均偏差。沒有 amt 的舊資料回 null。
+  const _amt = m =>{
+    const a = (agg[m] || {}).amt;
+    if(!a || !a.n) return null;
+    return {n: a.n, mae: a.ae / a.n, rmse: Math.sqrt(a.se / a.n),
+            me: a.err / a.n,
+            ratio: a.obs > 0 ? a.mod / a.obs : null};   // 總量比（量的偏差）
+  };
+  // 分門檻頻率偏差：(命中+誤報)/(命中+漏報)
+  const _biasAt = (m, thr)=>{
+    const td = (agg[m] || {})['thr' + thr];
+    if(!td) return null;
+    const d = (td.hit || 0) + (td.miss || 0);
+    return d ? ((td.hit || 0) + (td['false'] || 0)) / d : null;
+  };
+  const _metricThr = metric === 'basic' ? null
+    : metric === 'SEDIH40' ? null
+    : /^(ETS|SEDI)(\d+)$/.test(metric) ? metric.replace(/^(ETS|SEDI)/, '') : null;
+  const rows = Object.keys(agg).map(m=>{
+    const sc = _vfScores(agg[m]);
+    sc.amt = _amt(m);
+    // ★ 偏差比跟著主指標的門檻走：只看 ≥1mm 會把融合說成最不準
+    sc.biasAt = _metricThr ? _biasAt(m, _metricThr) : sc.BIAS;
+    sc.biasLbl = _metricThr ? `≥${_metricThr}mm` : '≥1mm';
+    //  ★ 一律走 _vfMainOf（與趨勢圖同一個入口），不在這裡再寫一份
+    const _mo = _vfMainOf(agg[m], metric);
+    sc.main = _mo.v; sc.mainN = _mo.n;
+    if(_mo.lowerBetter) sc.lowerBetter = true;
+    return {m, s: sc, c: agg[m]};
+  }).sort((a, b)=>{
+    // ★ MAE／RMSE 是越小越好，預設改成升冪，否則最準的會排最後
+    if((metric === 'MAE' || metric === 'RMSE') && _vfSortKey === 'main'
+       && !_vfSortFlip){ _vfSortFlip = true; _vfSortDesc = false; }
+    if(metric !== 'MAE' && metric !== 'RMSE' && _vfSortFlip){
+      _vfSortFlip = false; _vfSortDesc = true;
+    }
+    // ★ FORMOSA 是比較的基準，不隨排序跑掉，一律釘在第一列
+    if(a.m === 'blend') return -1;
+    if(b.m === 'blend') return 1;
+    // ★ 依點選的欄位排序（使用者指定）；空值一律排最後
+    const K = _vfSortKey;
+    if(K === 'name'){
+      const x = (VF_NAME[a.m] || a.m), y = (VF_NAME[b.m] || b.m);
+      return _vfSortDesc ? y.localeCompare(x) : x.localeCompare(y);
+    }
+    const g = r => K === 'n' ? (r.s.mainN ?? r.s.n)
+                 : K === 'main' ? r.s.main
+                 : K === 'MAE'  ? (r.s.amt && r.s.amt.mae)
+                 : K === 'BIAS' ? r.s.biasAt : r.s[K];
+    const x = g(a), y = g(b);
+    if(x == null && y == null) return 0;
+    if(x == null) return 1;
+    if(y == null) return -1;
+    return _vfSortDesc ? (y - x) : (x - y);
+  });
+  const col = v => v == null ? '#7a94ac'
+    : v >= 0.7 ? '#40d060' : v >= 0.5 ? '#FFFF00' : v >= 0.3 ? '#FF8C00' : '#FF4444';
+  const fmt = v => v == null ? '—' : v.toFixed(2);
+  const lowBetter = (metric === 'MAE' || metric === 'RMSE');
+  // ★ MAE／RMSE 是 mm、越小越好：用「相對全體最佳」上色，不能套 0~1 色階
+  const _mains = rows.map(r=>r.s.main).filter(v=>v != null);
+  const _mBest = _mains.length ? Math.min(..._mains) : null;
+  const colMain = v => v == null ? '#7a94ac'
+    : !lowBetter ? col(v)
+    : (_mBest == null || v <= _mBest * 1.05) ? '#40d060'
+    : v <= _mBest * 1.25 ? '#FFFF00'
+    : v <= _mBest * 1.60 ? '#FF8C00' : '#FF4444';
+  // 偏差比：離 1 越遠越差（兩側對稱）
+  const colBias = v => v == null ? '#7a94ac'
+    : (v >= 0.9 && v <= 1.15) ? '#40d060'
+    : (v >= 0.75 && v <= 1.35) ? '#FFFF00'
+    : (v >= 0.6 && v <= 1.8) ? '#FF8C00' : '#FF4444';
+  const period = ser.length === 1 ? ser[0].date
+    : `${ser[0].date} ~ ${ser[ser.length-1].date}（${ser.length} 日）`;
+  el.innerHTML = `<div style="color:#5a7a95;font-size:9px;margin-bottom:3px">
+      ${period}　${metric === 'basic' ? '相對誤差 30%'
+        : metric === 'SEDIH40' ? '時雨量 ≥40mm/h'
+        : metric.replace(/(\d+)/, ' ≥$1mm')} 由高至低</div>
+    <table style="width:100%;border-collapse:collapse;font-size:10px">
+      <tr style="color:#6bc8e8">
+        ${(()=>{
+          const TH = (k, label, al)=>{
+            const on = (_vfSortKey === k);
+            return `<th onclick="_vfSortBy('${k}')" style="text-align:${al};padding:2px 3px;`
+              + `cursor:pointer;user-select:none;${on ? 'color:#f0c878' : ''}">`
+              + label + (on ? (_vfSortDesc ? ' ▼' : ' ▲') : '') + '</th>';
+          };
+          //  ★ 欄位名要與下拉選單的用語對得起來，否則選了「相對誤差」卻看到
+          //    「CSI」，兩個名字從不同時出現，使用者無從對照。
+          const mainLbl = _vfMetricLabel(metric);
+          return TH('name', '模式', 'left') + TH('POD', 'POD', 'right') + TH('FAR', 'FAR', 'right')
+            + TH('main', mainLbl, 'right')
+            + TH('BIAS', '偏差比' + (rows[0] ? rows[0].s.biasLbl : ''), 'right')
+            + TH('MAE', 'MAE', 'right')
+            + TH('n', '樣本', 'right');
+        })()}</tr>
+      ${rows.map(r=>`<tr style="border-top:1px solid #12283c;${
+          r.m === 'blend' ? 'background:#10202e' : ''}">
+        <td style="padding:2px 3px;color:${r.m === 'blend' ? '#7ee8a8;font-weight:700' : '#cfe4f5'}">${
+          r.m === 'blend' ? '★ ' : ''}${VF_NAME[r.m] || r.m}${
+          (()=>{ const n = _vfBlendZones(r.m);
+            if(n === 0) return '';
+            const nz = Object.keys(window.ADAPTIVE_BLEND || {}).length;
+            return `<span style="color:#f0c878;font-size:9px"> ◆${n > 0 && n < nz ? n : ''}</span>`;
+          })()
+        }</td>
+        <td style="text-align:right;color:${col(r.s.POD)}">${fmt(r.s.POD)}</td>
+        <td style="text-align:right;color:${col(r.s.FAR == null ? null : 1 - r.s.FAR)}">${fmt(r.s.FAR)}</td>
+        <td style="text-align:right;color:${colMain(r.s.main)};font-weight:700">${
+          r.s.main == null ? '—' : r.s.main.toFixed(lowBetter ? 1 : 2)}</td>
+        <td style="text-align:right;color:${colBias(r.s.biasAt)}">${fmt(r.s.biasAt)}</td>
+        <td style="text-align:right;color:#9fc8e8">${
+          r.s.amt ? r.s.amt.mae.toFixed(1) : '—'}</td>
+        <td style="text-align:right;color:#5a7a95">${r.s.mainN ?? r.s.n}</td></tr>`).join('')}
+    </table>
+    ${(()=>{
+      // ★ 這一段是 FORMOSA 對外的準確度佐證，要能獨立回答三個問題：
+      //   ① 技術得分有沒有贏過最好的單一模式（ETS／SEDI，扣除隨機命中）
+      //   ② 雨量上是不是真的最貼近觀測（MAE，這才是「貼近觀測值」）
+      //   ③ 偏差比的型態長什麼樣（分門檻攤開，不迴避）
+      const bl = rows.find(r=>r.m === 'blend');
+      const sg = rows.filter(r=>r.m !== 'blend');
+      if(!bl || !sg.length) return '';
+      const L = [];
+      const cmp = (label, get, lower, dp)=>{
+        const bv = get(bl); if(bv == null) return;
+        const pool = sg.filter(r=>get(r) != null);
+        if(!pool.length) return;
+        const best = pool.reduce((x, y)=>
+          (lower ? (get(y) < get(x)) : (get(y) > get(x))) ? y : x);
+        const d = get(bl) - get(best);
+        const win = lower ? d < -0.0005 : d > 0.0005;
+        const tie = Math.abs(d) <= 0.0005;
+        const c = win ? '#40d060' : tie ? '#f0c878' : '#FF6644';
+        const w = win ? '融合勝出' : tie ? '持平' : '融合落後';
+        const rel = (lower && get(best) > 0)
+          ? `，誤差少 ${((1 - get(bl) / get(best)) * 100).toFixed(0)}%` : '';
+        L.push(`<div style="margin:1px 0">${label}
+          <b style="color:#7ee8a8">${bv.toFixed(dp)}</b>
+          ｜最佳單模式 ${VF_NAME[best.m] || best.m}
+          <b>${get(best).toFixed(dp)}</b>
+          → <b style="color:${c}">${w}${win && rel ? rel : ''}</b></div>`);
+      };
+      const mainLbl = _vfMetricLabel(metric);
+      cmp(`技術得分 ${mainLbl}`, r=>r.s.main, lowBetter, lowBetter ? 1 : 3);
+      //  ★ 名次穩定度一律走 _vfRankStats（與排行圖同一份實作）
+      try{
+        const _st = _vfRankStats(metric);
+        const _bl = _st.rows.find(r=>r.m === 'blend');
+        if(_st.nDay >= 3 && _bl){
+          L.push(`<div style="margin:1px 0">名次穩定度（${_st.nDay} 個有事件的日子）
+            FORMOSA 平均第 <b style="color:#7ee8a8">${_bl.avgRank.toFixed(1)}</b> 名
+            ｜進前三 <b>${(_bl.top3 * 100).toFixed(0)}%</b>
+            ｜最差第 <b>${_bl.worstRank}</b> 名</div>`);
+          L.push(`<div style="margin:1px 0;color:#9fb8cc">「當日最佳」換過
+            <b>${_st.nBestModels}</b> 個模式`
+            + (_st.champ ? `（最常是 ${VF_NAME[_st.champ.m] || _st.champ.m}，
+               ${_st.champ.days}/${_st.nDay} 天）` : '')
+            + ` —— 事前無從得知該信哪一個，這是融合的理由</div>`);
+        }
+      }catch(e){}
+      if(!lowBetter)
+        cmp('雨量誤差 MAE(mm)', r=>r.s.amt && r.s.amt.mae, true, 1);
+      // 偏差比剖面：分門檻攤開，讓「小雨報得寬、大雨不虛胖」自己說話
+      const prof = [['1', bl.s.BIAS]].concat(
+        [10, 50, 80].map(t=>[String(t), _biasAt('blend', t)]))
+        .filter(([, v])=>v != null)
+        .map(([t, v])=>`≥${t}mm <b style="color:${colBias(v)}">${v.toFixed(2)}</b>`)
+        .join('　');
+      const amt = bl.s.amt;
+      return `<div style="margin-top:4px;padding:4px 5px;border:1px solid #1e3c52;
+          border-radius:3px;background:#0b1a26;font-size:9px;color:#9fc8e8">
+          <div style="color:#7ee8a8;font-weight:700;margin-bottom:2px">
+            ★ FORMOSA 自我校驗</div>
+          ${L.join('')}
+          ${prof ? `<div style="margin:2px 0">事件頻率偏差比　${prof}</div>` : ''}
+          ${amt ? `<div style="margin:1px 0">總量比（模式÷觀測）
+            <b>${amt.ratio == null ? '—' : amt.ratio.toFixed(2)}</b>
+            ｜平均偏差 <b>${amt.me >= 0 ? '+' : ''}${amt.me.toFixed(1)}mm</b>
+            ｜樣本 ${amt.n}</div>` : ''}
+          <div style="color:#5a7a95;margin-top:2px;line-height:1.45">
+            偏差比是「報出有雨的地點數 ÷ 實際有雨的地點數」，量的是報得寬不寬，
+            不是準不準。融合在低門檻必然偏高（任一成員報雨，平均就容易越過門檻），
+            要論準確度請看 ETS／SEDI 與 MAE。</div>
+        </div>`;
+    })()}
+    <div style="color:#5a7a95;font-size:9px;margin-top:3px;line-height:1.5">
+      ◆ 已納入 FORMOSA 融合（◆2＝僅 2 個地形採用）；無標記者目前未納入<br>
+      ★ FORMOSA 融合為本系統的輸出結果，與各單模式用同一套判準校驗，固定列於首行</div>
+
+    <details style="margin-top:5px">
+      <summary style="color:#6bc8e8;font-size:10px;cursor:pointer;user-select:none">
+        指標怎麼看</summary>
+      <div style="color:#9fc8e8;font-size:9px;line-height:1.55;margin-top:4px">
+        <div style="color:#f0c878;margin-bottom:2px">想知道什麼　→　看哪個指標</div>
+        <table style="width:100%;border-collapse:collapse;font-size:9px">
+          <tr style="color:#6bc8e8">
+            <th style="text-align:left;padding:1px 3px;width:44%">你想知道的事</th>
+            <th style="text-align:left;padding:1px 3px;width:26%">看這個</th>
+            <th style="text-align:left;padding:1px 3px">怎樣算好</th></tr>
+          <tr><td style="padding:1px 3px">該下雨的地方，有沒有被報出來</td>
+            <td><b>POD</b></td><td>越高越好（1−POD＝漏掉幾成）</td></tr>
+          <tr><td style="padding:1px 3px">報了雨，會不會白報一場</td>
+            <td><b>FAR</b></td><td>越低越好</td></tr>
+          <tr><td style="padding:1px 3px"><b>整體哪個模式最準</b></td>
+            <td><b style="color:#f0c878">ETS</b></td>
+            <td><b>越高越好</b>；0＝跟亂猜一樣、負值＝比亂猜還差</td></tr>
+          <tr><td style="padding:1px 3px"><b>致災等級的大雨有沒有抓到</b></td>
+            <td><b style="color:#f0c878">ETS ≥80mm</b></td>
+            <td>越高越好；低門檻準不代表大雨準</td></tr>
+          <tr><td style="padding:1px 3px">極端豪雨（門檻高到 ETS 失靈）</td>
+            <td><b>SEDI</b></td><td>越高越好（專給罕見事件用）</td></tr>
+          <tr><td style="padding:1px 3px">雨量估得準不準（差幾 mm）</td>
+            <td><b>MAE</b></td><td>越小越好</td></tr>
+          <tr><td style="padding:1px 3px">會不會偶爾錯得離譜</td>
+            <td><b>RMSE</b></td><td>越小越好；<b>比 MAE 大很多＝有幾次大失手</b></td></tr>
+          <tr><td style="padding:1px 3px">報得太寬還是太保守</td>
+            <td><b>偏差比</b></td>
+            <td><b style="color:#e8a860">越接近 1 越好</b>；
+              &gt;1 報太多、&lt;1 太保守。<b>這不是準度</b></td></tr>
+        </table>
+
+        <div style="color:#f0c878;margin:5px 0 2px">三條必須一起看的</div>
+        <div>① <b>POD 高但偏差比 ≫1</b>＝包牌，不是準。</div>
+        <div>② <b>偏差比 ≈1 但 ETS 低</b>＝量對、地點或時間錯，調雨量沒用。</div>
+        <div>③ <b>量與警戒是兩回事</b>：會不會達警戒看 ETS／POD，雨量估得準看 MAE。</div>
+
+        <div style="color:#f0c878;margin:5px 0 2px">兩個面板最容易誤讀的一組</div>
+        <div><b>本面板的「偏差比」與融合明細的「校正倍率」方向相反</b>：
+          偏差比 &gt;1＝報太多；校正倍率 &gt;1＝模式低估、要往上修。不可互相套用。</div>
+
+        <div style="color:#f0c878;margin:5px 0 2px">主欄位會隨下拉改變</div>
+        <div>選 <b>相對誤差 30%</b> 時<b>主欄顯示的就是 CSI</b>；選 MAE／RMSE 時是該誤差(mm)；
+          其餘為 ETS／SEDI。POD、FAR、偏差比、MAE、樣本五欄<b>固定顯示，不隨下拉改變</b>。
+          <b>融合權重依近期的 MAE、校正倍率、ETS，加上各時距的實際成績決定</b>。</div>
+
+        <div style="color:#f0c878;margin:5px 0 2px">看排名前先確認樣本</div>
+        <div>指標旁的 ◆n 是樣本數。排行統計<b>區間內所有天數</b>；
+          門檻型指標在完全沒超標的日子分母為 0、算不出值，所以高門檻的可用天數較少。
+          <b>同分同名次</b>，不會用排序的偶然順序製造名次差異。未滿 7 天的排名不宜當結論。
+          <b>RMSE 一定 ≥ MAE</b>（均方根誤差會放大少數大誤差）；
+          兩者差距大＝有幾次錯得很離譜，那幾次往往就是致災事件。</div>
+      </div>
+    </details>`;
+  try{ drawVerifyChart(); }catch(e){ console.warn('校驗圖失敗', e); }
+}
+// 時間序列圖：各模式的 CSI 隨日期變化
+// ★★ 2026-10-09：逐日排名統計（文字結論與排行圖共用唯一實作）。
+//   回答的是「為什麼需要 FORMOSA」：單一平均分數看不出
+//   「當日最佳每天換人」，必須逐日排名才顯現。
+//
+//   ★ 所有天數都列入（使用者指定）。無事件日的門檻型指標本來就算不出值，
+//     會由 null 檢查自然排除，不需要另外篩選。
+function _vfRankStats(metric){
+  const mt = metric || _vfMetric();
+  const lowerBetter = (mt === 'MAE' || mt === 'RMSE');
+  const ser = _vfSeries();
+  const rk = {}, bestCnt = {}, soleCnt = {}, vals = {};
+  let nDay = 0, nSkip = 0;
+  ser.forEach(d => {
+    const vs = [];
+    VF_MODELS.forEach(m => {
+      //  ★★ 2026-10-09：所有天數都列入統計（使用者指定），不再只取「有事件」的日子。
+      //    門檻型指標在無事件日本來就算不出值（ETS 的分母為 0 → null），
+      //    會自然被下面的 null 檢查排除；而 CSI／MAE 這類每天都有定義的
+      //    指標，先前被事件篩選擋掉，等於白白丟掉大量樣本。
+      const o = _vfMainOf(d.raw[m], mt);
+      if(o.v != null && isFinite(o.v)) vs.push({m, v: o.v});
+    });
+    if(vs.length < 3){ nSkip++; return; }         // 參賽者太少，名次沒有意義
+    nDay++;
+    vs.sort((a, b) => lowerBetter ? a.v - b.v : b.v - a.v);
+    //  ★ 平手必須同名次（競賽排名）。分數相同卻給不同名次，等於用排序的
+    //    偶然順序製造名次差異 —— 那是雜訊，不是表現差異。
+    let rank = 1;
+    vs.forEach((x, i) => {
+      if(i > 0 && Math.abs(x.v - vs[i - 1].v) > 1e-9) rank = i + 1;
+      (rk[x.m] = rk[x.m] || []).push(rank);
+      (vals[x.m] = vals[x.m] || []).push(x.v);
+      //  ★ 「當日最佳」含 FORMOSA（使用者指定要一起比）
+      if(rank === 1) bestCnt[x.m] = (bestCnt[x.m] || 0) + 1;
+    });
+    //  ★ 獨得 vs 並列必須分開。所有天數都列入後，乾日全模式同分，
+    //    每個模式都拿一次「最佳」—— 混在一起算，14 個模式全擠在
+    //    7~9 次，等於把乾日的平手當成實力差異。
+    const nTop = vs.filter(x => Math.abs(x.v - vs[0].v) <= 1e-9).length;
+    if(nTop === 1) soleCnt[vs[0].m] = (soleCnt[vs[0].m] || 0) + 1;
+  });
+  const rows = Object.keys(rk).map(m => {
+    const r = rk[m], v = vals[m];
+    //  名次分布：第 1 名幾次、第 2 名幾次…（排行圖要能分開呈現）
+    const dist = {};
+    r.forEach(x => { dist[x] = (dist[x] || 0) + 1; });
+    return {
+      m,
+      dist,
+      top3n: r.filter(x => x <= 3).length,
+      n: r.length,
+      avgRank: r.reduce((a, b) => a + b, 0) / r.length,
+      worstRank: Math.max(...r),
+      bestRank: Math.min(...r),
+      top3: r.filter(x => x <= 3).length / r.length,
+      bestDays: bestCnt[m] || 0,
+      soleDays: soleCnt[m] || 0,                  // 獨得最佳（當天沒有人跟它同分）
+      tieDays: (bestCnt[m] || 0) - (soleCnt[m] || 0),
+      avgScore: v.reduce((a, b) => a + b, 0) / v.length,
+    };
+  }).sort((a, b) => a.avgRank - b.avgRank);
+  const champ = Object.entries(soleCnt).sort((a, b) => b[1] - a[1])[0] || null;
+  return {rows, nDay, nSkip, lowerBetter, metric: mt,
+          nBestModels: Object.keys(bestCnt).length,
+          //  融合本身不是「可挑的單一模式」，論證「事前無從挑」時要排除
+          nBestSingle: Object.keys(soleCnt).filter(m => m !== 'blend').length,
+          champ: champ ? {m: champ[0], days: champ[1]} : null};
+}
+
+// 模式排行圖：依「平均名次」排序，橫條長度＝進前三比例
+//   一張圖同時回答：誰平均最前、誰最常進前三、誰當日最佳次數最多、最差名次多少
+// ★★ 2026-10-09：排行改成四張單一用途的圖。
+//   原本一張圖混了「依平均名次排序」與「長條畫進前三比例」兩件事 ——
+//   排序依據和圖形長度不一致，比例高的不一定排前面，必然被誤解。
+//   一張圖只講一件事；數字直接標在它所代表的圖形上，不列在後面。
+//  ★★ 2026-10-09：移除「平均名次」長條圖。
+//    平均是統計量不是總數，用長條表示會誤導（長度代表什麼並不直覺）。
+//    改成把平均只當排序依據，圖本身呈現**分布**——各名次各幾天。
+//  ★ 標題不加括號說明（使用者指定）。括號裡的字如果是必要資訊，
+//    就該用圖例或軸標示表達；用括號補釋等於承認圖面沒講清楚。
+const _VF_RANK_VIEWS = {
+  top3: {title: '進前三次數', unit: '次'},
+  dist: {title: '名次分布',   unit: '天'},
+  best: {title: '當日最佳次數', unit: '次'},
+};
+
+function _vfRankHeader(ctx, st, CW, isZoom, view){
+  const V = _VF_RANK_VIEWS[view] || _VF_RANK_VIEWS.dist;
+  ctx.font = `bold ${isZoom ? 19 : 10}px sans-serif`;
+  ctx.textAlign = 'left'; ctx.fillStyle = '#6bc8e8';
+  ctx.fillText(`${V.title}　${_vfMetricLabel(st.metric)}　樣本 ${st.nDay} 日`,
+    isZoom ? 14 : 6, isZoom ? 30 : 13);
+}
+
+// 共用的橫條列：bar 長度＝value / vmax，數值標在條上
+function _vfBars(ctx, rows, opt){
+  const {x0, y0, w, h, fs, vmax, gap, valueOf, labelOf, colorOf, fmt} = opt;
+  const rh = Math.min(opt.rhMax, h / Math.max(1, rows.length));
+  rows.forEach((r, i) => {
+    const y = y0 + i * rh + rh / 2;
+    const v = valueOf(r);
+    const bw = (vmax > 0) ? w * Math.max(0, Math.min(1, v / vmax)) : 0;
+    const isB = (r.m === 'blend');
+    // 名次
+    ctx.textAlign = 'right'; ctx.fillStyle = isB ? '#7ee8a8' : '#7a94ac';
+    ctx.font = `${fs}px sans-serif`;
+    ctx.fillText(String(i + 1), x0 - opt.wName - gap * 2, y + fs * 0.35);
+    // 模式名
+    ctx.textAlign = 'left';
+    ctx.font = `${isB ? 'bold ' : ''}${fs}px sans-serif`;
+    ctx.fillStyle = isB ? '#7ee8a8' : '#cfe4f5';
+    //  ★ 留一個 gap，否則標籤右緣正好落在 x0＝貼著長條
+    ctx.fillText(labelOf(r), x0 - opt.wName - gap, y + fs * 0.35);
+    ctx.font = `${fs}px sans-serif`;
+    // 條
+    ctx.fillStyle = colorOf ? colorOf(r) : (isB ? 'rgba(126,232,168,0.85)'
+                                               : 'rgba(107,200,232,0.45)');
+    ctx.fillRect(x0, y - rh * 0.3, bw, rh * 0.6);
+    ctx.strokeStyle = '#1a3a52'; ctx.lineWidth = 1;
+    ctx.strokeRect(x0, y - rh * 0.3, w, rh * 0.6);
+    // 數值：條夠長放條內，否則放條外
+    const t = fmt(v);
+    const tw = ctx.measureText(t).width;
+    if(bw > tw + gap * 2){
+      ctx.textAlign = 'right'; ctx.fillStyle = isB ? '#06240f' : '#cfe8f7';
+      ctx.fillText(t, x0 + bw - gap, y + fs * 0.35);
+    }else{
+      ctx.textAlign = 'left'; ctx.fillStyle = '#9fb8cc';
+      ctx.fillText(t, x0 + bw + gap * 0.6, y + fs * 0.35);
+    }
+  });
+}
+
+// 圓餅：進前三次數的占比（回答「誰吃掉了多少比例」）
+function _vfPie(ctx, cx, cy, r, slices, fs){
+  const tot = slices.reduce((a, s) => a + s.v, 0);
+  if(!(tot > 0)) return;
+  let a0 = -Math.PI / 2;
+  slices.forEach(s => {
+    const a1 = a0 + 2 * Math.PI * s.v / tot;
+    ctx.beginPath(); ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, a0, a1); ctx.closePath();
+    ctx.fillStyle = s.c; ctx.fill();
+    ctx.strokeStyle = '#061220'; ctx.lineWidth = 1; ctx.stroke();
+    // 占比 ≥8% 才標字，否則擠成一團
+    const p = s.v / tot;
+    if(p >= 0.08){
+      const am = (a0 + a1) / 2;
+      ctx.fillStyle = '#04121c'; ctx.font = `bold ${fs}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(`${(p * 100).toFixed(0)}%`,
+                   cx + Math.cos(am) * r * 0.62, cy + Math.sin(am) * r * 0.62 + fs * 0.35);
+    }
+    a0 = a1;
+  });
+}
+
+function _drawVerifyRank(ctx, CW, CH, isZoom, view){
+  const st = _vfRankStats();
+  const fs = isZoom ? 16 : 9;
+  const gap = isZoom ? 14 : 6;
+  if(!st.nDay || !st.rows.length){
+    ctx.fillStyle = '#5a7a95'; ctx.font = `${isZoom ? 18 : 11}px sans-serif`;
+    ctx.fillText(`所選區間內「${_vfMetricLabel(st.metric)}」算不出值，無法排名`,
+                 12, isZoom ? 40 : 24);
+    ctx.fillText('門檻型指標在完全沒有超標格點的日子分母為 0，本質上無從定義',
+                 12, isZoom ? 66 : 40);
+    return;
+  }
+  _vfRankHeader(ctx, st, CW, isZoom, view);
+  const pT = isZoom ? 60 : 26, pB = isZoom ? 34 : 16;
+  const ih = CH - pT - pB;
+//  ★ 全螢幕時名額＝模式總數：名額比模式少，排最後的那個會被靜默砍掉
+  //    （實測：15 個模式配 MAXR 14，剛好砍掉樣本最少的 CWA）
+  const MAXR = isZoom ? VF_MODELS.length : 8;
+  //  ★ 量字寬必須用「實際會畫出來的字體」：FORMOSA 用粗體，
+  //    拿細體去量會短 2~4px，標籤就貼上長條（量測與繪製必須同一套字體）
+  const nameW = rs => Math.max(...rs.map(r => {
+    ctx.font = `${r.m === 'blend' ? 'bold ' : ''}${fs}px sans-serif`;
+    return ctx.measureText(VF_NAME[r.m] || r.m).width;
+  }));
+  ctx.font = `${fs}px sans-serif`;
+  const numW = ctx.measureText('88').width;
+
+  // ── ② 進前三次數（長條）＋ 占比（圓餅）──────────────────
+  if(view === 'top3'){
+    const rows = st.rows.slice().sort((a, b) => b.top3n - a.top3n).slice(0, MAXR);
+    const pieR = Math.min(ih * 0.46, CW * 0.17);
+    const pieX = CW - pieR - gap * 2;
+    const wN = nameW(rows);
+    const x0 = Math.ceil(numW + gap * 4 + wN);
+    const w = Math.max(60, pieX - pieR - gap * 3 - x0);
+    const vmax = Math.max(1, ...rows.map(r => r.top3n));
+    //  ★ 長條與圓餅必須同色：不同色的話扇形對不回模式，圓餅等於沒資訊
+    //  ★★ 2026-10-09：圓餅只分到第 PIE_TOP 名，其餘併成「其他」。
+    //    15 個模式畫 15 片近等分的餅：片片一樣大、調色盤只有 8 色會重複，
+    //    同一個顏色對到兩個模式 —— 圓餅不但沒資訊，還會誤導。
+    const PAL = ['#6bc8e8', '#FFC14D', '#FF8C8C', '#c8a8e8',
+                 '#8fb0c8', '#40d060', '#FF66CC', '#e8c86b'];
+    const PIE_TOP = 6, C_OTHER = '#3b566b';
+    const _idx = new Map(rows.map((r, i) => [r.m, i]));
+    const colOf = (r, i) => (r.m === 'blend') ? '#7ee8a8'
+                          : (i >= PIE_TOP) ? C_OTHER : PAL[i % PAL.length];
+    _vfBars(ctx, rows, {x0, y0: pT, w, h: ih, fs, vmax, gap, wName: wN,
+      rhMax: isZoom ? 46 : 17,
+      valueOf: r => r.top3n, labelOf: r => VF_NAME[r.m] || r.m,
+      colorOf: r => colOf(r, _idx.get(r.m) || 0),
+      fmt: v => `${v} 次`});
+    const sl = rows.slice(0, PIE_TOP).map((r, i) => ({v: r.top3n, c: colOf(r, i)}));
+    const _oth = rows.slice(PIE_TOP).reduce((a, r) => a + r.top3n, 0);
+    if(_oth > 0) sl.push({v: _oth, c: C_OTHER});
+    _vfPie(ctx, pieX, pT + ih / 2, pieR, sl, Math.max(8, fs - 1));
+    ctx.fillStyle = '#5a88aa'; ctx.textAlign = 'center';
+    ctx.font = `${Math.max(8, fs - 1)}px sans-serif`;
+    //  不用括號補釋：灰色代表什麼，直接寫成圖例式的標示
+    ctx.fillText(_oth > 0 ? `占比　灰＝其餘 ${rows.length - PIE_TOP} 個模式` : '占比',
+                 pieX, pT + ih / 2 + pieR + (isZoom ? 20 : 11));
+    return;
+  }
+
+  // ── ③ 名次分布（堆疊：第1名幾次、第2名幾次…）─────────────
+  if(view === 'dist'){
+    const rows = st.rows.slice(0, MAXR);
+    const wN = nameW(rows);
+    const x0 = Math.ceil(numW + gap * 4 + wN);
+    ctx.font = `${fs}px sans-serif`;
+    //  右側文字實際量過再留，不用猜的常數（猜的常數就是裁字的來源）
+    const wR = Math.ceil(Math.max(...rows.map(r =>
+      ctx.measureText(`平均 ${r.avgRank.toFixed(1)} 名　${r.n} 日`).width))) + gap * 2;
+    const w = Math.max(60, CW - x0 - wR);
+    const maxN = Math.max(1, ...rows.map(r => r.n));
+    const rh = Math.min(isZoom ? 46 : 17, ih / Math.max(1, rows.length));
+    //  ★ 名次色必須一眼分得出來。原本六個都是綠藍灰的近鄰色，
+    //    堆疊起來根本看不出段界（使用者回報顏色太接近）。
+    //    改用色相差距大的一組：金／綠／青／紫／紅／灰藍。
+    const RC = ['#FFD24D', '#7ee8a8', '#6bc8e8', '#c88ae8', '#FF8C8C', '#52708a'];
+    const bandOf = k => RC[Math.min(RC.length - 1, k - 1)];
+    rows.forEach((r, i) => {
+      const y = pT + i * rh + rh / 2;
+      const isB = (r.m === 'blend');
+      ctx.textAlign = 'right'; ctx.fillStyle = isB ? '#7ee8a8' : '#7a94ac';
+      ctx.font = `${fs}px sans-serif`;
+      ctx.fillText(String(i + 1), x0 - wN - gap * 2, y + fs * 0.35);
+      ctx.textAlign = 'left';
+      ctx.font = `${isB ? 'bold ' : ''}${fs}px sans-serif`;
+      ctx.fillStyle = isB ? '#7ee8a8' : '#cfe4f5';
+      ctx.fillText(VF_NAME[r.m] || r.m, x0 - wN - gap, y + fs * 0.35);
+      ctx.font = `${fs}px sans-serif`;
+      //  ★ 第 6 名以後合併成單一段（使用者指出：都是灰色卻拆成好幾塊，
+      //    相鄰同色、數字不同，看起來像兩個不同的東西，實際是同一類）
+      const _dm = {};
+      Object.keys(r.dist).map(Number).forEach(k => {
+        const kk = Math.min(6, k);
+        _dm[kk] = (_dm[kk] || 0) + r.dist[k];
+      });
+      let cx = x0;
+      Object.keys(_dm).map(Number).sort((a, b) => a - b).forEach(k => {
+        const seg = w * _dm[k] / maxN;
+        ctx.fillStyle = bandOf(k);
+        ctx.fillRect(cx, y - rh * 0.3, seg, rh * 0.6);
+        const t = String(_dm[k]);
+        if(seg > ctx.measureText(t).width + gap){
+          ctx.fillStyle = '#04121c'; ctx.textAlign = 'center';
+          ctx.fillText(t, cx + seg / 2, y + fs * 0.35);
+        }
+        cx += seg;
+      });
+      ctx.strokeStyle = '#1a3a52'; ctx.lineWidth = 1;
+      ctx.strokeRect(x0, y - rh * 0.3, w, rh * 0.6);
+      //  右側只放排序依據（平均名次）——否則讀者看不出列的順序是怎麼來的
+      ctx.textAlign = 'left'; ctx.fillStyle = '#9fb8cc';
+      //  ★ 長條長度正規化到最大天數，樣本少的模式（CWA 只有部分日子有判讀）
+      //    棒子會比較短 —— 不標樣本數會被讀成「6名以後是 0」
+      ctx.fillText(`平均 ${r.avgRank.toFixed(1)} 名　${r.n} 日`,
+                   x0 + w + gap, y + fs * 0.35);
+    });
+    // 名次色例
+    ctx.font = `${Math.max(8, fs - 1)}px sans-serif`;
+    let lx = x0;
+    for(let k = 1; k <= Math.min(6, RC.length); k++){
+      ctx.fillStyle = bandOf(k);
+      ctx.fillRect(lx, CH - pB + (isZoom ? 4 : 2), fs * 0.9, fs * 0.6);
+      ctx.fillStyle = '#7a94ac'; ctx.textAlign = 'left';
+      ctx.fillText(k === 6 ? '6名以後' : `第${k}名`,
+                   lx + fs * 1.2, CH - pB + (isZoom ? 4 : 2) + fs * 0.6);
+      lx += fs * 1.2 + ctx.measureText('6名以後').width + gap;
+    }
+    return;
+  }
+
+  // ── ④ 當日最佳次數（獨得／並列分段）───────────────────
+  //  ★ FORMOSA 一起列入比較（使用者指定）。把融合排除在外，
+  //    就無法回答「融合到底有沒有比它的成分好」這個關鍵問題。
+  const rows = st.rows.slice()
+    .sort((a, b) => (b.soleDays - a.soleDays) || (b.bestDays - a.bestDays))
+    .slice(0, MAXR);
+  if(!rows.length || !rows.some(r => r.bestDays > 0)){
+    ctx.fillStyle = '#5a7a95'; ctx.font = `${fs}px sans-serif`;
+    ctx.fillText('此區間內沒有可判定的「當日最佳」', gap, pT + 20);
+    return;
+  }
+  const wN = nameW(rows);
+  const x0 = Math.ceil(numW + gap * 4 + wN);
+  ctx.font = `${fs}px sans-serif`;
+  const wR = Math.ceil(Math.max(...rows.map(r =>
+    ctx.measureText(`${r.soleDays}＋${r.tieDays} 次`).width))) + gap * 2;
+  const w = Math.max(60, CW - x0 - wR);
+  const vmax = Math.max(1, ...rows.map(r => r.bestDays));
+  const rh = Math.min(isZoom ? 46 : 17, ih / Math.max(1, rows.length));
+  const C_SOLE = '#FFC14D', C_TIE = 'rgba(90,122,149,0.55)';
+  rows.forEach((r, i) => {
+    const y = pT + i * rh + rh / 2;
+    const isB = (r.m === 'blend');
+    ctx.textAlign = 'right'; ctx.fillStyle = isB ? '#7ee8a8' : '#7a94ac';
+    ctx.font = `${fs}px sans-serif`;
+    ctx.fillText(String(i + 1), x0 - wN - gap * 2, y + fs * 0.35);
+    ctx.textAlign = 'left';
+    ctx.font = `${isB ? 'bold ' : ''}${fs}px sans-serif`;
+    ctx.fillStyle = isB ? '#7ee8a8' : '#cfe4f5';
+    ctx.fillText(VF_NAME[r.m] || r.m, x0 - wN - gap, y + fs * 0.35);
+    ctx.font = `${fs}px sans-serif`;
+    const bs = w * r.soleDays / vmax, bt = w * r.tieDays / vmax;
+    ctx.fillStyle = C_SOLE; ctx.fillRect(x0, y - rh * 0.3, bs, rh * 0.6);
+    ctx.fillStyle = C_TIE;  ctx.fillRect(x0 + bs, y - rh * 0.3, bt, rh * 0.6);
+    //  數字標在它所代表的那一段上（標不下就不標，不另外列在旁邊）
+    [[bs, r.soleDays, x0, '#04121c'], [bt, r.tieDays, x0 + bs, '#cfe4f5']]
+      .forEach(([bw, v, bx, col]) => {
+        const t = String(v);
+        if(v > 0 && bw > ctx.measureText(t).width + gap * 2){
+          ctx.fillStyle = col; ctx.textAlign = 'center';
+          ctx.fillText(t, bx + bw / 2, y + fs * 0.35);
+        }
+      });
+    ctx.textAlign = 'left'; ctx.fillStyle = '#9fb8cc';
+    ctx.fillText(`${r.soleDays}＋${r.tieDays} 次`, x0 + w + gap, y + fs * 0.35);
+  });
+  // 圖例：兩段的意思直接畫在圖上，不寫成說明
+  ctx.font = `${Math.max(8, fs - 1)}px sans-serif`;
+  const lfs = Math.max(8, fs - 1);
+  let lx = x0;
+  [[C_SOLE, '獨得最佳'], [C_TIE, '與人並列']].forEach(([c, t]) => {
+    ctx.fillStyle = c; ctx.fillRect(lx, CH - pB + (isZoom ? 4 : 2), lfs * 0.9, lfs * 0.6);
+    ctx.fillStyle = '#7a94ac'; ctx.textAlign = 'left';
+    ctx.fillText(t, lx + lfs * 1.2, CH - pB + (isZoom ? 4 : 2) + lfs * 0.6);
+    lx += lfs * 1.2 + ctx.measureText(t).width + gap * 2;
+  });
+  ctx.fillStyle = '#9fb8cc'; ctx.textAlign = 'left';
+  ctx.fillText(`${st.nBestSingle} 個單一模式獨得過「當日最佳」—— 事前無從挑，這是融合的理由`,
+               lx + gap * 2, CH - pB + (isZoom ? 4 : 2) + lfs * 0.6);
+}
+
+function drawVerifyChart(canvasId){
+  const cv = document.getElementById(canvasId || 'cv-verify');
+  if(!cv) return;
+  const isZoom = cv.clientWidth > 620;            // 版面夠寬就用大字級
+  const ser = _vfSeries();
+  const F = _fitCanvas(cv, 300, 300);
+  const ctx = F.ctx, CW = F.w, CH = F.h;
+  //  檢視模式：逐日趨勢 / 模式排行（同一組資料、兩種呈現）。
+  //  ★ 必須在「需至少 2 日」之前分派 —— 排行用的是逐日名次統計，
+  //    單日也有結果，不該被趨勢圖的前置條件擋掉。
+  const _vw = (document.getElementById('vf-view') || {}).value || 'trend';
+  if(_vw !== 'trend') return _drawVerifyRank(ctx, CW, CH, isZoom, _vw);
+  if(ser.length < 2){
+    ctx.fillStyle = '#5a7a95'; ctx.font = `${isZoom?18:11}px sans-serif`;
+    ctx.fillText('需至少 2 日才能繪製趨勢', 12, 24);
+    return;
+  }
+  // ★★ 2026-10-09 重做。原本三個問題：
+  //   ① 寫死 .CSI —— 下拉選了 ETS／SEDI／MAE，圖畫的還是 CSI
+  //   ② 縱軸固定 0~1 —— 而 CSI 實際落在 0.1~0.35，資料全壓在底部三分之一
+  //   ③ 14 條線全部畫出來 —— 疊成一團，看不出誰高誰低
+  //   改法：主指標走共用入口、縱軸貼齊資料、成員收成一條帶狀範圍，
+  //   只把「FORMOSA」與「當日最佳單一模式」兩條線畫清楚 ——
+  //   因為要回答的問題是「融合有沒有比最好的單一模式更好」。
+  const metric = _vfMetric();
+  const lowerBetter = (metric === 'MAE' || metric === 'RMSE');
+  const members = VF_MODELS.filter(m => m !== 'blend');
+
+  // 逐日：成員的範圍與最佳者、FORMOSA 的值
+  const rows = ser.map(d=>{
+    const vs = [];
+    members.forEach(m=>{
+      const o = _vfMainOf(d.raw[m], metric);
+      if(o.v != null && isFinite(o.v)) vs.push({m, v: o.v});
+    });
+    const bl = _vfMainOf(d.raw['blend'], metric);
+    if(!vs.length) return {date: d.date, lo: null, hi: null, best: null, bm: null,
+                           mid: null, blend: (bl.v != null ? bl.v : null)};
+    const sorted = vs.map(x=>x.v).sort((a,b)=>a-b);
+    const best = lowerBetter ? vs.reduce((a,b)=>b.v < a.v ? b : a)
+                             : vs.reduce((a,b)=>b.v > a.v ? b : a);
+    return {date: d.date, lo: sorted[0], hi: sorted[sorted.length-1],
+            mid: sorted[Math.floor(sorted.length/2)],
+            best: best.v, bm: best.m,
+            blend: (bl.v != null && isFinite(bl.v)) ? bl.v : null};
+  });
+
+  const all = [];
+  rows.forEach(r=>['lo','hi','best','blend'].forEach(k=>{
+    if(r[k] != null && isFinite(r[k])) all.push(r[k]);
+  }));
+  if(!all.length){
+    ctx.fillStyle = '#5a7a95'; ctx.font = `${isZoom?18:11}px sans-serif`;
+    ctx.fillText('所選指標在此範圍內沒有樣本', 12, 24);
+    return;
+  }
+  const fs = isZoom ? 15 : 9;
+  const pL = isZoom ? 78 : 40, pR = isZoom ? 40 : 14;
+  const pT = isZoom ? 46 : 18, pB = isZoom ? 74 : 38;
+  const iw = CW - pL - pR, ih = CH - pT - pB;
+  const RG = _vfNiceRange(Math.min(...all), Math.max(...all), 4);
+  const X = i => pL + iw * (rows.length === 1 ? 0.5 : i / (rows.length - 1));
+  const Y = v => pT + ih * (1 - (v - RG.lo) / (RG.hi - RG.lo));
+
+  // 格線
+  ctx.strokeStyle = '#12283c'; ctx.font = `${fs}px sans-serif`; ctx.textAlign = 'right';
+  for(let k = 0; k <= 4; k++){
+    const v = RG.lo + RG.step * k;
+    ctx.beginPath(); ctx.moveTo(pL, Y(v)); ctx.lineTo(pL + iw, Y(v)); ctx.stroke();
+    ctx.fillStyle = '#5a7a95';
+    ctx.fillText(Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2), pL - 4, Y(v) + fs*0.35);
+  }
+  // 零線（ETS 可能為負，跨零時要看得出來）
+  if(RG.lo < 0 && RG.hi > 0){
+    ctx.strokeStyle = '#3a5a72'; ctx.setLineDash([4,3]);
+    ctx.beginPath(); ctx.moveTo(pL, Y(0)); ctx.lineTo(pL + iw, Y(0)); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // X 軸日期
+  ctx.textAlign = 'center';
+  const stepI = Math.max(1, Math.ceil(rows.length / (isZoom ? 12 : 5)));
+  rows.forEach((d, i)=>{
+    if(i % stepI && i !== rows.length - 1) return;
+    ctx.fillStyle = '#5a7a95';
+    ctx.fillText(d.date.slice(5), X(i), CH - pB + fs + 2);
+  });
+
+  // ── 成員範圍帶（14 條線收成一條帶，仍看得出整體水準與離散度）──
+  const bandPts = rows.map((r,i)=>({i, lo:r.lo, hi:r.hi})).filter(p=>p.lo != null);
+  if(bandPts.length >= 2){
+    ctx.beginPath();
+    bandPts.forEach((p,k)=> k ? ctx.lineTo(X(p.i), Y(p.hi)) : ctx.moveTo(X(p.i), Y(p.hi)));
+    for(let k = bandPts.length - 1; k >= 0; k--) ctx.lineTo(X(bandPts[k].i), Y(bandPts[k].lo));
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(110,150,185,0.18)'; ctx.fill();
+  }
+  const line = (key, color, width, dash)=>{
+    const pts = rows.map((r,i)=>({i, v:r[key]})).filter(p=>p.v != null && isFinite(p.v));
+    if(pts.length < 2) return;
+    ctx.strokeStyle = color; ctx.lineWidth = width;
+    if(dash) ctx.setLineDash(dash);
+    ctx.beginPath();
+    pts.forEach((p,k)=> k ? ctx.lineTo(X(p.i), Y(p.v)) : ctx.moveTo(X(p.i), Y(p.v)));
+    ctx.stroke(); ctx.setLineDash([]);
+    pts.forEach(p=>{
+      ctx.beginPath(); ctx.arc(X(p.i), Y(p.v), isZoom?4:2, 0, Math.PI*2);
+      ctx.fillStyle = color; ctx.fill();
+    });
+  };
+  line('mid',  '#8fb0c8', isZoom?2:1.2, [5,4]);          // 成員中位數
+  line('best', '#FFC14D', isZoom?3.5:1.8);               // 當日最佳單一模式
+  line('blend','#7ee8a8', isZoom?6:3.2);                 // FORMOSA
+
+  // ── 結論列：融合到底有沒有比最好的單一模式好 ──────────────
+  //   這是「為什麼需要 FORMOSA」的直接答案，必須寫在圖上，
+  //   而不是讓人自己從一堆線裡推。
+  let win = 0, cmp = 0, sum = 0;
+  rows.forEach(r=>{
+    if(r.blend == null || r.best == null) return;
+    cmp++;
+    if(lowerBetter ? (r.blend < r.best) : (r.blend > r.best)) win++;
+    const base = Math.abs(r.best);
+    if(base > 1e-9) sum += (lowerBetter ? (r.best - r.blend) : (r.blend - r.best)) / base;
+  });
+  const gain = cmp ? (sum / cmp * 100) : null;
+  ctx.textAlign = 'left'; ctx.font = `${isZoom?16:9}px sans-serif`;
+  const cy = CH - (isZoom ? 34 : 17);
+  if(cmp){
+    const good = gain != null && gain > 0;
+    ctx.fillStyle = good ? '#7ee8a8' : '#e8a87e';
+    ctx.fillText(`FORMOSA 勝過當日最佳單一模式 ${win}/${cmp} 天`
+      + (gain != null ? `　平均增益 ${gain >= 0 ? '+' : ''}${gain.toFixed(1)}%` : ''),
+      pL, cy);
+  }else{
+    ctx.fillStyle = '#7a94ac';
+    ctx.fillText('此指標尚無足夠樣本可比較融合與單一模式', pL, cy);
+  }
+
+  // 圖例（三個項目就夠，不再列 14 個模式）
+  ctx.font = `${fs}px sans-serif`;
+  const LEG = [['FORMOSA 融合', '#7ee8a8'], ['當日最佳單一模式', '#FFC14D'],
+               ['各模式中位數', '#8fb0c8'], ['各模式範圍', 'rgba(110,150,185,0.5)']];
+  const wU = LEG.map(([t])=>ctx.measureText(t).width + (isZoom?34:18));
+  let lx = (CW - wU.reduce((a,b)=>a+b, 0)) / 2;
+  const ly = CH - (isZoom ? 12 : 5);
+  LEG.forEach(([t, c], i)=>{
+    ctx.fillStyle = c;
+    ctx.fillRect(lx, ly - fs*0.75, isZoom?14:9, isZoom?4:2.5);
+    ctx.fillStyle = '#7a94ac'; ctx.textAlign = 'left';
+    ctx.fillText(t, lx + (isZoom?18:12), ly);
+    lx += wU[i];
+  });
+
+  if(isZoom){
+    ctx.fillStyle='#6bc8e8'; ctx.font='bold 19px sans-serif'; ctx.textAlign='center';
+    const scope = (document.getElementById('vf-scope') || {}).value || '全臺';
+    ctx.fillText(`${scope} 預報校驗　${_vfMetricLabel(metric)}`
+      + (lowerBetter ? '（越低越好）' : '（越高越好）'), CW/2, 26);
+  }
+}
+
+// ══════════════════════════════════════════════════════════
+//  載入
+// ══════════════════════════════════════════════════════════
+async function boot(){
+  const get = async f => { const r = await fetch(f + '?t=' + Math.floor(Date.now() / 6e5)); if(!r.ok) throw new Error(f + ' HTTP ' + r.status); return r.json(); };
+  document.querySelectorAll('.ld-win').forEach(e=>{
+    e.innerHTML = '<option value="30">近 30 天</option><option value="60">近 60 天</option><option value="120">近 120 天</option><option value="all">全部</option>'; e.value = LD_WIN; });
+  const [a, b] = await Promise.allSettled([get('lead_stats.json'), get('verify.json')]);
+  if(a.status === 'fulfilled' && Object.keys(a.value.days || {}).length){
+    LS = a.value; window.ADAPTIVE_BLEND = LS.adaptive_blend || {};
+    const ks = Object.keys(LS.days).sort();
+    $('through').textContent = `採每日 ${LS.issue || '05:30'} 發布的預報，實測到 ${LS.through || ks[ks.length-1]}`;
+    renderLead();
+  }else{
+    ['s-lead', 's-pod', 's-acc'].forEach(id=>{ $(id).style.display = 'none'; });
+    console.warn('lead_stats.json 尚未產生', a.reason || '');
+  }
+  if(b.status === 'fulfilled'){ window.VERIFY_DATA = b.value; }
+  else console.warn('verify.json 讀取失敗', b.reason || '');
+  renderVerify();
+  window.VERIFY_READY = true;
+}
+let _rz = 0;
+addEventListener('resize', ()=>{ clearTimeout(_rz); _rz = setTimeout(()=>{ renderLead(); try{ drawVerifyChart(); }catch(e){} }, 150); });
+boot();
+</script>
+</body>
+</html>

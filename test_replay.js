@@ -76,7 +76,6 @@ async function open(b, q){
     bar: (document.getElementById('replay-bar') || {}).textContent || '',
     e0: (TOWNSHIPS.find(x=>x.county === c && x.township === t) || {}).etr2,
     rh: Object.keys(window.RAIN_HOURLY || {}).length,
-    vd: document.getElementById('vf-days').value, vt: document.getElementById('vf-date').value,
     rpd: document.getElementById('rp-date').value,
   }), live.townships[0].county, live.townships[0].township);
   const want = Date.UTC(2026, 11, 6, 21, 51);      // 12/07 05:51 臺灣時間
@@ -86,7 +85,7 @@ async function open(b, q){
   ok(R.bar.includes('回看中') && R.bar.includes('回到即時'), '底部有回看列與回到即時連結');
   ok(R.e0 === 123.4, '地圖用的是快照裡的值');
   ok(!aux.length && R.rh === 0, `即時輔助檔一律不讀（實際請求：${aux.join(',') || '無'}）`);
-  ok(R.vd === '1' && R.vt === '2026-12-07' && R.rpd === '2026-12-07', '校驗面板切到單日＝回看那天');
+  ok(R.rpd === '2026-12-07', '回看選單停在回看那天');
   ok(!errs.length, '回看無頁面錯誤' + (errs.length ? '：' + errs.join(' | ') : ''));
   await pg.close();
 
@@ -104,10 +103,10 @@ async function open(b, q){
   ({pg, errs, aux} = await open(b, '?replay=202612070550&view=past0'));
   R = await pg.evaluate(()=>({win: winKey, bar: (document.getElementById('replay-bar') || {}).textContent || '',
     on: (document.getElementById('bpast0') || {}).className || '',
-    vt: document.getElementById('vf-date').value, rpd: document.getElementById('rp-date').value,
+    rpd: document.getElementById('rp-date').value,
     slot: document.getElementById('rp-slot').value}));
-  ok(R.vt === '2026-12-06' && R.rpd === '2026-12-06' && R.slot === '2026120705|past0',
-     `校驗面板與回看選單都停在 12/06 全日實測（${R.vt}／${R.rpd}／${R.slot}）`);
+  ok(R.rpd === '2026-12-06' && R.slot === '2026120705|past0',
+     `回看選單停在 12/06 全日實測（${R.rpd}／${R.slot}）`);
   ok(R.win === 'past0' && /on/.test(R.on), `載入後直接在「昨天」視窗（winKey=${R.win}）`);
   ok(R.bar.includes('12/6 全日實測'), '回看列標示「12/6 全日實測」');
   ok(!errs.length, '無頁面錯誤' + (errs.length ? '：' + errs.join(' | ') : ''));

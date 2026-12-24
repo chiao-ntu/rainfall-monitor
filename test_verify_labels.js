@@ -30,8 +30,8 @@ if(_EXEC) _LAUNCH.executablePath=_EXEC;
  const b=await puppeteer.launch(Object.assign({},_LAUNCH,{defaultViewport:{width:1400,height:900}}));
  const pg=await b.newPage(); const errs=[];
  pg.on('pageerror',e=>errs.push(String(e).slice(0,170)));
- await pg.goto('http://127.0.0.1:8899/_local.html',{waitUntil:'networkidle2',timeout:90000});
- await new Promise(r=>setTimeout(r,8000));
+ await pg.goto('http://127.0.0.1:8899/verify.html',{waitUntil:'networkidle2',timeout:90000});   // 2026-12-24 起獨立成頁
+ await pg.waitForFunction('window.VERIFY_READY',{timeout:30000});
  const R=await pg.evaluate(()=>{
   const fails=[], log=[];
   const ok=(c,m)=>{ if(!c) fails.push(m); log.push((c?'OK  ':'!!  ')+m); };
@@ -43,7 +43,7 @@ if(_EXEC) _LAUNCH.executablePath=_EXEC;
     thr80:{hit:Math.round(h/3),miss:m,'false':Math.round(f/2),correct_neg:cn},
     hourly40:{hit:2,miss:5,'false':3,correct_neg:300}});
   const day={'全臺':{}};
-  ['blend','best','ecmwf','gfs','jma','aifs','gc','icon','kma','gem','ukmo','mf','cma','bom']
+  ['blend','cwa','ecmwf','gfs','jma','aifs','aigfs','icon','kma','gem','ukmo','mf','cma','bom']
     .forEach((m,i)=>{ day['全臺'][m]=mk(30+i,70-i,40+i,900,200,200+i*10,900+i*80); });
   window.VERIFY_DATA={days:{'2026-10-05':day,'2026-10-06':day,'2026-10-07':day}};
 
@@ -93,8 +93,8 @@ if(_EXEC) _LAUNCH.executablePath=_EXEC;
   // ── ⑤ 兩個面板的名詞對照（最容易誤讀的一組）──
   ok(/校正倍率/.test(html) && /方向相反/.test(html),
      '⑤說明明確指出「偏差比」與「校正倍率」方向相反、不可互相套用');
-  ok(/融合權重只用 MAE 與校正倍率/.test(html),
-     '⑤說明寫出融合端沒有對應的技術得分欄位');
+  ok(/融合權重依近期的 MAE、校正倍率、ETS/.test(html),
+     '⑤說明寫出融合權重依據哪些成績');
 
   // ── ⑥ 固定欄位不隨下拉改變，使用者才知道去哪裡找 ──
   const fixed=['POD','FAR','偏差比','MAE','樣本'];

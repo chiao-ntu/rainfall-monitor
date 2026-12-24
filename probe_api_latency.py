@@ -159,7 +159,7 @@ def probe_openmeteo():
     """
     out = []
     models = ['ecmwf_ifs025', 'gfs_seamless', 'jma_seamless',
-              'ecmwf_aifs025_single', 'gfs_graphcast025', 'icon_seamless']
+              'ecmwf_aifs025_single', 'ncep_aigfs025', 'icon_seamless']
     for m in models:
         try:
             r = requests.get('https://api.open-meteo.com/v1/forecast',
