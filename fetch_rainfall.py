@@ -5221,7 +5221,8 @@ def archive_total_mb(archive_dir=None):
     for root, _, fs in os.walk(archive_dir):
         for fn in fs:
             n = os.path.getsize(os.path.join(root, fn))
-            perm = (fn.endswith('.json.gz') and fn[8:10].isdigit()
+            perm = (os.path.basename(root) == 'verify'            # 校驗統計每月一檔，永久保存
+                    or fn.endswith('.json.gz') and fn[8:10].isdigit()
                     and ARCHIVE_MAP_SLOTS.get(int(fn[8:10]), 0) is None)
             keep, roll = (keep + n, roll) if perm else (keep, roll + n)
     return roll / 1e6, keep / 1e6
@@ -5557,6 +5558,9 @@ def _blend_yday(t, zone, weights, prev_skill=None):
         return None
     # ② 權重：取不到自適應權重時，只在未被排除者之間等權
     w = (weights or {}).get(zone) or {}
+    cal = w.get('_cal')                     # 第 2 版：不做逐模式偏差校正，融合後再還原雨量
+    if cal:
+        prev_skill = None
     wt = {m: w[m] for m in cand if (w.get(m) or 0) > 0}
     if not wt:
         wt = {m: 1.0 for m in cand}
@@ -5584,7 +5588,12 @@ def _blend_yday(t, zone, weights, prev_skill=None):
     sw = sum(wt[m] for m in vals)
     if sw <= 0:
         return None
-    return round(sum(vals[m] * wt[m] for m in vals) / sw, 2)
+    y = sum(vals[m] * wt[m] for m in vals) / sw
+    if cal and cal[0] and y >= 0.1:
+        import numpy as _np
+        import formosa_lead as FL
+        y = float(FL.cal_apply(_np.array([y]), cal[0][0], cal[0][1], cal[1])[0])
+    return round(y, 2)
 
 
 def update_model_skill(out_towns, zones, now_tpe, prev_weights=None, prev_skill=None):
@@ -5708,33 +5717,24 @@ ADAPT_MAE_CAP = 60.0      # MAE 上限（mm）：再準的偏差比也救不了�
 
 
 def lead_weights(zones, now_tpe, adaptive_blend=None):
-    """更新 lead_stats.json（分時距校驗）並回傳各模式 16 日的權重倍率。
+    """更新分時距校驗（archive/verify/）並回傳 FORMOSA 的分時距權重與雨量還原表。
 
-    ★ 任何一步失敗都回傳固定的短時距規則，不影響主流程：
-      best 已併入 ecmwf，若連 ECMWF 短時距 2 倍都沒有，前三天的大雨會比原本差。"""
+    ★ 平常每天只有 05:30 之後的第一輪會重算（約十幾秒），其餘各輪直接沿用。
+    ★ 任何一步失敗都退回第 1 版的固定規則，不影響主流程。"""
     try:
         import formosa_lead as FL
-        now = now_tpe.replace(tzinfo=None)
-        try:
-            old = os.path.getsize(FL.LEAD_STATS_FILE)
-            with open(FL.LEAD_STATS_FILE, encoding='utf-8') as f:
-                before = json.load(f).get('through')
-        except Exception:
-            old, before = 0, None
-        st = FL.update_lead_stats(zones, now)
-        bl = FL.lead_factors(st, now)
-        #  只有校驗日往前推進時才寫檔：這個檔會進 repo，每小時改寫會讓版本歷史白白長大
-        if st.get('days') and (not old or st.get('through') != before):
-            st['blend_lead'], st['adaptive_blend'] = bl, adaptive_blend or {}
-            st['updated'] = now.isoformat(timespec='minutes')
-            FL.save_lead_stats(st)
+        bl = FL.update(zones, now_tpe.replace(tzinfo=None), adaptive=adaptive_blend)
+        if not bl or bl.get('v') != FL.BLEND_V:
+            raise RuntimeError('沒有可用的 05:30 快照')
         for g, v in (bl.get('info') or {}).items():
-            print(f"  分時距倍率｜{g}：" + '、'.join(
+            print(f"  分時距權重｜{g}：" + '、'.join(
                 f"{m}×{x['x']}" for m, x in sorted(v.items(), key=lambda kv: -kv[1]['x'])))
-        return bl
+        for g, c in (bl.get('cal') or {}).items():
+            print(f"  雨量還原｜D+{g}：強度 {c['s']}、樣本 {c['n']}")
+        return {k: v for k, v in bl.items() if k not in ('info', 'members')}
     except Exception as e:
         print(f"  分時距權重計算失敗，改用固定規則：{e}")
-        return {'v': 1, 'models': {'ecmwf': [2.0] * 4 + [1.0] * 12}, 'info': {}}
+        return {'v': 1, 'models': {'ecmwf': [2.0] * 4 + [1.0] * 12}}
 
 
 # ★ 降雨型態技術（逐地形、近 7 天）：由 verify.json 的列聯表彙整。
@@ -8848,10 +8848,16 @@ def main():
             if os.path.exists('data.json'):
                 with open('data.json', encoding='utf-8') as _f:
                     _pd = json.load(_f)
-                _lf = (_pd.get('blend_lead') or {}).get('models') or {}
-                _prev_w = {z: {m: w * (_lf.get(m) or [1.0])[0]
+                _bl = _pd.get('blend_lead') or {}
+                _lf, _v2 = _bl.get('models') or {}, (_bl.get('v') or 0) >= 2
+                #  第 2 版：名單沿用自適應選用、權重全由分時距校驗決定，之後再還原雨量
+                _prev_w = {z: {m: (1.0 if _v2 else w) * (_lf.get(m) or [1.0])[0]
                                for m, w in (v.get('models') or {}).items()}
                            for z, v in (_pd.get('adaptive_blend') or {}).items()}
+                if _v2:
+                    _c0 = (_bl.get('cal') or {}).get('0-1') or {}
+                    for z in _prev_w:
+                        _prev_w[z]['_cal'] = ((_c0.get('t') or {}).get(z), _c0.get('s') or 0)
         except Exception:
             _prev_w = {}
         # 上一輪的逐地形誤差表：偏差校正要用「發布當下」的那一組，
@@ -8970,6 +8976,13 @@ def main():
             print('  · 上游這時沒有資料（非抓取故障）：'
                   + '、'.join(f'{_mk}×{_c}' for _mk, _c in _unsched))
     output['qpf_missing'] = dict(_QPF_MISS)
+    #  ★ 2026-12-25 氣象署 WRF 3 公里：先進快照、只參加校驗，累積到成績後才決定要不要進 FORMOSA
+    try:
+        import cwa_wrf
+        print('  氣象署 WRF 3km：' + cwa_wrf.attach(output['townships'], now_tpe.replace(
+            hour=0, minute=0, second=0, microsecond=0, tzinfo=None)))
+    except Exception as e:
+        print(f'  氣象署 WRF 3km 略過：{e}')
     output['om_v'] = OM_FORMAT_V      # 2＝模式預報長度之外留空（舊資料是假的 0）
     # ★ 2026-12-14：各模式這一輪用的是哪一報（新報全量抓／同一報沿用／抓不到沿用上一報／凍結）。
     #   後台紀錄用；回看快照也帶著它，日後查「那天 FORMOSA 少了哪個模式」有據可查。

@@ -197,7 +197,7 @@ item('W', 'OK' if 'ctx.clearRect(0, 0, cv._cw, cv._ch)' in CODE else 'FAIL',
 section('V', '[V] 預報校驗頁（verify.html）')
 _IDX = (text, CODE)
 _V = open('verify.html', encoding='utf-8').read()
-item('V', 'OK' if not re.search(r'verify\.json|lead_stats\.json', re.sub(r'//[^\n]*|<!--.*?-->', '', text, flags=re.S)) else 'FAIL',
+item('V', 'OK' if not re.search(r'verify\.json|archive/verify', re.sub(r'//[^\n]*|<!--.*?-->', '', text, flags=re.S)) else 'FAIL',
      '首頁不下載校驗資料（點開校驗頁才讀，檔案再大也不影響平常使用）')
 text, CODE = _V, _js_code_only(_V)
 item('V', 'OK' if count(r'function _vfMainOf\(') == 1 else 'FAIL',
