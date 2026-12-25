@@ -1,4 +1,4 @@
-"""分時距校驗、分時距權重與雨量還原（formosa_lead.py，2026-12-24；2026-12-25 第 2 版）
+"""分時距校驗、分時距權重與雨量還原（formosa_lead.py，2026-12-24；2026-12-25 加入地形倍率、點雨量分布、WRF）
 
 守住的事：
   ① 統計正確：完美預報＝全命中、FSS 1；完全報錯位置＝FSS 0；D+N 對到正確的有效日
@@ -8,6 +8,9 @@
   ⑤ 只用「當時已經有實測」的日子，不偷看未來
   ⑥ 雨量還原：總量回到實測、單調、沒雨不生雨、官方真值段不動；統計每月一檔永久保存
   ⑦ 校驗紀錄清理：整天假 0 的模式移除、真的沒報雨的模式不動
+  ⑨ 鄉鎮地形倍率：學得到系統性差異、天氣型態不同就回到 1、不外推到沒看過的雨量
+  ⑩ 氣象署 WRF：沒成績時用起始倍率、成績差歸零、舊快照不加入
+  ⑪ 座標與測站歸屬：鄉鎮中心在自己的範圍內、遠方離島測站不代表所屬鄉鎮
   ⑧ formosa_lead.py 沒上傳或出錯時，主流程改用固定規則，不中斷
 
 執行：python3 test_lead_stats.py
@@ -123,9 +126,9 @@ M = bl['models']
 check(M['aifs'][6] > M['ecmwf'][6] > M['gfs'][6], f"D+6：AIFS {M['aifs'][6]} > ECMWF {M['ecmwf'][6]} > GFS {M['gfs'][6]}")
 pr = {g: r for g, r in zip(FL.LEAD_GROUPS, FL.LEAD_RULE)}
 ok = True
-for (g0, g1), (p, n0, cap, prior, _) in pr.items():
+for ((g0, g1), (p, n0, cap, prior, _)), wp in zip(pr.items(), FL.WRF_PRIOR):
     for m in M:
-        q = prior if m == 'aifs' else 1
+        q = prior if m == 'aifs' else wp if m == 'wrf' else 1
         ok &= 1 / cap - 1e-3 <= M[m][g0] / q <= cap + 1e-3
 check(ok, '都在各組的上下限內')
 few = FL.lead_factors({day(38): DD[day(38)]})[0]
@@ -186,6 +189,59 @@ try:
 finally:
     builtins.__import__ = real
 check(x['models']['ecmwf'][:5] == [2.0, 2.0, 2.0, 2.0, 1.0], '回傳固定規則、不丟例外')
+
+print('⑨ 鄉鎮地形倍率與點雨量分布')
+rg = np.random.default_rng(11); Zq = np.array([FL.ZONES[i % 4] for i in range(N)]); reg = np.array(['NCSE'[i // 75] for i in range(N)]); main = np.ones(N, bool)
+def field(region, n):                                              # 雨下在某一區、其他區幾乎沒雨
+    return np.where(reg == region, rg.gamma(2., 9, (n, N)), rg.uniform(0, .5, (n, N)))
+F = field('N', 60); true = np.ones(N); true[:20] = 2.2; true[20:40] = .5
+Ob = F * true * rg.lognormal(0, .25, F.shape); L0 = np.zeros(60, int)
+pp = {'cal': {'0-1': {'s': 0.8, 'n': 60, 't': FL.cal_fit(F, Ob, Zq, main)}}}; tr = {'L': L0, 'f': F, 'o': Ob}
+Dn = np.repeat(field('N', 1).T, 16, 1); Ds = np.repeat(field('S', 1).T, 16, 1)
+ln, pt = FL.localize(pp, tr, Dn, Zq, reg, main); ls_, pts = FL.localize(pp, tr, Ds, Zq, reg, main)
+check(np.median(ln[:20, 0]) > 1.4 and np.median(ln[20:40, 0]) < .75 and .8 < np.median(ln[40:75, 0]) < 1.25, f'同型態：迎風鄉鎮放大（×{np.median(ln[:20, 0]):.2f}）、背風縮小（×{np.median(ln[20:40, 0]):.2f}）、其餘約 1')
+check(np.abs(ls_[:, 0] - 1).max() < .15 and all(v == 1.0 for r in pts.get('0', {}).values() for v in r), f'天氣型態沒出現過（雨區在南部）→ 倍率回到 1（最大偏離 {np.abs(ls_[:, 0] - 1).max():.2f}）、點雨量不放大')
+check((ln[:, 8:] == 1).all() and ln.max() <= FL.LOC_CAP and ln.min() >= round(1 / FL.LOC_CAP, 2), '第 8 天以後不做、上下限內')
+check(FL.add_loc(np.array([400.0]), 3.0, 60.0)[0] == 520 and FL.add_loc(np.array([20.0]), 3.0, 60.0)[0] == 60, '400 mm 只對看過的 60 mm 範圍作用（520，不是 1200）')
+row = [1.2, 1.4, 1.6, 1.9]; yy = np.linspace(0, 300, 400); qq = FL.point_q(yy, row)
+check((np.diff(qq) > 0).all() and (qq >= yy).all() and FL.point_q(np.array([300.0]), row)[0] == 354, '點雨量百分位單調、不低於原值、極端雨量不等比放大')
+t2 = os.path.join(tmp, 'tr'); keys = [a + b for a, b, _, _ in TOWNS]
+FL.save_train(t2, keys, {0: list(F[:3])}, {0: [('2026-01-01', Ob[0]), ('2026-01-02', Ob[1]), ('2026-01-03', np.where(np.arange(N) < 5, np.nan, Ob[2]))]})
+back = FL.load_train(t2, keys[::-1] + ['沒有這個鄉鎮'])
+check(np.nanmax(np.abs(back['f'][:, :N][:, ::-1] - F[:3])) <= .0501 and np.isnan(back['o'][2, N - 5:N]).all() and np.isnan(back['f'][:, N]).all(), '訓練樣本存取：依鄉鎮名稱對應、缺值保留')
+check(FL.load_train(os.path.join(tmp, 'none'), keys) is None and '略過' in FL.prepare({'townships': [], 'blend_lead': {'v': FL.BLEND_V}}, {}, os.path.join(tmp, 'none')), '沒有訓練樣本 → 略過，不中斷')
+
+print('⑩ 氣象署 WRF')
+def day_rec(h, m_, f_): return [[N, 0, 0, 0, 0, h, m_, f_]]
+good = {day(i): {**{m: {'0': day_rec(50, 50, 50)} for m in ('ecmwf', 'gfs', 'jma')}, 'wrf': {'0': day_rec(90, 10, 10)}} for i in range(40)}
+badd = {d: {**r, 'wrf': {'0': day_rec(5, 95, 95)}} for d, r in good.items()}
+g_, b_, n_ = (FL.lead_factors(x)[0] for x in (good, badd, {}))
+check(n_['wrf'][0] == FL.WRF_PRIOR[0] and g_['wrf'][0] > n_['wrf'][0] and b_['wrf'][0] == 0, f"沒成績 ×{n_['wrf'][0]}、成績好 ×{g_['wrf'][0]}、成績差 ×{b_['wrf'][0]}（退出）")
+check(g_['ecmwf'] == b_['ecmwf'], 'WRF 的好壞不影響其他模式彼此的比較')
+one = {m: np.full((4, 64), v) for m, v in (('ecmwf', 4.0), ('gfs', 4.0), ('wrf', 40.0))}; Z4 = np.array(['山區'] * 4); ab4 = {'山區': {'models': {'ecmwf': 1, 'gfs': 1}}}
+mix = lambda w: FL.blend_raw(one, None, Z4, ab4, w, [1.0] * 16)[0, 0]
+check(mix({'wrf': [2.0] * 16}) > 4 and mix({'wrf': [0.0] * 16}) == 4 and mix({}) == 4, '倍率 0、或舊快照沒有這個鍵 → 完全不參與')
+
+print('⑪ 座標與測站歸屬')
+P = json.load(open(os.path.join(HERE, 'town_polys.json'), encoding='utf-8'))
+def center(k):
+    def ac(r):
+        r = np.array(r)[:, :2]; x, y = r[:, 0], r[:, 1]; c = x * np.roll(y, -1) - np.roll(x, -1) * y; a = c.sum() / 2
+        return abs(a), ((x + np.roll(x, -1)) * c).sum() / 6 / a, ((y + np.roll(y, -1)) * c).sum() / 6 / a
+    return max(ac(r) for r in P[k][4])
+A = json.load(open(os.path.join(HERE, 'all_townships.json'), encoding='utf-8')); far = []
+for a in A:
+    k = a['county'] + a['township']
+    if k in P:
+        _, x, y = center(k); km = np.hypot((a['lng'] - x) * 102, (a['lat'] - y) * 110.8)
+        if km > 8: far.append((k, round(km)))
+check(not far, f'368 個鄉鎮的預報取樣點都在自己的主要範圍內 {far}')
+rs = lambda c, t, la, ln: FR.is_remote_station({'county': c, 'township': t, 'lat': la, 'lng': ln})
+check(rs('高雄市', '旗津區', 20.70, 116.72) and rs('高雄市', '旗津區', 10.38, 114.36) and rs('基隆市', '中正區', 25.63, 122.08), '東沙、南沙、彭佳嶼不計入所屬鄉鎮')
+check(not rs('高雄市', '旗津區', 22.61, 120.27) and not rs('花蓮縣', '秀林鄉', 24.35, 121.65) and not rs('新北市', '瑞芳區', 25.10, 121.82), '本島測站照常計入（含山地鄉邊緣的測站）')
+q = json.load(open(os.path.join(HERE, 'data.json'), encoding='utf-8')).get('all_stations') or {}
+rm = sorted(v['n'] for v in q.values() if FR.is_remote_station({'county': v['c'], 'township': v['t'], 'lat': v['la'], 'lng': v['lo']}))
+check(rm in ([], ['南沙島', '彭佳嶼', '東沙島']) or set(rm) <= {'南沙島', '彭佳嶼', '東沙島'}, f'實際測站清單只有遠方離島被排除：{rm}')
 
 print('\n' + ('全部通過' if not FAILS else f'{len(FAILS)} 項失敗'))
 sys.exit(1 if FAILS else 0)

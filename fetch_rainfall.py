@@ -1822,6 +1822,26 @@ def load_all_townships():
     print(f"全台行政區清單：{len(rows)} 個")
     return rows
 
+# ── 遠方離島測站 ─────────────────────────────────
+#  ★ 2026-12-25：行政區劃上，東沙島、南沙島屬高雄市旗津區，彭佳嶼屬基隆市中正區，
+#    但離本島數十到一千多公里。把它們的雨量算進鄉鎮最大值，等於拿南海的雨當旗津的雨，
+#    預報校驗與校正也會跟著學錯。鄉鎮雨量只採用離鄉鎮中心 45 公里以內的測站
+#    （本島最大的山地鄉，境內測站離中心最遠 33 公里）；測站清單與地圖仍照常顯示這些站。
+REMOTE_STN_KM = 45.0
+_TOWN_CENTER = {}
+
+def is_remote_station(st):
+    """這個測站是否離所屬鄉鎮太遠，不能代表該鄉鎮。座標不明時視為可用。"""
+    if not _TOWN_CENTER and os.path.exists(ALL_TOWNSHIPS_FILE):
+        with open(ALL_TOWNSHIPS_FILE, encoding='utf-8') as fp:
+            _TOWN_CENTER.update({r['county'] + r['township']: (r['lat'], r['lng']) for r in json.load(fp)})
+    c = _TOWN_CENTER.get((st.get('county') or '') + (st.get('township') or ''))
+    if not c or not st.get('lat') or not st.get('lng'):
+        return False
+    dx = (st['lng'] - c[1]) * 111.32 * math.cos(math.radians(c[0]))
+    return math.hypot(dx, (st['lat'] - c[0]) * 110.8) > REMOTE_STN_KM
+
+
 # ── 觀測站 ────────────────────────────────────────
 def fetch_obs():
     if not CWA_API_KEY: return {}
@@ -2585,6 +2605,7 @@ def agg_obs(stations, alert_table, history, now_tpe, slope_warn=None, swcb_etr2=
 
     town={}
     for sid,st in stations.items():
+        if is_remote_station(st): continue        # 東沙、南沙、彭佳嶼不代表所屬鄉鎮
         key=st['county']+st['township']
         if key not in town:
             town[key]={'county':st['county'],'township':st['township'],
@@ -5558,7 +5579,7 @@ def _blend_yday(t, zone, weights, prev_skill=None):
         return None
     # ② 權重：取不到自適應權重時，只在未被排除者之間等權
     w = (weights or {}).get(zone) or {}
-    cal = w.get('_cal')                     # 第 2 版：不做逐模式偏差校正，融合後再還原雨量
+    cal = w.get('_cal')                     # 不做逐模式偏差校正，融合後再校正雨量
     if cal:
         prev_skill = None
     wt = {m: w[m] for m in cand if (w.get(m) or 0) > 0}
@@ -5593,6 +5614,8 @@ def _blend_yday(t, zone, weights, prev_skill=None):
         import numpy as _np
         import formosa_lead as FL
         y = float(FL.cal_apply(_np.array([y]), cal[0][0], cal[0][1], cal[1])[0])
+        r = ((w.get('_loc') or {}).get(FL.town_key(t)) or [100])[0] / 100
+        y = float(FL.add_loc(y, r, cal[0][1][-1]))
     return round(y, 2)
 
 
@@ -5720,7 +5743,7 @@ def lead_weights(zones, now_tpe, adaptive_blend=None):
     """更新分時距校驗（archive/verify/）並回傳 FORMOSA 的分時距權重與雨量還原表。
 
     ★ 平常每天只有 05:30 之後的第一輪會重算（約十幾秒），其餘各輪直接沿用。
-    ★ 任何一步失敗都退回第 1 版的固定規則，不影響主流程。"""
+    ★ 任何一步失敗都退回固定規則，不影響主流程。"""
     try:
         import formosa_lead as FL
         bl = FL.update(zones, now_tpe.replace(tzinfo=None), adaptive=adaptive_blend)
@@ -8850,7 +8873,7 @@ def main():
                     _pd = json.load(_f)
                 _bl = _pd.get('blend_lead') or {}
                 _lf, _v2 = _bl.get('models') or {}, (_bl.get('v') or 0) >= 2
-                #  第 2 版：名單沿用自適應選用、權重全由分時距校驗決定，之後再還原雨量
+                #  名單沿用自適應選用、權重全由分時距校驗決定，之後再校正雨量
                 _prev_w = {z: {m: (1.0 if _v2 else w) * (_lf.get(m) or [1.0])[0]
                                for m, w in (v.get('models') or {}).items()}
                            for z, v in (_pd.get('adaptive_blend') or {}).items()}
@@ -8858,6 +8881,7 @@ def main():
                     _c0 = (_bl.get('cal') or {}).get('0-1') or {}
                     for z in _prev_w:
                         _prev_w[z]['_cal'] = ((_c0.get('t') or {}).get(z), _c0.get('s') or 0)
+                        _prev_w[z]['_loc'] = _bl.get('loc') or {}
         except Exception:
             _prev_w = {}
         # 上一輪的逐地形誤差表：偏差校正要用「發布當下」的那一組，
@@ -8976,13 +9000,23 @@ def main():
             print('  · 上游這時沒有資料（非抓取故障）：'
                   + '、'.join(f'{_mk}×{_c}' for _mk, _c in _unsched))
     output['qpf_missing'] = dict(_QPF_MISS)
-    #  ★ 2026-12-25 氣象署 WRF 3 公里：先進快照、只參加校驗，累積到成績後才決定要不要進 FORMOSA
+    #  ★ 2026-12-25 氣象署 WRF 3 公里：直接參與 FORMOSA 融合（第 1–4 天），權重由分時距成績決定，
+    #    成績差會自動降到 0、回升再自動加入；成績同時累積在 archive/verify/
     try:
         import cwa_wrf
         print('  氣象署 WRF 3km：' + cwa_wrf.attach(output['townships'], now_tpe.replace(
             hour=0, minute=0, second=0, microsecond=0, tzinfo=None)))
     except Exception as e:
         print(f'  氣象署 WRF 3km 略過：{e}')
+    #  ★ 鄉鎮地形倍率與點雨量分布：要等這一輪的預報（含 WRF）都到齊才能比對天氣型態
+    try:
+        import formosa_lead as FL
+        with open(TERRAIN_FILE, encoding='utf-8') as _f:
+            _tz = json.load(_f)
+        print('  鄉鎮地形倍率：' + FL.prepare(output, _tz.get('zones', _tz)))
+    except Exception as e:
+        print(f'  鄉鎮地形倍率略過：{e}')
+    output['geo_v'] = 2          # 2＝旗津、口湖座標已更正，遠方離島測站不計入鄉鎮雨量
     output['om_v'] = OM_FORMAT_V      # 2＝模式預報長度之外留空（舊資料是假的 0）
     # ★ 2026-12-14：各模式這一輪用的是哪一報（新報全量抓／同一報沿用／抓不到沿用上一報／凍結）。
     #   後台紀錄用；回看快照也帶著它，日後查「那天 FORMOSA 少了哪個模式」有據可查。

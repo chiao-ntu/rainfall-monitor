@@ -4,7 +4,8 @@
 // 前端 _blendQpf() 是使用者實際看到的。兩邊各有一份實作，只要改了一邊，
 // 「校驗的 FORMOSA」就不再是「播出的 FORMOSA」。這支逐鄉鎮、逐段比對兩者。
 //
-// 2026-12-25：第 2 版（分時距權重＋開平方平均＋雨量還原）與第 1 版（退路）各比一次。
+// 2026-12-25：目前算法（分時距權重＋氣象署 WRF＋雨量分布校正＋鄉鎮地形倍率）與退路（固定規則）各比一次；
+//   警戒軌道用的點雨量分布函式另外逐點比對。
 // 資料：以現有 data.json 為底，改成新格式（預報長度之外留空、沒有 best、有 blend_lead）。
 // 執行：node test_lead_parity.js（需要 python3＋numpy、puppeteer）
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
@@ -34,8 +35,16 @@ for i, t in enumerate(d['townships']):
     if i % 40 == 11: t['qpf_gfs'] = [x if x is None else x + (120 if k == 20 else 0) for k, x in enumerate(t['qpf_gfs'])]   # 孤例大雨
     if i % 40 == 13:                                  # 官方真值段：直接採用、那一天不還原
         t['official_segs'] = [5, 6]; c = (t.get('qpf_cwa') or [])[:64]; c += [None] * (64 - len(c)); c[5] = 33.0; c[6] = 41.5; t['qpf_cwa'] = c
+for i, t in enumerate(d['townships']):                   # WRF 3 公里只有前 4 天；沒有這個欄位的資料就造一份
+    if not any(v is not None for v in t.get('qpf_wrf') or []): t['qpf_wrf'] = [None if t['qpf_gfs'][k:k+1] in ([], [None]) else round(t['qpf_gfs'][k] * .8 + i % 3, 1) for k in range(14)]
+    if i % 40 in (7, 15): t['qpf_wrf'] = []
 d['blend_lead'] = json.load(open('archive/verify/blend_lead.json', encoding='utf-8')) if sys.argv[2] == '2' else {'v': 1, 'models': {'ecmwf': [2.0] * 4 + [1.0] * 12}}
 d['om_v'] = 2
+if sys.argv[2] == '2':
+    d['blend_lead']['models']['wrf'][8:12] = [0.0] * 4      # 成績過低歸零的時距，兩邊都要不採用
+    print('   ' + FL.prepare(d, z))
+row = [1.3, 1.52, 1.8, 2.05]; ys = [0.3, 2, 5.5, 8, 20, 33.3, 60, 150]
+json.dump({'row': row, 'y': ys, 'q': [float(FL.point_q(y, row)) for y in ys]}, open(sys.argv[1] + '/pq.json', 'w'))
 json.dump(d, open(sys.argv[1] + '/data.json', 'w', encoding='utf-8'), ensure_ascii=False)
 json.dump({FL.town_key(t): r for t, r in zip(d['townships'], FL.to_lists(FL.formosa_blend(d, z)))}, open(sys.argv[1] + '/py.json', 'w', encoding='utf-8'), ensure_ascii=False)
 `;
@@ -60,10 +69,10 @@ const make = v=>{ execFileSync('python3', ['-c', PY, tmp, v], {stdio: 'inherit'}
   await pg.waitForFunction('window.BLEND_LEAD && window.ADAPTIVE_BLEND', {timeout: 60000});
   const got = await pg.evaluate(()=>{
     _nowcastOn = false; window._noRainEvidence = ()=>false; _noRainEvidence = ()=>false;   // 觀測接管不列入（見 formosa_blend 說明）
-    const o = {}; let low = 0, cal = 0;
-    TOWNSHIPS.forEach(t=>{ const m = o[t.county + t.township] = _blendQpf(t, 'mean'); cal += Object.values(t._calInfo || {}).filter(x=>x[1] > x[0] + 1).length;
+    const o = {}; let low = 0, cal = 0, wrf = 0, loc = 0, up = 0;
+    TOWNSHIPS.forEach(t=>{ const m = o[t.county + t.township] = _blendQpf(t, 'mean'); const ci = Object.values(t._calInfo || {}); cal += ci.filter(x=>x[1] > x[0] + 1).length; loc += ci.filter(x=>x[2] !== 1 && x[1] > 5).length; up += ci.filter(x=>x[3] > x[1] + 1).length; wrf += _blendMembers(t).avail.includes('wrf') ? 1 : 0;
       const w = _blendQpf(t, 'warn'); m.forEach((v, i)=>{ if(v != null && w[i] != null && w[i] < v - 0.051) low++; }); });
-    return {o, low, cal, lead: ['ecmwf', 'aifs', 'gfs'].map(m=>[leadFactor(m, 0), leadFactor(m, 9)]), ver: performance.getEntriesByType('resource').map(r=>r.name).filter(n=>/verify\.json|archive\/verify/.test(n)),
+    return {o, low, cal, wrf, loc, up, lead: ['ecmwf', 'aifs', 'gfs'].map(m=>[leadFactor(m, 0), leadFactor(m, 9)]), ver: performance.getEntriesByType('resource').map(r=>r.name).filter(n=>/verify\.json|archive\/verify/.test(n)),
             link: !!document.querySelector('a[href="verify.html"]')};
   });
   let n = 0, bad = 0, ex = [];
@@ -74,12 +83,17 @@ const make = v=>{ execFileSync('python3', ['-c', PY, tmp, v], {stdio: 'inherit'}
       if((x == null) !== (y == null) || (x != null && Math.abs(x - y) > 0.051)){ bad++; if(ex.length < 6) ex.push(`${k} 段${i} 後端${x} 前端${y}`); }
     }
   });
-  console.log(`── 第 ${V} 版 ──`);
+  console.log(V === '2' ? '── 目前算法 ──' : '── 退路（固定規則）──');
   ok(Object.keys(want).length >= 368, `比對 ${Object.keys(want).length} 個鄉鎮 × 64 段`);
   ok(bad === 0, `前後端融合逐段相同（不同 ${bad}/${n}）${ex.join('；')}`);
   ok(got.lead[0][0] !== got.lead[0][1], `前端吃到分時距倍率（ECMWF D+0 ${got.lead[0][0]}、D+9 ${got.lead[0][1]}）`);
   ok(got.low === 0, '警戒軌道不低於量的軌道');
-  ok(V === '1' ? got.cal === 0 : got.cal > 0, V === '1' ? '第 1 版不做雨量還原' : `有還原雨量（${got.cal} 個鄉鎮日上修超過 1mm）`);
+  if(V === '2'){
+    const pq = JSON.parse(fs.readFileSync(path.join(tmp, 'pq.json'), 'utf8')), jq = await pg.evaluate(p=>p.y.map(y=>pointQ(y, p.row)), pq);
+    ok(jq.every((v, i)=>Math.abs(v - pq.q[i]) < 1e-9), '點雨量分布函式前後端相同');
+    ok(got.wrf > 300, `氣象署 WRF 參與融合（${got.wrf} 個鄉鎮）`); ok(got.loc > 50, `鄉鎮地形倍率有作用（${got.loc} 個鄉鎮日）`); ok(got.up > 50, `警戒軌道有採用點雨量第 80 百分位（${got.up} 個鄉鎮日）`);
+  } else ok(got.wrf === 0 && got.loc === 0, '沒有對應鍵值時不加入 WRF、不套地形倍率');
+  ok(V === '1' ? got.cal === 0 : got.cal > 0, V === '1' ? '退路不做雨量校正' : `有校正雨量（${got.cal} 個鄉鎮日上修超過 1mm）`);
   ok(got.ver.length === 0, '首頁沒有下載 verify.json／archive/verify');
   ok(got.link, '首頁有「預報校驗」連結');
   await pg.close();

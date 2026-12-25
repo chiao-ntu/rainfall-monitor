@@ -6,6 +6,8 @@
 //   ③ 共同樣本固定：勾選、取消模式只會多一條、少一條線，其他數值一個都不變
 //   ④ 雨量、門檻、指標、範圍、期間、降雨型態、圖的種類都有作用；分數等於由原始統計直接計算的結果
 //   ⑤ 交叉比對六種面向都畫得出來，與上方圖同一套數字
+//   ⑦ 缺資料的取捨：不補值、同質樣本保留六成以上、缺漏多的模式移出比較、主要對手不移出
+//   ⑧ 折線顏色與標記兩兩可辨
 //   ⑥ 沒有 archive/verify（剛部署）時，逐日校驗照常、不跳任何警示
 // 執行：node test_verify_page.js
 const fs = require('fs'), path = require('path'), http = require('http');
@@ -39,10 +41,10 @@ ok(/ADAPT_BLOCK = \('cma', 'icon'\)/.test(py) && /BLOCK = \('cma', 'icon'\)/.tes
   const seen = n => reqs.some(r=>r.includes(n));
   ok(seen('archive/verify/index.json') && seen('verify.json') && !seen('data.json') && !seen('lead_stats.json'), '②只讀 archive/verify 與 verify.json，不讀 data.json');
   const R = await pg.evaluate(async ()=>{
-    const o = {}, set = (id, v)=>{ $(id).value = v; }, fig = ()=>$('ld-fig').innerHTML, line = m=>{ const c = colorOf(m); return [...document.querySelectorAll('#ld-fig svg path')].filter(p=>p.getAttribute('stroke') === c).map(p=>p.getAttribute('d')).join('|'); };
+    const o = {}, set = (id, v)=>{ $(id).value = v; }, fig = ()=>$('ld-fig').innerHTML, line = m=>{ return [...document.querySelectorAll(`#ld-fig g[data-m="${m}"] path:not(.mk)`)].map(p=>p.getAttribute('d')).join('|'); };
     //  ③ 固定共同樣本
     const f0 = fig(), a0 = line('aifs'), me0 = line('formosa'), t0 = $('cx-tab').innerHTML;
-    toggleModel('ecmwf'); o.noEc = !fig().includes(COLOR.ecmwf); o.keep = line('aifs') === a0 && line('formosa') === me0 && $('cx-tab').innerHTML === t0;
+    toggleModel('ecmwf'); o.noEc = !!a0 && !line('ecmwf'); o.keep = line('aifs') === a0 && line('formosa') === me0 && $('cx-tab').innerHTML === t0;
     toggleModel('jma'); toggleModel('ukmo'); o.keep2 = line('aifs') === a0 && line('formosa') === me0; toggleModel('ukmo'); toggleModel('jma'); toggleModel('ecmwf'); o.back = fig() === f0;
     //  ④ 每個條件都有作用
     o.chg = {}; const chk = async (id, v, f)=>{ const b = fig() + $('cx-tab').innerHTML, k = $(id).value; set(id, v); await f(); o.chg[id + '=' + v] = fig() + $('cx-tab').innerHTML !== b && !/NaN|undefined/.test(fig() + $('cx-tab').innerHTML + $('ld-note').textContent + $('ld-head').textContent); set(id, k); await f(); };
@@ -58,12 +60,22 @@ ok(/ADAPT_BLOCK = \('cma', 'icon'\)/.test(py) && /BLOCK = \('cma', 'icon'\)/.tes
     const D = common(pick(), '1').days, q = [0, 0, 0, 0, 0, 0]; D.forEach(d=>DAYS[d].formosa['1'].forEach(r=>{ q[0] += r[0] || 0; for(let i = 0; i < 5; i++) q[i + 1] += r[5 + i] || 0; }));
     const T = tally(pick(), ['1'], [0, 1, 2, 3], 0).m.formosa.r; o.fss = [MET.fss.f(T), 1 - q[4] / q[5]]; o.pod = [MET.pod.f(T), q[1] / (q[1] + q[2])]; o.n = D.length;
     const e = (q[1] + q[3]) * (q[1] + q[2]) / q[0]; o.ets = [MET.ets.f(T), (q[1] - e) / (q[1] + q[2] + q[3] - e)];
+    //  ⑦ 缺資料的取捨：每個時效的同質樣本都保留七成以上，或已移到只剩 4 個模式；移出的都是資料較少者
+    o.keep70 = Array.from({length: NL}, (_, i)=>common(pick(), String(i))).filter(x=>x.base).map(x=>[x.days.length / x.base, x.core.size, ['formosa', 'ecmwf', 'aifs'].every(m=>x.core.has(m))]);
+    const S0 = DAYS, dd = Object.fromEntries(Array.from({length: 40}, (_, i)=>{ const r = {'0': [[1], [1], [1], [1]]}, q = {formosa: r, ecmwf: r, gfs: r, gem: r, ukmo: r}; if(i % 10 < 7) q.jma = r; if(i % 10 > 2) q.aifs = r; if(i < 10) q.mf = r; return ['2030-01-' + String(i).padStart(2, '0'), q]; }));
+    DAYS = dd; const g0 = common(Object.keys(dd), '0'); o.greedy = [g0.days.length, [...g0.core].join(), g0.cnt.mf]; DAYS = S0;
+    o.cov = $('ld-cov').textContent;
+    //  高對比：兩兩色差（OKLab）與標記形狀
+    const lab = h=>{ const [r, g, b] = [1, 3, 5].map(i=>{ const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); const l = Math.cbrt(.4122214708*r + .5363325363*g + .0514459929*b), m = Math.cbrt(.2119034982*r + .6806995451*g + .1073969566*b), s = Math.cbrt(.0883024619*r + .2817188376*g + .6299787005*b);
+      return [.2104542553*l + .793617785*m - .0040720468*s, 1.9779984951*l - 2.428592205*m + .4505937099*s, .0259040371*l + .7827717662*m - .808675766*s]; };
+    const pr = [], K = LD_MODELS; K.forEach((a, i)=>K.slice(0, i).forEach(b=>pr.push([100 * Math.hypot(...lab(COLOR[a]).map((v, j)=>v - lab(COLOR[b])[j])), a, b]))); o.de = pr.sort((a, b)=>a[0] - b[0])[0]; o.shape = new Set(K.map(m=>SHAPE[m])).size === K.length;
+    hot('aifs'); o.hot = [getComputedStyle(document.querySelector('#ld-fig g[data-m="ecmwf"]')).opacity, $('ld-fig').className]; hot(); 
     o.core = [...common(pick(), '1').core]; o.all = D.every(d=>o.core.every(m=>DAYS[d][m] && DAYS[d][m]['1']));
     //  ⑤ 交叉比對
     o.cx = {}; for(const v of ['lead', 'met', 'zone', 'thr', 'wx', 'month']){ set('cx-dim', v); renderCross(); o.cx[v] = [document.querySelectorAll('#cx-tab tr').length, document.querySelectorAll('#cx-tab th').length, document.querySelectorAll('#cx-tab td.top').length, /NaN|undefined/.test($('cx-tab').innerHTML)]; }
     set('cx-dim', 'lead'); renderCross(); const cell = [...document.querySelectorAll('#cx-tab tr.me td')][2].textContent; o.cell = [cell, fmt('fss', o.fss[0])];
     //  線要細：FORMOSA 不超過 2、其他不超過 1.5
-    o.w = Math.max(...[...document.querySelectorAll('#ld-fig svg path')].map(p=>+(p.getAttribute('stroke-width') || 1)));
+    o.w = Math.max(...[...document.querySelectorAll('#ld-fig svg path:not(.mk)')].map(p=>+(p.getAttribute('stroke-width') || 1)));
     o.over = document.documentElement.scrollWidth <= innerWidth + 1;
     o.txt = document.body.innerText;
     return o;
@@ -78,7 +90,12 @@ ok(/ADAPT_BLOCK = \('cma', 'icon'\)/.test(py) && /BLOCK = \('cma', 'icon'\)/.tes
   ok(Object.values(R.cx).every(x=>x[0] > 4 && x[1] > 2 && x[2] > 0 && !x[3]), '⑤交叉比對六種面向 ' + JSON.stringify(R.cx));
   ok(R.cell[0] === R.cell[1], `⑤交叉比對與上方圖同一套數字（${R.cell.join(' = ')}）`);
   ok(R.w <= 2, `④線寬上限 ${R.w}`);
-  ok(!/白報|報到幾成/.test(R.txt), '④用語：命中率／誤報率');
+  ok(R.keep70.every(x=>(x[0] >= .6 || x[1] <= 4) && x[2]), `⑦ECMWF、EC-AIFS 固定在比較內，各時效同質樣本保留 ${R.keep70.map(x=>Math.round(x[0] * 100) + '%').join('、')}`);
+  ok(R.greedy[0] === 28 && R.greedy[2] === 10 && !/mf|jma/.test(R.greedy[1]) && /aifs/.test(R.greedy[1]), `⑦兩個模式缺的日子錯開時只移出一個、不讓樣本剩四成（${R.greedy.join('｜')}）`);
+  ok(/同質樣本/.test(R.cov) && /不補值/.test(R.cov), '⑦頁面說明同質樣本與未列入比較的模式：' + R.cov);
+  ok(R.de[0] >= 11 && R.shape, `⑧${'折線兩兩色差'}最小 ${R.de[0].toFixed(1)}（${R.de[1]}／${R.de[2]}），標記形狀各不相同`);
+  ok(R.hot[1] === 'hot', '⑧滑過圖例時其他線變淡');
+  ok(!/白報|亂報|包牌|亂猜|報到幾成|天前|舊算法|第 \d 版/.test(R.txt), '④用語：校驗學專有名詞、不分新舊');
   ok(R.over, '④頁面沒有橫向溢出');
   ok(!pg._e.length, '④無執行期錯誤、無彈出視窗 ' + pg._e.join('|'));
   await pg.setViewport({width: 390, height: 800}); await new Promise(r=>setTimeout(r, 400));

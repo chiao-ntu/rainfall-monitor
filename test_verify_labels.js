@@ -7,7 +7,7 @@
 //   「RMSE 好像沒有說明到」—— 有選項但說明區沒寫。
 //
 // 另外修掉一個真正的設計缺陷：
-//   預報校驗的「偏差比」＝報雨地點數÷實際雨點數（>1 報太多）
+//   預報校驗的「偏倚得分」（舊稱偏差比）＝報雨地點數÷實際雨點數（>1 報太多）
 //   融合校正明細的「偏差比」＝觀測÷模式、直接乘回模式值（>1 模式低估）
 //   同一個名字、相反的方向。校正端已改稱「校正倍率」。
 const fs=require('fs');
@@ -85,22 +85,22 @@ if(_EXEC) _LAUNCH.executablePath=_EXEC;
   const html=document.getElementById('vf-table').innerHTML;
   ok(/相對誤差 30%/.test(html) && /主欄顯示的就是 CSI|主欄顯示 CSI/.test(html),
      '④說明寫出「相對誤差 30% ↔ CSI」的對應');
-  ok(/均方根誤差/.test(html) && /放大少數大誤差/.test(html),
-     '④說明寫出 RMSE 的意義（會放大少數大誤差）');
-  ok(/RMSE 一定 ≥ MAE/.test(html),
+  ok(/均方根誤差/.test(html) && /對較大誤差加重計算/.test(html),
+     '④說明寫出 RMSE 的意義（對較大誤差加重計算）');
+  ok(/與 MAE 差距大/.test(html),
      '④說明寫出 MAE 與 RMSE 的合併判讀');
 
   // ── ⑤ 兩個面板的名詞對照（最容易誤讀的一組）──
   ok(/校正倍率/.test(html) && /方向相反/.test(html),
-     '⑤說明明確指出「偏差比」與「校正倍率」方向相反、不可互相套用');
-  ok(/融合權重依近期的 MAE、校正倍率、ETS/.test(html),
-     '⑤說明寫出融合權重依據哪些成績');
+     '⑤說明明確指出「偏倚得分」與「校正倍率」方向相反、不可互相套用');
+  ok(/融合權重由「分時效預報校驗」的成績決定/.test(html),
+     '⑤說明寫出融合權重的依據');
 
   // ── ⑥ 固定欄位不隨下拉改變，使用者才知道去哪裡找 ──
-  const fixed=['POD','FAR','偏差比','MAE','樣本'];
+  const fixed=['POD','FAR','偏倚得分','MAE','樣本'];
   ok(vals.every(v=>fixed.every(f=>head[v].includes(f))),
-     `⑥POD／FAR／偏差比／MAE／樣本 五欄在所有指標下都固定顯示`);
-  ok(/固定顯示，不隨下拉改變/.test(html),
+     `⑥POD／FAR／偏倚得分／MAE／樣本 五欄在所有指標下都固定顯示`);
+  ok(/五欄固定顯示/.test(html),
      '⑥說明寫出哪些欄位固定、哪些隨下拉切換');
 
   return {fails, log};

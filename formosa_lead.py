@@ -1,27 +1,31 @@
-"""FORMOSA 融合、分時距校驗與校正（2026-12-24 建立；2026-12-25 第 2 版）
+"""FORMOSA 融合、分時距校驗與校正（2026-12-24 建立；2026-12-25 加入鄉鎮地形倍率、點雨量分布與氣象署 WRF）
 
-這支處理「愈遠的預報該信誰、雨量大小怎麼還原」：
+這支處理「愈遠的預報該信誰、雨量大小怎麼還原到鄉鎮」：
 
   ① 用「當時真的發布出去的預報」（archive/maps 的 05:30 快照）對照後來的實測，
      逐日、逐模式、逐時距、逐地形、逐雨量門檻算校驗統計 → archive/verify/
-  ② 由 ① 算出各模式在不同時距的權重 → data.json 的 blend_lead.models
-  ③ 融合之後再做「雨量還原」：把融合的雨量分布對回實測的分布 → blend_lead.cal
+  ② 由 ① 算出各模式在不同時距的權重 → blend_lead.models
+  ③ 融合之後做三層校正（都只用過去 60 天、當時已有實測的日子）：
+       a. 雨量分布：多模式平均會把雨量攤平，依「地形 × 時距」把分布對回實測 → blend_lead.cal
+       b. 鄉鎮地形：同樣的天氣型態下，哪些鄉鎮的實測總是比預報多／少 → blend_lead.loc
+       c. 點雨量分布（只用在警戒軌道）：同樣的預報雨量，實測落點的第 80 百分位 → blend_lead.pt
+     b、c 依「這次預報的雨區型態」與過去各次預報的相似度加權（類比法），概念同 ECMWF 的 ecPoint：
+     網格平均的預報，要依當時的天氣條件換算成地面一個點實際會量到的雨。
+     天氣型態和過去 60 天都不像時（例如冬季資料遇到颱風），倍率會自動回到 1，不硬套。
   ④ 後端版的 FORMOSA 融合 formosa_blend()，與前端 _blendQpf 同一套規則，
      讓融合結果本身也進存檔、也被校驗（test_lead_parity.js 逐鄉鎮比對兩邊）
 
-★ 第 2 版改了什麼（依 50 份 05:30 存檔的滾動回測選定）：
-  - 多個模式平均會把雨量攤平：位置還可以、大雨報不出來。
-    → 融合後依「地形 × 時距」把雨量分布對回實測（分位對應），大雨的量才回得來。
-  - 位置誰準，差別很大（EC-AIFS 明顯較好）。
-    → 權重改成「成績比的 4 次方」（上限 4 倍），並給 EC-AIFS 起始倍率（愈遠愈高）。
-  - 第 4–7 天各模式的雨帶位置開始錯開，直接平均會被單一模式的大雨拉走。
-    → 這一段改在開平方後的雨量上平均。
-  - 第 8 天以後樣本少、位置誤差大，還原雨量只會把錯的地方放大 → 不做。
+★ 各項設定依 50 份 05:30 存檔的滾動回測選定：
+  - 權重＝成績比的 4 次方（上限 4 倍），並給 EC-AIFS 起始倍率（愈遠愈高）。
+  - 第 4–7 天各模式的雨帶位置開始錯開 → 在開平方後的雨量上平均。
+  - 第 8 天以後位置誤差大，校正雨量只會把錯的地方放大 → 不做 ③。
+  - 氣象署 WRF 3 公里（只到第 4 天）直接參與融合，成績差時權重自動降到 0，成績回升再自動加入。
 ★ 沒有 blend_lead、或 v=1（舊快照回看）時，一律用當時的算法。
 """
 import gzip
 import json
 import os
+import warnings
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -42,8 +46,8 @@ BLOCK = ('cma', 'icon')               # 與 ADAPT_BLOCK／前端 BLEND_BLOCK 一
 AI = ('aifs', 'aigfs', 'gc', 'graphcast')
 CWA_BLEND_W = 1.5                     # 與前端 CWA_BLEND_W 一致
 
-# ── 第 2 版融合（2026-12-25）──
-BLEND_V = 2
+# ── 融合與校正的設定 ──
+BLEND_V = 3                           # 演算法代號：改了算法就加 1，歷史成績會自動用新算法重算
 LEAD_GROUPS = ((0, 1), (2, 3), (4, 7), (8, 14))
 LEAD_WIN_DAYS = 60                    # 用最近幾天的校驗成績
 #   每一組：成績比的次方、收縮樣本數、倍率上限、EC-AIFS 起始倍率、雨量還原強度
@@ -53,11 +57,19 @@ CAL_Q = np.append(np.linspace(0, 1, 41)[:-1] ** .5, .995)   # 還原表的分位
 CAL_N0 = 6                            # 樣本（日×時距）少時往「不還原」收縮
 CAL_MIN_PAIRS = 4
 CAL_CAP = 3.0                         # 單日雨量最多放大 3 倍（或 +5 mm）
+WRF_PRIOR = (2.0, 2.0, 1.0, 1.0)      # 氣象署 WRF 3 公里的起始倍率（還沒有成績時）
+WRF_DROP = (0.3, 20)                  # 成績倍率低於 0.3、且已有 20 筆以上 → 權重歸零
+SIM_H = 1.5                           # 天氣型態相似度的寬度（標準化距離）
+LOC_K, LOC_CAP = 60.0, 3.0            # 鄉鎮地形倍率：收縮量（mm）、上下限倍數
+PT_Q, PT_A, PT_MAX = 0.8, (8, 15, 25, 40), 60.0   # 警戒軌道：百分位、預報雨量級距、最多對前 60 mm 作用
 
 THR = (10, 30, 50, 80, 200)           # 日雨量門檻（mm）
 ACC = {'w1': (0, 6), 'mid': (4, 7), 'w2': (7, 13), 'w12': (0, 13)}   # 第 1 週、D+4–7、第 2 週、兩週合計
 ACC_THR = (50, 100, 200, 350, 500)    # 累積雨量門檻（mm）
 FSS_KM = 50.0
+#  2026-12-25 以前：旗津區的座標落在東沙、口湖鄉落在外海；旗津區與中正區的雨量混入遠方離島測站
+GEO_BAD_FC = ('高雄市旗津區', '雲林縣口湖鄉')
+GEO_BAD_OB = ('高雄市旗津區', '基隆市中正區')
 MIN_OBS = 150                         # 有效鄉鎮數少於此不計
 MIN_COVER = 0.9                       # 模式要涵蓋九成以上有實測的鄉鎮才計分
 COLS = ('n', 'ae', 'se', 'fc', 'ob')  # 之後每個門檻接 命中、漏報、誤報、FSS 分子、FSS 分母
@@ -196,14 +208,18 @@ def _blend_v1(data, zones):
     return np.floor(out * 10 + 0.5) / 10
 
 
-def members(ab, zone, have):
-    """這個地形參與融合的模式：每日自適應名單（排除近期亂報者）∩ 這一報有資料的。"""
+def members(ab, zone, have, models=None):
+    """這個地形參與融合的模式：每日自適應名單（排除近期亂報者）∩ 這一報有資料的，再加氣象署 WRF。
+
+    ★ WRF 不經過自適應名單（那份名單只看 Open-Meteo 的模式），去留由分時距成績決定；
+      blend_lead.models 沒有 wrf（12/25 以前的快照）就不加入，回看時仍是當時的算法。"""
     ws = ((ab or {}).get(zone) or {}).get('models') or {m: 1.0 for m in ('ecmwf', 'gfs', 'jma', 'aifs')}
-    return [m for m in ws if m not in BLOCK and m in have]
+    out = [m for m in ws if m not in BLOCK and m in have]
+    return out + ['wrf'] if 'wrf' in have and 'wrf' in (models or {}) and 'wrf' not in out else out
 
 
 def blend_raw(segs, cwa, Z, ab, models, pw):
-    """第 2 版融合（尚未還原雨量）。segs：{模式: (鄉鎮, 64)}；回傳 (鄉鎮, 64)。"""
+    """分時距權重融合（尚未校正雨量）。segs：{模式: (鄉鎮, 64)}；回傳 (鄉鎮, 64)。"""
     n = len(Z)
     out = np.full((n, 64), np.nan)
     pw = np.repeat(np.array(pw, float), 4)[None, :64]
@@ -211,11 +227,12 @@ def blend_raw(segs, cwa, Z, ab, models, pw):
         ix = np.where(Z == z)[0]
         if not len(ix):
             continue
-        mem = [m for m in members(ab, z, segs) if np.isfinite(segs[m][ix]).any()]
+        mem = [m for m in members(ab, z, segs, models) if np.isfinite(segs[m][ix]).any()]
         if not mem:
             continue
         V = np.stack([segs[m][ix] for m in mem])
         W = np.stack([np.isfinite(segs[m][ix]) * np.repeat(lead_table({'models': models}, m), 4)[None, :] for m in mem])
+        V = np.where(W > 0, V, np.nan)                     # 權重歸零的模式完全不參與（含中位數與分歧判斷）
         c = cwa[ix] if cwa is not None else np.full((len(ix), 64), np.nan)
         k = np.isfinite(V).sum(0)
         wa = np.where(np.isfinite(c) & (k > 0), W.sum(0) / np.maximum(1, k) * CWA_BLEND_W, 0)
@@ -266,8 +283,14 @@ def cal_apply(x, X, Y, s):
     return np.where(x < 0.1, x, y)
 
 
-def calibrate(raw, Z, cal, official=None):
-    """逐日還原雨量：一天四段用同一個倍率。有官方真值段的那一天不動。"""
+def add_loc(y, r, top):
+    """鄉鎮地形倍率 r：只作用在訓練資料看過的雨量範圍（top＝該地形還原表的最大實測值）內，
+    超出的部分不放大 —— 颱風等級的雨量不會被冬季學到的倍率再乘一次。與前端 _calibrate 相同。"""
+    return y + (r - 1) * np.minimum(y, top)
+
+
+def calibrate(raw, Z, cal, official=None, loc=None):
+    """逐日校正雨量：一天四段用同一個倍率。有官方真值段的那一天不動。loc：(鄉鎮, 16) 的地形倍率。"""
     out = raw.copy()
     if not cal:
         return out
@@ -288,9 +311,151 @@ def calibrate(raw, Z, cal, official=None):
                 ok = np.isfinite(d) & (d >= 0.1) & ~off[ix, L]
                 if not ok.any():
                     continue
-                k = np.where(ok, cal_apply(np.where(ok, d, 1.0), X, Y, c['s']) / np.where(ok, d, 1.0), 1.0)
+                x = np.where(ok, d, 1.0)
+                y = cal_apply(x, X, Y, c['s'])
+                if loc is not None:
+                    y = add_loc(y, loc[ix, L], Y[-1])
+                k = np.where(ok, y / x, 1.0)
                 out[ix, 4 * L:4 * L + 4] *= k[:, None]
     return out
+
+
+# ══════════════════════════════════════════════════════════
+#  鄉鎮地形倍率與點雨量分布（依天氣型態相似度加權）
+# ══════════════════════════════════════════════════════════
+def rain_shape(D, Z, reg):
+    """雨區型態：北、中、南、東 × 山區／平地沿海 八個區塊的平均雨量（開平方）。D：(…, 鄉鎮)。"""
+    y = np.sqrt(np.maximum(D, 0))
+    hi = np.isin(Z, ZONES[:2])
+    out = []
+    for r in 'NCSE':
+        for h in (True, False):
+            k = (reg == r) & (hi == h)
+            out.append(np.nanmean(y[..., k], -1) if k.any() else np.full(y.shape[:-1], np.nan))
+    return np.stack(out, -1)
+
+
+def wquantile(v, w, q):
+    s = np.argsort(v)
+    v, w = v[s], w[s]
+    return float(np.interp(q, (np.cumsum(w) - .5 * w) / w.sum(), v))
+
+
+def localize(p, tr, D, Z, reg, main):
+    """這一報的鄉鎮地形倍率與點雨量分布。
+
+    p：blend_params 的結果；tr：訓練樣本 {'f': (樣本, 鄉鎮) 融合日雨量, 'o': 對應實測, 'L': 時距}；
+    D：這一報融合後、校正前的日雨量 (鄉鎮, 16)。回傳 (loc (鄉鎮, 16), pt {時距: {地形: 倍率}})。
+    ★ 相似的過去樣本才有份量：總和不夠時倍率往 1 收縮，天氣型態沒出現過就等於不校正。"""
+    loc, pt = np.ones((len(Z), NLEAD)), {}
+    for g0, g1 in LEAD_GROUPS:
+        c = (p.get('cal') or {}).get(f'{g0}-{g1}')
+        k = (tr['L'] >= g0) & (tr['L'] <= g1)
+        if not c or not c.get('t') or k.sum() < CAL_MIN_PAIRS:
+            continue
+        f, o = tr['f'][k], tr['o'][k]
+        C, top = np.full(f.shape, np.nan), np.zeros(len(Z))
+        for z, (X, Y) in c['t'].items():
+            i = Z == z
+            C[:, i], top[i] = cal_apply(f[:, i], X, Y, c['s']), Y[-1]
+        ok = np.isfinite(C) & np.isfinite(o)
+        with warnings.catch_warnings():               # 整區缺資料時回傳缺值即可，不必警告
+            warnings.simplefilter('ignore', RuntimeWarning)
+            S = rain_shape(f, Z, reg)
+            sd = np.nanstd(S, 0) + .3
+        for L in range(g0, g1 + 1):
+            if not np.isfinite(D[main, L]).mean() > .5:
+                continue
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore', RuntimeWarning)
+                d2 = np.nanmean(((S - rain_shape(D[:, L], Z, reg)) / sd) ** 2, 1)
+            w = np.nan_to_num(np.exp(-.5 * d2 / SIM_H ** 2))
+            W = w[:, None] * ok
+            r = ((W * np.where(ok, o, 0)).sum(0) + LOC_K) / ((W * np.where(ok, C, 0)).sum(0) + LOC_K)
+            loc[:, L] = r = np.round(np.clip(r, 1 / LOC_CAP, LOC_CAP), 2)
+            CC = add_loc(C, r, top)
+            for z in c['t']:
+                i = (Z == z) & main
+                a, b, ww = CC[:, i].ravel(), o[:, i].ravel(), np.repeat(w, i.sum())
+                g = np.isfinite(a) & np.isfinite(b) & (a >= 5)
+                a, b, ww = a[g], b[g], ww[g]
+                row = []
+                for u in PT_A:
+                    kw = ww * np.exp(-.5 * (np.log(a / u) / .35) ** 2)
+                    row.append(round(max(1.0, wquantile(b / a, kw, PT_Q)), 2) if kw.sum() > 15 else 1.0)
+                pt.setdefault(str(L), {})[z] = row
+    return loc, pt
+
+
+def point_q(y, row):
+    """校正後日雨量 y → 點雨量分布的第 80 百分位（警戒軌道用；與前端 pointQ() 相同）。"""
+    m = np.interp(y, (2,) + PT_A, [1.0] + list(row))
+    return y + (m - 1) * np.minimum(y, PT_MAX)
+
+
+def _loc_table(bl, towns):
+    x = bl.get('loc')
+    if not x:
+        return None
+    out = np.ones((len(towns), NLEAD))
+    for i, t in enumerate(towns):
+        v = x.get(town_key(t))
+        if v:
+            out[i, :len(v)] = np.array(v, float) / 100
+    return out
+
+
+def _blend_input(data, zones):
+    """data.json → 融合前的各模式陣列。"""
+    bl, towns, ab = data.get('blend_lead') or {}, data.get('townships') or [], data.get('adaptive_blend')
+    Z = np.array([zones.get(town_key(t)) or '平地' for t in towns])
+    names = {m for z in ZONES for m in (((ab or {}).get(z) or {}).get('models') or {})} | {'ecmwf', 'gfs', 'jma', 'aifs', 'wrf'}
+    segs = {m: seg_array(towns, _field(m)) for m in names if m not in BLOCK}
+    segs = {m: a for m, a in segs.items() if np.isfinite(a).any()}
+    return blend_raw(segs, seg_array(towns, 'qpf_cwa_q'), Z, ab, bl.get('models'), bl.get('pw') or BLEND_PW), Z, towns, bl
+
+
+def prepare(data, zones, verify_dir=VERIFY_DIR):
+    """依這一輪的預報算鄉鎮地形倍率與點雨量分布，寫進 data['blend_lead']（loc、pt）。回傳說明文字。"""
+    bl = data.get('blend_lead') or {}
+    if (bl.get('v') or 0) < 3:
+        return '略過（沒有可用的分時距權重）'
+    tr = load_train(verify_dir, [town_key(t) for t in data.get('townships') or []])
+    if tr is None:
+        return '略過（還沒有訓練樣本）'
+    raw, Z, towns, _ = _blend_input(data, zones)
+    reg = np.array([REGION.get(t.get('county') or '', '-') for t in towns])
+    main = np.array([(t.get('county') or '') not in ISLANDS for t in towns])
+    loc, pt = localize(bl, tr, daily(raw), Z, reg, main)
+    n = LEAD_GROUPS[2][1] + 1
+    bl['loc'] = {town_key(t): [int(round(v * 100)) for v in loc[i, :n]] for i, t in enumerate(towns) if (loc[i, :n] != 1).any()}
+    bl['pt'] = pt
+    return f"{len(bl['loc'])} 個鄉鎮有倍率，第 1 天中位數 {np.median(loc[:, 0]):.2f}、範圍 {loc[:, 0].min():.2f}–{loc[:, 0].max():.2f}"
+
+
+def save_train(d, keys, F, V):
+    """訓練樣本：過去 60 天每一報的融合日雨量（目前的權重）與當天實測。每天更新一次。"""
+    days = sorted({v for x in V.values() for v, _ in x})
+    q = lambda a: np.where(np.isfinite(a), np.minimum(np.round(np.nan_to_num(a) * 10), 65534), 65535).astype('<u2')
+    ob = {v: o for x in V.values() for v, o in x}
+    L = [k for k in sorted(F) for _ in F[k]]
+    if not L:
+        return
+    os.makedirs(d, exist_ok=True)
+    np.savez_compressed(os.path.join(d, 'train.npz'), keys=np.array(keys), L=np.array(L, 'u1'),
+                        day=np.array([days.index(v) for k in sorted(F) for v, _ in V[k]], '<u2'),
+                        f=q(np.stack([x for k in sorted(F) for x in F[k]])), o=q(np.stack([ob[v] for v in days])))
+
+
+def load_train(d, keys):
+    try:
+        with np.load(os.path.join(d, 'train.npz'), allow_pickle=False) as z:
+            at = {k: i for i, k in enumerate(z['keys'].tolist())}
+            ix = np.array([at.get(k, -1) for k in keys])
+            un = lambda a: np.where((a == 65535) | (ix < 0)[None], np.nan, a / 10.0)
+            return {'L': z['L'].astype(int), 'f': un(z['f'][:, ix]), 'o': un(z['o'][z['day']][:, ix])}
+    except Exception:
+        return None
 
 
 def formosa_blend(data, zones):
@@ -301,15 +466,9 @@ def formosa_blend(data, zones):
     bl = data.get('blend_lead') or {}
     if (bl.get('v') or 0) < 2:
         return _blend_v1(data, zones)
-    towns = data.get('townships') or []
-    Z = np.array([zones.get(town_key(t)) or '平地' for t in towns])
-    ab = data.get('adaptive_blend')
-    names = {m for z in ZONES for m in (((ab or {}).get(z) or {}).get('models') or {})} | {'ecmwf', 'gfs', 'jma', 'aifs'}
-    segs = {m: seg_array(towns, _field(m)) for m in names if m not in BLOCK}
-    segs = {m: a for m, a in segs.items() if np.isfinite(a).any()}
-    raw = blend_raw(segs, seg_array(towns, 'qpf_cwa_q'), Z, ab, bl.get('models'), bl.get('pw') or BLEND_PW)
+    raw, Z, towns, bl = _blend_input(data, zones)
     off = [t.get('official_segs') or [] for t in towns]
-    out = calibrate(raw, Z, bl.get('cal'), off)
+    out = calibrate(raw, Z, bl.get('cal'), off, _loc_table(bl, towns))
     cwa_raw = seg_array(towns, 'qpf_cwa')
     for i, s in enumerate(off):                            # 官方真值段直接採用
         for k in s:
@@ -444,20 +603,26 @@ class Snapshots:
             if np.isfinite(a).any() and np.nansum(a) > 0:
                 segs[m] = a.astype('f4')
         b = seg_array(T, 'qpf_formosa')
-        bv = (d.get('blend_lead') or {}).get('v') or 0
+        same = ((d.get('blend_lead') or {}).get('v') or 0) == BLEND_V      # 用目前算法播出的才直接採用，其餘重算
         ab = d.get('adaptive_blend') or {}
         for v in ab.values():                       # 舊名單的 best 就是 ECMWF
             m = v.get('models') or {}
             if 'best' in m:
                 m.setdefault('ecmwf', m.pop('best'))
+        if (d.get('geo_v') or 0) < 2:               # 座標更正前：這幾個鄉鎮的預報或實測不是本地的
+            for i, k in enumerate(self.keys):
+                if k in GEO_BAD_FC:
+                    for x in segs.values():
+                        x[i] = np.nan
+                if k in GEO_BAD_OB:
+                    T[i]['obs_src'] = 'neighbor'
         ob = {}
         for j in range(1, 6):
             ob[j] = np.array([np.nan if (len(t.get('daily_rain') or []) <= j or t['daily_rain'][j] is None
                                          or t.get('obs_src') in ('neighbor', 'qpesums')) else t['daily_rain'][j]
                               for t in T], float)
         self.mem[date] = {'segs': segs, 'ab': ab, 'obs': ob, 'off': [t.get('official_segs') or [] for t in T],
-                          'formosa': daily(b) if bv >= 2 and np.isfinite(b).any() else None,
-                          'formosa_v1': None if bv >= 2 else daily(b) if np.isfinite(b).any() else daily(_blend_v1(d, self.zones))}
+                          'formosa': daily(b) if same and np.isfinite(b).any() else None}
         return self.mem[date]
 
     def obs(self, date):
@@ -503,7 +668,8 @@ class Store:
 
     def month(self, k):
         if k not in self.mon:
-            self.mon[k] = self._load(k + '.json') or {'v': BLEND_V, 'days': {}}
+            x = self._load(k + '.json')
+            self.mon[k] = x if x and x.get('v') == BLEND_V else {'v': BLEND_V, 'days': {}}
         return self.mon[k]
 
     def put(self, day, rec, wx):
@@ -539,11 +705,11 @@ def lead_factors(days):
       （UKMO 只到第 6 天、GEM 到第 9 天），直接合併會讓只有短時距成績的模式占便宜。
     ★ 樣本少時往 1 倍收縮、上下限依組別：前期不會因為幾天的好運大幅偏向某個模式。
     """
-    skip = BLOCK + ('formosa', 'formosa_v1', 'cwa', 'wrf')
-    names = sorted({m for d in days.values() for m in d if m not in skip} | {'ecmwf', 'aifs'})
+    skip = BLOCK + ('formosa', 'cwa')
+    names = sorted({m for d in days.values() for m in d if m not in skip} | {'ecmwf', 'aifs', 'wrf'})
     out = {m: [1.0] * NLEAD for m in names}
     info = {}
-    for (g0, g1), (p, n0, cap, prior, _) in zip(LEAD_GROUPS, LEAD_RULE):
+    for (g0, g1), (p, n0, cap, prior, _), wp in zip(LEAD_GROUPS, LEAD_RULE, WRF_PRIOR):
         acc = {m: [0.0, 0] for m in names}
         for L in range(g0, g1 + 1):
             c = {}
@@ -555,16 +721,20 @@ def lead_factors(days):
                         u = sum(sum(q[5:8]) for q in r)
                         a = c.setdefault(m, [0, 0, 0])
                         a[0] += h; a[1] += u; a[2] += 1
-            if len(c) < 3:
-                continue
             q = {m: h / max(1, u) for m, (h, u, _) in c.items()}
-            mu = sum(q.values()) / len(q)
+            base = [x for m, x in q.items() if m != 'wrf']     # WRF 只有前 4 天，不列入比較基準
+            if len(base) < 3:
+                continue
+            mu = sum(base) / len(base)
             if mu <= 0:
                 continue
             for m in c:
                 acc[m][0] += q[m] / mu * c[m][2]; acc[m][1] += c[m][2]
         for m, (s, n) in acc.items():
-            x = min(cap, max(1 / cap, ((s + n0) / (n + n0)) ** p)) * (prior if m == 'aifs' else 1)
+            x = min(cap, max(1 / cap, ((s + n0) / (n + n0)) ** p))
+            if m == 'wrf' and x < WRF_DROP[0] and n >= WRF_DROP[1]:
+                x = 0.0
+            x *= prior if m == 'aifs' else wp if m == 'wrf' else 1
             for L in range(g0, NLEAD if g1 == 14 else g1 + 1):
                 out[m][L] = round(x, 3)
             if n:
@@ -576,7 +746,7 @@ def _raw_daily(snap, issue, models):
     s = snap.get(issue)
     if s is None or not s['segs']:
         return None
-    segs = {m: a.astype(float) for m, a in s['segs'].items() if m not in ('cwa', 'wrf')}
+    segs = {m: a.astype(float) for m, a in s['segs'].items() if m != 'cwa'}
     cwa = s['segs'].get('cwa')
     return blend_raw(segs, None if cwa is None else cwa.astype(float), snap.Z, s['ab'], models, BLEND_PW)
 
@@ -603,24 +773,32 @@ def blend_params(store, snap, issue, obs=None):
             if v not in obs:
                 obs[v] = snap.obs(v)
             if obs[v] is not None and np.isfinite(D[snap.main, L]).mean() > .5:
-                F.setdefault(L, []).append(D[:, L]); V.setdefault(L, []).append(obs[v])
+                F.setdefault(L, []).append(D[:, L]); V.setdefault(L, []).append((v, obs[v]))
     cal = {}
     for (g0, g1), rule in zip(LEAD_GROUPS, LEAD_RULE):
         f = [x for L in range(g0, g1 + 1) for x in F.get(L, [])]
-        o = [x for L in range(g0, g1 + 1) for x in V.get(L, [])]
+        o = [x for L in range(g0, g1 + 1) for _, x in V.get(L, [])]
         if not rule[4] or len(f) < CAL_MIN_PAIRS:
             continue
         cal[f'{g0}-{g1}'] = {'s': round(rule[4] * len(f) / (len(f) + CAL_N0), 3), 'n': len(f),
                              't': cal_fit(np.stack(f), np.stack(o), snap.Z, snap.main)}
-    return {'v': BLEND_V, 'asof': issue, 'models': models, 'pw': BLEND_PW, 'cal': cal, 'info': info}
+    return {'v': BLEND_V, 'asof': issue, 'models': models, 'pw': BLEND_PW, 'cal': cal, 'info': info, '_train': (F, V)}
 
 
 def replay(store, snap, issue, obs=None):
-    """用第 2 版算法重算某一報的 FORMOSA（逐日）—— 只用那天以前的成績，不偷看答案。"""
+    """用目前的算法重算某一報的 FORMOSA（逐日）—— 只用那天以前的成績，不偷看答案。"""
     s = snap.get(issue)
     p = blend_params(store, snap, issue, obs)
     raw = _raw_daily(snap, issue, p['models'])
-    return None if raw is None else np.round(daily(calibrate(raw, snap.Z, p['cal'], s['off'])), 1)
+    if raw is None:
+        return None
+    F, V = p['_train']
+    loc = None
+    if F:
+        tr = {'L': np.array([L for L in sorted(F) for _ in F[L]]), 'f': np.stack([x for L in sorted(F) for x in F[L]]),
+              'o': np.stack([o for L in sorted(F) for _, o in V[L]])}
+        loc = localize(p, tr, daily(raw), snap.Z, snap.reg, snap.main)[0]
+    return np.round(daily(calibrate(raw, snap.Z, p['cal'], s['off'], loc)), 1)
 
 
 def update(zones, now, verify_dir=VERIFY_DIR, map_dir=MAP_DIR, adaptive=None):
@@ -633,7 +811,8 @@ def update(zones, now, verify_dir=VERIFY_DIR, map_dir=MAP_DIR, adaptive=None):
     if not snap.dates:
         return cur
     obs = {}
-    rolled = st._load('rolled.json.gz') or {}        # 第 2 版上線前各報的重算結果（只留還會用到的 15 天）
+    rolled = st._load('rolled.json.gz') or {}        # 目前算法上線前各報的重算結果（只留還會用到的 15 天）
+    rolled = rolled.get('d') or {} if rolled.get('v') == BLEND_V else {}
     ro0 = set(rolled)
 
     def formosa(i):
@@ -670,7 +849,7 @@ def update(zones, now, verify_dir=VERIFY_DIR, map_dir=MAP_DIR, adaptive=None):
             if s is None:
                 continue
             fc = {m: daily(a.astype(float)) for m, a in s['segs'].items()}
-            fc['formosa'], fc['formosa_v1'] = formosa(i), s['formosa_v1']
+            fc['formosa'] = formosa(i)
             for m, a in fc.items():
                 if a is None:
                     continue
@@ -692,11 +871,12 @@ def update(zones, now, verify_dir=VERIFY_DIR, map_dir=MAP_DIR, adaptive=None):
         print(f"  分時距校驗：新增 {n_new} 天，累積到 {st.idx.get('through')}（共 {len(st.idx['wx'])} 天）")
     if n_new or not cur or cur.get('v') != BLEND_V:
         cur = blend_params(st, snap, today, obs)
+        save_train(verify_dir, snap.keys, *cur.pop('_train'))
         cur['through'] = st.idx.get('through')
-        cur['members'] = {z: sorted((v.get('models') or {})) for z, v in (adaptive or {}).items()}   # 校驗頁標示哪些模式參與融合
+        cur['members'] = {z: sorted({*(v.get('models') or {}), 'wrf'}) for z, v in (adaptive or {}).items()}   # 校驗頁標示哪些模式參與融合
         st._save('blend_lead.json', cur)
         st.save(now)
     old = shift(today, -NSCORE - 2)
     if set(rolled) != ro0 or any(k < old for k in rolled):
-        st._save('rolled.json.gz', {k: x for k, x in rolled.items() if k >= old})
+        st._save('rolled.json.gz', {'v': BLEND_V, 'd': {k: x for k, x in rolled.items() if k >= old}})
     return cur
