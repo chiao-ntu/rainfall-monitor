@@ -30,7 +30,7 @@ async function open(b, q){
   await pg.setRequestInterception(true);
   pg.on('request', r=>{
     const u = r.url();
-    if(/\/(radar|rain_hourly|etr2_now|typhoon_now|wind_hist|env_hist)\.json/.test(u)) aux.push(u.split('/').pop().split('?')[0]);
+    if(/\/(radar|rain_town|formosa_now|etr2_now|typhoon_now|wind_hist|env_hist)\.json/.test(u)) aux.push(u.split('/').pop().split('?')[0]);
     if(u.includes('/archive/maps/index.json'))
       return r.respond({status: 200, contentType: 'application/json', body: INDEX});
     if(u.includes('/archive/maps/2026120705.json.gz'))
@@ -59,7 +59,7 @@ async function open(b, q){
     e0: (TOWNSHIPS.find(x=>x.county === c && x.township === t) || {}).etr2,
   }), live.townships[0].county, live.townships[0].township);
   ok(R.dn === 'Date' && !R.rp && !R.bar, '沒有 ?replay：Date 是原生的、沒有回看狀態與回看列');
-  ok(aux.includes('radar.json') && aux.includes('rain_hourly.json'), '即時輔助檔照常載入');
+  ok(aux.includes('radar.json') && aux.includes('rain_town.json') && aux.includes('formosa_now.json'), '即時輔助檔照常載入');
   ok(R.row === 'flex' && R.dates.join() === '2026-12-07,2026-12-06', '回看選單由索引產生（新到舊）');
   ok(R.slot === '2026120705' && R.slots.join() === '05:30 版,11:30 版', '預設時次是 05:30');
   ok(R.e0 !== 123.4, '平常模式的值不是快照的');

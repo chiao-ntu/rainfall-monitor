@@ -147,6 +147,6 @@ print("""
   4. 若都沒有 → 水保署不提供 QPF，需改用其他方案：
      (a) 只做「目前 ETR2%」，未來時段暫不實作
      (b) 用 CWA F-C0041 格點（僅颱風警報期間有資料，需建映射表）
-     (c) 用 Open-Meteo（rainfall-monitor 現行做法，但非官方資料）
+     (c) 用 Open-Meteo（FORMOSA 現行做法，但非官方資料）
 """)
 print("探測結束。請將本 log 完整貼回對話。")

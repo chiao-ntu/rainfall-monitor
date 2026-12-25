@@ -501,11 +501,11 @@ import textwrap as _tw
 # 只取「守衛判斷」那段（逐層保留在其前，需另行測試）
 _i = _src6.index('    _cur_etr2 = sum(1 for t in out_towns'); _j = _src6.index('    if _abort:')
 _snip = _tw.dedent(_src6[_i:_j])
-def _guard(cur, prev, sta, pop, wind):
+def _guard(cur, prev, sta, pop, wind, blend=368):
     def _ne(d):
         return sum(1 for t in (d.get('townships') or [])
                    if t.get('etr2_pct') is not None) if d else 0
-    _ns = {'_n_etr2': _ne, 'out_towns': [{'etr2_pct': 1.0} for _ in range(cur)],
+    _ns = {'_n_etr2': _ne, '_n_blend': blend, 'out_towns': [{'etr2_pct': 1.0} for _ in range(cur)],
            '_prev': {'townships': [{'etr2_pct': 1.0} for _ in range(prev)]} if prev is not None else None,
            'alert_table': {i: 1 for i in range(159)},
            'stations': [1] * sta, 'pop3d': {i: 1 for i in range(pop)},
@@ -518,6 +518,7 @@ chk('★連兩輪失敗仍中止（壞資料不得成為基準）',
     len(_guard(0, 0, 0, 186, 127)) > 0, True)
 chk('PoP 不足中止', len(_guard(156, 156, 1300, 186, 368)) > 0, True)
 chk('輕微波動放行', _guard(120, 156, 1300, 700, 360), [])
+chk('★FORMOSA 成品沒算出來 → 中止，保留前一輪', len(_guard(156, 156, 1300, 725, 368, 0)) > 0, True)
 
 print('\n=== 抗故障：熔斷 ===')
 chk('提供熔斷機制', '_CWA_TRIPPED' in _src6, True)
@@ -638,7 +639,7 @@ _r1 = FR.enrich_stations_with_etr2(
 chk('★正常路徑帶 sid', _r1.get('sid'), 'C0H9A0')
 chk('正常路徑帶座標', [_r1.get('lat'), _r1.get('lng')], [24.09, 121.17])
 chk('★正常路徑帶海拔', _r1.get('elev'), 2100.5)
-chk('ETR2% 仍正確', _r1.get('etr2_pct'), 0.75)
+chk('ETR2% 仍正確（單位是百分比）', _r1.get('etr2_pct'), 75.0)
 # 無觀測站的早退路徑（欄位須齊全，否則前端取不到）
 _r2 = FR.enrich_stations_with_etr2(_ex, {}, _as, 200)[0]
 chk('★早退路徑亦有 sid 欄位', 'sid' in _r2, True)
@@ -748,11 +749,8 @@ chk('誤差追蹤含 AI 模式', "'aifs': 'ecmwf_aifs025_single'" in _srcC, True
 _srcD = io.open('index.html', encoding='utf-8').read()
 chk('★AI 模式獨立按鈕', 'id="mAifs"' in _srcD and 'id="mAigfs"' in _srcD, True)
 chk('AI 按鈕視覺區分（紫）', "border-color:#7a5a9a" in _srcD, True)
-chk('★融合含全部七個模式',
-    "['best', 'ecmwf', 'gfs', 'icon', 'jma', 'aifs', 'gc']" in _srcD, True)
-chk('★AI 偏差上限放寬至 3.0', "const cap = AI_MODELS.has(m) ? 3.0 : 2.0;" in _srcD, True)
-chk('說明 AI 低估傾向', '對極端降雨傾向低估' in _srcD, True)
-chk('情境編輯器含新模式', "aifs:'AIFS(AI)'" in _srcD, True)
+chk('★AI 偏差上限放寬至 3.0（融合在後端算）',
+    'min(3.0 if ai else 2.0, bias)' in io.open('formosa_lead.py', encoding='utf-8').read(), True)
 
 print('\n全部通過' if not fails else f'\n失敗 {len(fails)} 項：{fails}')
 sys.exit(1 if fails else 0)

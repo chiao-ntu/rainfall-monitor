@@ -119,8 +119,9 @@ item('N', 'OK' if n_null_init >= 3 else 'FAIL',
      f'null 起始的分署聚合：{n_null_init} 處（分署逐日／組體／組體 tooltip，應 ≥3）')
 
 # 缺資料不得當成「沒下雨的證據」
-item('N', 'OK' if re.search(r'if\(nObs < 3 && today == null\) return false;', text) else 'FAIL',
-     '_noRainEvidence：缺觀測時不得判定「沒雨」（會在融合時剔除高量模式）')
+#   （2026-12-25 起融合在後端算：formosa_lead.rain_evidence）
+item('N', 'OK' if 'known = np.isfinite(mx).all(1) | np.isfinite(today)' in open('formosa_lead.py', encoding='utf-8').read() else 'FAIL',
+     'rain_evidence：缺觀測時不得判定「沒雨」（會在融合時剔除高量模式）')
 
 # ── [A] 聚合母體隨覆蓋率變動 ─────────────────────────────────────
 section('A', '[A] 聚合母體會變：子集取最大必定低估真值')

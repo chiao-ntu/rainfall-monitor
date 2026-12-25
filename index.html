@@ -1335,7 +1335,7 @@ const MODEL_FIELD = {
   // ★ 僅校驗模式：可在地圖上查看，但不進 FORMOSA 融合加權
   icon:'qpf_icon', kma:'qpf_kma', gem:'qpf_gem', ukmo:'qpf_ukmo',
   mf:'qpf_mf', cma:'qpf_cma', bom:'qpf_bom',      // AI
-  blend: 'qpf_blend',   // 融合（CMPF）：由 _blendQpf 動態計算，非後端欄位
+  blend: 'qpf_blend',   // FORMOSA：後端 formosa_lead.finalize() 算好的成品（量的軌道）
   fc:    'qpf_fc',      // FORMOSA-customise：使用者自選的模式與權重（_fcQpf 計算）
 };
 // ★★ 2026-10-11：模式顯示名的唯一來源。
@@ -1351,29 +1351,6 @@ const MODEL_LABEL = {
   mf:'Météo-France', cma:'CMA GRAPES', bom:'BOM ACCESS',
   hi:'強降雨', lo:'弱降雨',
 };
-// ★ AI 模式清單：對超出訓練分布的極端降雨傾向低估，
-//   融合時的偏差校正上限放寬（物理模式 2.0、AI 模式 3.0）。
-const AI_MODELS = new Set(['aifs', 'aigfs', 'gc']);
-
-// ★★★ 2026-10-11：偏差校正要分量級。
-//   校正倍率 = Σ觀測 ÷ Σ模式，是在「有雨量體積」的視窗上估出來的
-//   （衰減加權還刻意依雨量加權，所以幾乎完全由大雨事件決定）。
-//   把它無差別地套在毛毛雨上沒有依據 —— 實測 2026-10-11（乾日）：
-//     平地   0.40mm → 0.80mm（1.97x），跨過 1mm 的鄉鎮 49 → 82
-//     淺山區 0.45mm → 0.93mm（2.08x），跨過 1mm 的鄉鎮 52 → 98
-//   校驗門檻就是 1mm，所以這一步**自己製造了一半的誤報**，
-//   融合的誤報率 0.902 因此比它的每一個成員都高。
-//   做法：量小不校正、量大照舊全額校正（致災尺度的上修必須保留，
-//   那才是這個校正存在的理由）。中間線性過渡。
-const BIAS_TAPER_LO = 1.0;    // mm/6h 以下：不校正（≈日 4mm）
-const BIAS_TAPER_HI = 7.5;    // mm/6h 以上：全額校正（≈日 30mm，連續降雨仍完整上修）
-function biasFactor(v0, bias, n, isAI){
-  if(!(bias > 0) || !(n >= 10) || v0 == null) return 1;
-  const full = Math.max(0.5, Math.min(isAI ? 3.0 : 2.0, bias));
-  const w = Math.max(0, Math.min(1,
-    (Math.abs(v0) - BIAS_TAPER_LO) / (BIAS_TAPER_HI - BIAS_TAPER_LO)));
-  return 1 + (full - 1) * w;
-}
 // ★ 模式說明一律留空（使用者指定）：按鈕名稱本身已足夠辨識，
 //   控制列不顯示任何說明文字。
 const MODEL_NOTE = {};
@@ -1392,7 +1369,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-25T03:20Z';
+const FORMOSA_BUILD = '2026-12-25T06:40Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -4401,47 +4378,35 @@ document.addEventListener('click', e=>{
 });
 
 // ══════════════════════════════════════════════════════════
-//  融合模式 CMPF（Calibrated Multi-source Precipitation Forecast）
-//  ★ 概念與作業依據：NOAA National Blend of Models（NBM）與英國
-//    Met Office IMPROVER —— 多源合併（blending）＋ 偏差校正（calibration）。
-//    本系統的 CMPF 為自訂名稱，非既有標準術語，但組成方法皆有文獻依據。
-//  ★ 四層處理：
-//    ① 逐地形偏差校正：以 model_skill 的偏差比修正各模式（NBM 用分析場，
-//       本系統用測站觀測；地形分群對應 NBM 的 supplemental locations）
-//    ② 動態加權：近期 MAE 越小權重越高；樣本不足時退回等權重
-//    ③ 官方研判區間比對：超出 F-C0034 區間時標示，但不強制夾回 ——
-//       有數據支撐的分歧比盲從更有價值，且可作為與官方討論的依據
-//    ④ 離散度：各模式差異大代表不確定性高，供 UI 標示信心度
+//  FORMOSA 融合
+//  ★ 2026-12-25 起，融合、校正、警戒軌道、強／弱降雨、0–6 小時觀測接管全部在後端算好
+//    （formosa_lead.py 的 finalize() 與 nowcast()），網頁只讀成品、不再自己算一次：
+//      data.json          每個鄉鎮 qpf_blend（量）、qpf_warn（警戒）、qpf_hi／qpf_lo（強／弱降雨）、
+//                         blend_day（逐日明細）；最外層 blend（成員、占比、近期表現、F-c 用的權重）
+//      formosa_now.json   目前這一段的觀測接管，每 10 分鐘更新
+//    改算法只改後端那一份，這裡不得再加入任何融合或校正的計算（test_product_only.js 會檢查）。
 // ══════════════════════════════════════════════════════════
-// ★ 融合成員：物理 + AI 全納入。AI 的極端值低估由偏差校正處理。
-// ★ ICON 已移除：偏差比長期偏高，納入加權會汙染融合結果
-//   best 不列入：它就是 ECMWF（見 fetch_rainfall.py 的 OM_PHYSICAL 說明），列入等於算兩次。
-const BLEND_MODELS = ['ecmwf', 'gfs', 'jma', 'aifs'];
-
-// 取某鄉鎮、某模式的近期表現 → {bias, mae, n}
-function _skillOf(t, model){
-  const sk = window.MODEL_SKILL || {};
-  const zone = _townZone(t);
-  const z = sk[zone] || {};
-  const m = z[model];
-  if(!m) return null;
-  // 短期(7天)反應當前天氣型態、長期(30天)抓系統性偏差
-  const sh = m.short, lo = m.long;
-  if(!sh && !lo) return null;
-  const mix = (a, b) => (a == null) ? b : (b == null) ? a : a * 0.6 + b * 0.4;
-  return {
-    bias: mix(sh && sh.bias, lo && lo.bias),
-    mae:  mix(sh && sh.mae,  lo && lo.mae),
-    n:    (sh && sh.n) || (lo && lo.n) || 0,
-    zone
-  };
+function _B(){ return window.BLEND || {}; }
+function _zoneOf(t){ return _townZone(t) || '平地'; }
+//  同一站可能同時是相鄰兩個鄉鎮的代表站 → 測站排行與清單只列一次
+function _stnOnce(){
+  const seen = new Set();
+  return st=>{ if(!st.sid) return true; if(seen.has(st.sid)) return false; seen.add(st.sid); return true; };
+}
+//  參與融合、而且這個鄉鎮有資料的模式 → {模式: 6 小時段陣列}
+function _memArrs(t){
+  const out = {};
+  ((_B().members || {})[_zoneOf(t)] || []).forEach(m=>{
+    const a = t[MODEL_FIELD[m] || ('qpf_' + m)];
+    if(Array.isArray(a) && a.some(v=>v != null)) out[m] = a;
+  });
+  return out;
 }
 
-// 融合後的 QPF 陣列（與其他模式同格式：60 個 6h 段）
 // ══════════════════════════════════════════════════════════
 //  F-c（FORMOSA-customise）：使用者自選各地形採用的模式與權重
 //  ★ 設定存在瀏覽器（與情境編輯器相同），只影響自己的畫面。
-//    未設定的地形沿用 FORMOSA 自適應結果當起始值。
+//    未設定的地形以後端給的 FORMOSA 第 1 天權重當起始值。
 // ══════════════════════════════════════════════════════════
 const FC_LS_KEY = 'rainfall_fc_v1';
 const FC_ZONES  = ['山區', '淺山區', '平地', '沿海地區'];
@@ -4474,21 +4439,12 @@ function _fcLoad(){
 function _fcSave(){
   try{ localStorage.setItem(FC_LS_KEY, JSON.stringify(_fcCfg)); }catch(e){}
 }
-// 起始值：FORMOSA 目前的自適應選用（扣掉使用者排除清單）
+// 起始值：FORMOSA 第 1 天各模式的權重（後端算好）
 function _fcDefault(){
-  const out = {};
+  const out = {}, fc = _B().fc || {};
   FC_ZONES.forEach(z=>{
-    const ab = ((window.ADAPTIVE_BLEND || {})[z] || {}).models || {};
     out[z] = {};
-    FC_MODELS.forEach(([m])=>{
-      const w0 = ab[_FC_SK[m] || m];
-      //  起始值取第 1 天的權重（含分時距倍率）；F-c 本身不隨時距改變
-      const w = (w0 == null) ? null : (_blendV2() ? 1 : w0) * leadFactor(m, 0);
-      out[z][m] = (w != null && !blendExcluded(m)) ? Math.round(w * 100) / 100 : 0;
-    });
-    //  CWA 起始權重與 FORMOSA 相同：各成員平均權重 × CWA_BLEND_W
-    const _ws = Object.values(out[z]).filter(v=>v > 0);
-    out[z].cwa = _ws.length ? Math.round(_ws.reduce((a,b)=>a+b,0) / _ws.length * CWA_BLEND_W * 100) / 100 : 0;
+    FC_MODELS.forEach(([m])=>{ out[z][m] = (fc[z] || {})[m] || 0; });
   });
   return out;
 }
@@ -4497,7 +4453,7 @@ function _fcKey(){ try{ return JSON.stringify(_fcLoad()); }catch(e){ return ''; 
 function _fcQpf(t){
   const cfg = (_fcLoad() || {})[_townZone(t) || ''] || {};
   const use = Object.keys(cfg).filter(m=>cfg[m] > 0 && MODEL_FIELD[m]);
-  if(!use.length) return _blendQpf(t);    // 該地形一個都沒勾：退回 FORMOSA
+  if(!use.length) return _fmArr(t);       // 該地形一個都沒勾：退回 FORMOSA
   const arrs = {};
   use.forEach(m=>{
     //  CWA 用純官方可加量（未發布段為 null → 該段不計入 CWA）
@@ -4505,7 +4461,7 @@ function _fcQpf(t){
     if(Array.isArray(a) && a.some(v=>v != null)) arrs[m] = a;
   });
   const avail = Object.keys(arrs);
-  if(!avail.length) return _blendQpf(t);
+  if(!avail.length) return _fmArr(t);
   const len = Math.max(...avail.map(m=>arrs[m].length));
   const out = [];
   for(let i = 0; i < len; i++){
@@ -4578,30 +4534,11 @@ function _fcToggleFold(force){
   if(f) f.style.display = _fcFolded ? 'none' : 'flex';
   if(ind) ind.textContent = _fcFolded ? '▸' : '▾';
 }
-// ★ 自動權重：與後端 FORMOSA 自適應融合同一套公式。
-//   偏差比分層（準 1.00／多報、少報 0.45）× MAE 係數 × ETS 係數。
-//   FORMOSA 會排除的模式（偏差比離譜、MAE 過大、包牌…），使用者仍可
-//   手動勾選；此時給偏低的 0.2，表示「你選了，但資料不支持它」。
+// ★ 勾選模式時的建議權重：後端依近期偏差比、平均誤差與型態技術得分算好
+//   （資料不支持的模式仍可勾選，建議權重只有 0.2）。
 function _fcAutoWeight(z, m){
-  const k = _FC_SK[m] || m;
-  const v = _fcSkill(z, m);
-  const P = ((window.PATTERN_SKILL || {})[z] || {})[k] || {};
-  const bias = v.bias, mae = v.mae, n = v.n || 0;
-  // 雨量體積不足時不下判斷（與後端同一道關）
-  const vo = (v.eobs != null) ? v.eobs : v.obs;
-  const vm = (v.emod != null) ? v.emod : v.mod;
-  if(bias == null || n < 20) return 0.6;                 // 樣本不足：中等權重
-  if((vo != null && vo < 100) || (vm != null && vm < 20)) return 0.6;   // 雨量太少
-  if(mae != null && mae > 60) return 0.2;
-  if(P.fc >= 8 && P.far != null && P.far >= 0.75) return 0.2;   // 包牌
-  if(P.ob >= 5 && P.ets != null && P.ets <= 0.05) return 0.2;   // 型態無技術
-  let w;
-  if(bias >= 0.80 && bias < 1.25) w = 1.00;
-  else if((bias >= 1.25 && bias < 2.50) || (bias >= 0.40 && bias < 0.80)) w = 0.45;
-  else return 0.2;                                        // 偏差比離譜
-  if(mae != null) w *= Math.max(0.5, Math.min(1.2, 30 / Math.max(10, mae)));
-  if(P.ob >= 5 && P.ets != null) w *= Math.max(0.7, Math.min(1.3, 0.8 + P.ets));
-  return Math.round(w * 100) / 100;
+  const v = ((_B().fc_auto || {})[z] || {})[m];
+  return v == null ? 0.6 : v;
 }
 
 function openFcPanel(){
@@ -4657,7 +4594,7 @@ function _fcMarkDirty(){
 function _fcSet(z, m, w, fromCheck){
   _fcLoad();
   _fcCfg[z] = _fcCfg[z] || {};
-  // ★ 勾選時依 FORMOSA 的公式自動算權重；之後仍可在數字框手動調整
+  // ★ 勾選時帶入後端算好的建議權重；之後仍可在數字框手動調整
   if(fromCheck) w = w ? _fcAutoWeight(z, m) : 0;
   _fcCfg[z][m] = Math.max(0, Math.min(5, w || 0));
   _fcRecalc();
@@ -4757,13 +4694,7 @@ function _fcImport(inp){
 //  「有幾個模式報出多少」，讓判讀者自己決定要不要提高警覺。
 const FLAG_MM = 80;            // 單日豪雨量級；達此值即記錄
 function _extremeFlag(t, seg){
-  const zone = _townZone(t) || '';
-  const ab0 = ((window.ADAPTIVE_BLEND || {})[zone] || {}).models || null;
-  const KEY = {graphcast: 'gc'};
-  const cand = ab0
-    ? Object.keys(ab0).map(k=>KEY[k] || k).filter(k=>MODEL_FIELD[k])
-    : BLEND_MODELS.slice();
-  if(_wrfIn(t) && !cand.includes('wrf')) cand.push('wrf');
+  const cand = Object.keys(_memArrs(t));
   const hits = [];
   cand.forEach(m=>{
     const a = t[MODEL_FIELD[m]];
@@ -4773,9 +4704,8 @@ function _extremeFlag(t, seg){
   });
   // 被排除的模式另記（它們不進融合，但報出極端值仍值得知道）
   const blocked = [];
-  //  被排除的模式含「本輪量測判定為合成資料」的那些
-  Array.from(new Set([...BLEND_BLOCK, ..._FAKE_BLOCK])).forEach(m=>{
-    const k = KEY[m] || m;
+  (_B().skip || []).forEach(m=>{
+    const k = (m === 'graphcast') ? 'gc' : m;
     const a = t[MODEL_FIELD[k]];
     if(!Array.isArray(a)) return;
     const v = a[seg];
@@ -4799,228 +4729,43 @@ function _extremeFlag(t, seg){
 // ══════════════════════════════════════════════════════════
 //  ★★ 0–6 小時觀測接管（nowcast blending）
 // ══════════════════════════════════════════════════════════
-//  最短預報的誤差幾乎都來自同一件事：「現在這一段 6 小時」裡，已經下過的
-//  部分模式照樣在猜。但那一段已經發生了，實測是事實不是預報 —— 拿模式去
-//  猜一件已經知道答案的事，是白白送掉的誤差。
-//  本段把當前 6h 段拆成三塊，各用最可靠的來源：
-//    ① 已經過去的小時 → 測站實測（rain_hourly）
-//    ② 接下來第 1 小時 → 雷達 QPF（短時效內雷達優於任何 NWP）
-//    ③ 之後的小時     → 模式，依比例分攤
-//  只動「當前這一段」，其餘時段完全不碰；也只套用在 FORMOSA 兩條軌道上
-//  —— 若連各單一模式都套，所有模式在這一段會變成同一個數字，
-//  模式比較與校驗就失去意義。
+//  目前這一段 6 小時裡，已經下過的雨用測站實測、接下來 1 小時用雷達、其餘才用預報。
+//  由後端每 10 分鐘算好寫進 formosa_now.json；這裡只判斷「是不是現在這一段、夠不夠新」。
+//  只作用在 FORMOSA 兩條軌道：各單一模式照原樣，才能互相比較與校驗。
 let _nowcastOn = true;
 function toggleNowcast(){
   _nowcastOn = !_nowcastOn;
   const b = document.getElementById('bNowcast');
   if(b) b.classList.toggle('on', _nowcastOn);
   try{
-    TOWNSHIPS.forEach(t=>{ t._blendCache = null; t._warnCache = null; });
     renderLayer();
   }catch(e){}
   console.log('0-6h 觀測接管：', _nowcastOn ? '開' : '關');
 }
-// 回傳 {val, src} —— src 供 tooltip 標示這個數字怎麼來的
-// ★★ 2026-10-01 修正（使用者回報「沒有模式報雨的地方反而累積雨量最大」）：
-//   原本的寫法有三個錯，三個都會讓數字虛胖，而且在無雨區最明顯。
-//   ① 量綱不一致：觀測取的是「鄉鎮內各測站的最大值」（點極值），
-//      卻直接加在模式的「面平均」QPF 上。測站愈多的鄉鎮虛胖愈嚴重，
-//      與模式報不報雨完全無關 —— 這是主因。
-//      改為：量的軌道用面積平均，警戒軌道才用最大值。
-//   ② 時間沒對齊：原本從陣列尾端往回數 k 格當作「k 小時前」。
-//      rain_hourly.json 會延遲、而且刻意允許缺小時，數格子會把
-//      幾小時前的雨算成剛剛下的。改為用實際時鐘小時去查。
-//   ③ 雷達重複計算：qpf_radar_1h 是「未來 1 小時」，但 radar.json 若
-//      已經過期，那一小時其實已經過去、也已被實測涵蓋，加上去就重複。
-//      改為只在雷達夠新時才採用。
-const RADAR_MAX_AGE_MIN = 75;      // 雷達值超過這個分鐘數就不採用
-function _radarFresh(){
-  const s0 = window._radarQpfTime;
-  if(!s0) return false;
-  const d = new Date(String(s0).replace(' ', 'T'));
-  if(isNaN(d)) return false;
-  const age = (Date.now() - d.getTime()) / 60000;
-  // ★ 後端寫的是臺北時間且不帶時區，瀏覽器會當成當地時間解析。
-  //   在臺灣看一切正常；若從其他時區開啟，時間會整個平移。
-  //   負的「年齡」代表時戳在未來 —— 時鐘偏移或時區不符，
-  //   此時必須判定為不可用，而不是讓它通過（寧可不接管，不可用錯資料）。
-  if(age < -10) return false;
-  return age <= RADAR_MAX_AGE_MIN;
+const NOW_MAX_AGE_MIN = 75;        // 超過這個分鐘數沒更新就不採用，回到主排程的預報
+function _nowRec(t){
+  const N = window.FORMOSA_NOW;
+  if(!_nowcastOn || !N || !N.t || N.seg !== _nowSeg()) return null;
+  const d = SEG_EPOCH(), p = n=>String(n).padStart(2, '0');
+  if(N.date !== `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`) return null;
+  const age = (Date.now() - _tpeMs(N.at)) / 60e3;
+  if(!(age >= -10 && age <= NOW_MAX_AGE_MIN)) return null;
+  return N.t[(t.county || '') + (t.township || '')] || null;
 }
-function _nowcastSeg(t, segVal, mode){
-  const ns = _nowSeg();
-  const now = new Date();
-  const segStart = 6 * ns;
-  const el = Math.max(0, Math.min(5, now.getHours() - segStart));  // 已過小時
-  const perH = (segVal == null) ? null : segVal / 6;
-  if(perH == null) return null;
-  // ① 已過的小時：逐一用「實際時鐘小時」查，任何一小時查不到就整段不用實測
-  //    （半套實測半套模式會系統性少算，比全用模式更糟）
-  let obs = 0, ok = true;
-  for(let k = 0; k < el; k++){
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(),
-                       segStart + k, 0, 0, 0);
-    const v = _obsAtHour(t, d, mode === 'warn' ? 'max' : 'mean');
-    if(v == null){ ok = false; break; }
-    obs += v;
-  }
-  const rem = 6 - el;
-  const radar = t.qpf_radar_1h;
-  const useObs = (el > 0 && ok);
-  const useRadar = (rem >= 1 && radar != null && isFinite(radar) && _radarFresh());
-  if(!useObs && !useRadar) return null;              // 沒有任何可用觀測 → 不動
-  const past = useObs ? obs : perH * el;
-  const next1 = useRadar ? radar : perH;
-  const rest = perH * Math.max(0, rem - 1);
-  const src = (useObs ? (mode === 'warn' ? '實測(站極值)' : '實測(面平均)') : '')
-            + (useObs && useRadar ? '＋' : '')
-            + (useRadar ? '雷達' : '');
-  return {val: Math.round((past + next1 + rest) * 10) / 10,
-          src, el, obs: useObs ? Math.round(obs * 10) / 10 : null,
-          radar: useRadar ? radar : null, mode: mode || 'mean'};
-}
-// 套用到整串 6h 段（只改當前段），回傳新陣列
-function _applyNowcast(t, arr, mode){
-  if(!_nowcastOn || !Array.isArray(arr) || !arr.length) return arr;
-  const ns = _nowSeg();
-  if(ns >= arr.length) return arr;
-  const r = _nowcastSeg(t, arr[ns], mode);
-  if(!r) return arr;
-  const out = arr.slice();
-  out[ns] = r.val;
-  t._ncInfo = r;                 // 供 tooltip 說明來源
+//  FORMOSA 的 64 段雨量。mode：'mean' 量的軌道（預設）、'warn' 警戒軌道。
+//  ★ 後端沒有給成品時回空陣列（顯示為無資料），不拿別的模式頂替。
+function _fmArr(t, mode){
+  const w = (mode === 'warn') ? 1 : 0, a = w ? t.qpf_warn : t.qpf_blend;
+  if(!Array.isArray(a) || !a.length) return [];
+  const r = _nowRec(t);
+  if(!r) return a;
+  const out = a.slice(), s = window.FORMOSA_NOW.seg;
+  if(r[w] != null) out[s] = r[w];
+  if(r[w + 2] != null && s + 1 < out.length) out[s + 1] = r[w + 2];
   return out;
 }
-
-// ★ 警戒軌道取的分位數：0.85 代表「成員裡較高的那一端」，
-//   既不是平均（會低估極端）也不是最大值（會被單一亂報綁架）。
-const BLEND_WARN_Q = 0.85;
-// 警戒軌道的快取（與量的軌道各存一份，避免互相覆寫）
-function _blendWarnQpf(t){
-  const k = (window._dataGenAt || '') + '|' + _factorKey();
-  if(!t._warnCache || t._warnKey !== k){
-    t._warnCache = _blendQpf(t, 'warn');
-    t._warnKey = k;
-  }
-  return t._warnCache;
-}
-// ★ 觀測佐證：雷達回波與實測雨量。用來判斷「模式報大雨但現實沒有」。
-function _radarHasEcho(t){
-  const r = (t.radar_1h != null) ? t.radar_1h : (t.radar != null ? t.radar : null);
-  return (r != null && r >= 1);
-}
-function _noRainEvidence(t){
-  // 雷達有回波 → 不算「沒有雨的證據」
-  if(_radarHasEcho(t)) return false;
-  // 近 1~3 小時的實測（rain_hourly 聚合）
-  let obs = 0, nObs = 0;
-  for(let h = -3; h <= -1; h++){
-    const v = (typeof _obsHourlyAt === 'function') ? _obsHourlyAt(t, h) : null;
-    if(v != null){ obs += v; nObs++; }
-  }
-  const today = (t.daily_rain || [])[0];
-  //  ★★ 2026-10-09：缺資料 ≠ 沒下雨。
-  //    原本三小時逐時觀測全缺時 obs 仍為 0，`obs < 1` 成立，於是「沒有觀測」
-  //    被當成「確定沒有雨的證據」。這個回傳值會在融合時把報 ≥30mm 的模式剔除
-  //    （見 getQpfArr 的 ② 剔除條件）—— 也就是說，10 分鐘排程一旦中斷，
-  //    系統會在最需要預警的時候安靜地把高量模式拿掉。
-  //    判定「無雨」必須要有證據：三小時逐時觀測齊全，或有官方日總量可佐證。
-  if(nObs < 3 && today == null) return false;   // 無從判定 → 不剔除任何模式
-  return obs < 1 && (today == null || today < 2);
-}
-
-// ★★ 兩條軌道（使用者指定）：同一批成員、同一套偏差校正與離群剔除，
-//   只有最後「怎麼合成一個數字」不同。
-//     mode='mean'（量的軌道，預設）：加權平均 → MAE 最小，是「最貼近觀測值」
-//     mode='warn'（警戒軌道）      ：加權高分位數 → 漏報率最低
-//   為什麼要分開：平均會系統性平滑掉極端，拿它發警戒必然在最該發的時候縮手；
-//   反過來用高分位數報雨量又會天天高估。一個數字同時服務兩個目的，
-//   兩邊都只能拿到次佳解。分開之後各自都能做到最好，而且各自可獨立校驗
-//   —— 量的看 MAE，警戒的看 POD／漏報率。
-// ★★ 2026-10-05：CWA 官方覆蓋分兩種語意，不可混用（後端已拆成兩張清單）。
-//   official_segs＝真實數值段（颱風格點／非PNG格點），已把 best/ecmwf/gfs
-//     覆寫成同一數值 → 融合照常加權等於自己跟自己平均，故直接採用官方值。
-//   band_segs＝常態 PNG 色帶段（類別，未覆寫任何模式）→ 融合必須維持自己的
-//     模式加權，不得以色帶取代；色帶只用於著色，累加一律改用 qpf_cwa_q。
-//   先前兩者混在 official_segs，於是色帶段把六個模式丟掉、換成一個「色帶下界
-//   被複製到窗內每個 6h 段」的加倍值（宜蘭日累積報到 320mm，CWA 上界和 180mm），
-//   而且還流進 qpf_hi/qpf_lo 的系集離散度。
-// ★★ CWA 在融合中的權重倍率（相對於各模式權重的平均）。
-//   1.0＝與單一模式等權；>1＝官方意見較重但不獨裁。
-//   為什麼不是 0 也不是 100%：
-//     100%（舊行為）＝色帶段把六個模式全部丟掉，而且用的是「色帶下界被複製到
-//       窗內每個 6h 段」的加倍值，累積會爆表（宜蘭日累積 320mm／官方上界和 180mm）。
-//     0%（我前一版的過度修正）＝官方定量降水預報完全不參與，那是重要依據，不該排除。
-//   正解是「參與加權、但用可加量」：既不重複計算雨量，也不丟掉官方意見。
-const CWA_BLEND_W = 1.5;
-// ★★ 2026-12-24 分時距權重：同一個模式在第 1 天與第 10 天的可信程度不同。
-//   倍率由後端用「當時真的發布出去的預報」對照實測算出（formosa_lead.py → data.json 的
-//   blend_lead），逐日更新。沒有這個鍵（舊資料、回看舊快照）時一律 1 倍＝當時的算法。
-function leadFactor(m, day){
-  const L = ((window.BLEND_LEAD || {}).models) || null;
-  const a = L && (L[m] || (m === 'gc' ? L.graphcast : null));
-  const v = a ? a[Math.max(0, Math.min(a.length - 1, day))] : 1;
-  return (v >= 0) ? v : 1;           // 0＝成績過低、這個時距不採用
-}
-//  氣象署 WRF 3 公里是否參與這個鄉鎮的融合：去留由分時距成績決定，不經自適應名單。
-//  blend_lead 沒有 wrf 的倍率（12/25 以前的快照）就不加入，回看時仍是當時的算法。
-function _wrfIn(t){
-  return !!(((window.BLEND_LEAD || {}).models || {}).wrf) && Array.isArray(t.qpf_wrf) && t.qpf_wrf.some(v=>v != null);
-}
-// ★★ FORMOSA 融合（blend_lead.v ≥ 2；與後端 formosa_lead.formosa_blend 逐段相同）：
-//   ① 權重全由分時距校驗決定（自適應選用只決定名單），不再逐模式偏差校正
-//   ② 第 4–7 天在開平方後的雨量上平均：雨帶位置錯開時，不會被單一模式的大雨拉走
-//   ③ 雨量分布校正：多模式平均會把雨量攤平，依地形與時距把分布對回實測，大雨的量才回得來
-//   ④ 鄉鎮地形倍率（blend_lead.loc）：相似天氣型態下，該鄉鎮實測與預報的系統性差異；
-//      鄰域守恆（blend_lead.con）：倍率只重新分配 50 公里內的雨量，不讓這一帶的總雨量變少
-//   ⑤ 警戒軌道再看點雨量分布（blend_lead.pt）：同樣的預報雨量，實測落點的第 80 百分位
-//   沒有對應鍵值的舊快照，回看時維持當時的算法。
-function _blendV2(){ return ((window.BLEND_LEAD || {}).v || 0) >= 2; }
-const LEAD_GROUPS = [[0, 1], [2, 3], [4, 7], [8, 14]], CAL_CAP = 3;
-function calDay(x, X, Y, s){
-  if(!(x >= 0.1)) return x;
-  const n = X.length;
-  let v;
-  if(x > X[n-1]) v = x + (Y[n-1] - X[n-1]);
-  else if(x <= X[0]) v = Y[0];
-  else { let i = 1; while(X[i] < x) i++; v = Y[i-1] + (Y[i] - Y[i-1]) * (x - X[i-1]) / (X[i] - X[i-1]); }
-  v = Math.min(Math.max(v, x / CAL_CAP), Math.max(x * CAL_CAP, x + 5));
-  return (1 - s) * x + s * Math.max(v, 0);
-}
-//  校正後日雨量 → 點雨量分布的第 80 百分位（與後端 point_q 相同）
-const PT_A = [2, 8, 15, 25, 40], PT_MAX = 60;
-function pointQ(y, row){
-  const M = [1, ...row], n = PT_A.length;
-  let m;
-  if(y <= PT_A[0]) m = 1;
-  else if(y >= PT_A[n-1]) m = M[n-1];
-  else { let i = 1; while(PT_A[i] < y) i++; m = M[i-1] + (M[i] - M[i-1]) * (y - PT_A[i-1]) / (PT_A[i] - PT_A[i-1]); }
-  return y + (m - 1) * Math.min(y, PT_MAX);
-}
-//  逐日校正（一天四段同一倍率）；有官方真值段的那一天不動
-function _calibrate(t, arr){
-  const cal = (window.BLEND_LEAD || {}).cal || {}, z = _townZone(t) || '平地', off = _cwaRealSegs(t);
-  const out = arr.slice(), info = {};
-  const _k = (t.county || '') + (t.township || ''), con = ((window.BLEND_LEAD || {}).con || {})[_k] || [];
-  const loc = ((window.BLEND_LEAD || {}).loc || {})[_k] || [], pt = (window.BLEND_LEAD || {}).pt || {};
-  LEAD_GROUPS.forEach(([a, b])=>{
-    const c = cal[a + '-' + b], T = c && c.s && c.t && c.t[z];
-    if(!T) return;
-    for(let L = a; L <= b; L++){
-      const q = [0, 1, 2, 3].map(k=>4 * L + k);
-      if(q.some(i=>arr[i] == null || off.has(i))) continue;
-      const x = q.reduce((m, i)=>m + arr[i], 0), y0 = calDay(x, T[0], T[1], c.s);
-      //  地形倍率只作用在訓練資料看過的雨量範圍內，超出的部分不放大
-      //  con＝鄰域守恆：地形倍率只在 50 公里內重新分配雨量，這一帶的總雨量不因此變少（後端算好）
-      const r = (loc[L] || 100) / 100, y = x >= 0.1 ? (y0 + (r - 1) * Math.min(y0, T[1][T[1].length - 1])) * (con[L] || 100) / 100 : x;
-      if(x >= 0.1) q.forEach(i=>{ out[i] = arr[i] * y / x; });
-      const row = (pt[L] || {})[z];
-      info[L] = [x, y, y0 > 0 ? y / y0 : 1, row && y > 0 ? pointQ(y, row) : y];
-    }
-  });
-  t._calInfo = info;                 // 每日：[多模式平均, 校正後, 地形倍率, 點雨量第 80 百分位]
-  return out;
-}
+//  氣象署定量降水預報分兩種時段：official_segs＝真實數值（颱風格點），band_segs＝判讀圖的色帶（類別）。
+//  色帶只用來著色，加總一律用可加量 qpf_cwa_q。
 function _cwaRealSegs(t){ return new Set(t && t.official_segs ? t.official_segs : []); }
 function _cwaCoveredSegs(t){
   return new Set([...(t && t.official_segs ? t.official_segs : []),
@@ -5051,235 +4796,6 @@ function _cwaQArr(t){
   if(Array.isArray(q) && q.length) return q;
   _cwaQLegacy = true;
   return (t && t.qpf_cwa) || [];
-}
-
-// ★ 這個鄉鎮實際參與融合的成員與基礎權重 —— 融合計算、離散度、明細面板共用這一份。
-//   （2026-12-24 以前明細面板與離散度各自寫死一份成員名單和權重公式，
-//     面板上的百分比因此不是實際採用的權重。）
-//   回傳 {arrs, sk, W, avail, skill}；W 尚未乘分時距倍率（見 leadFactor）。
-function _blendMembers(t){
-  // ★ 自適應選用（後端逐地形判定）：哪些模式該納入、各給多少權重，
-  //   由 adaptive_blend 決定。亂報的模式直接不列入，多報／少報降低權重。
-  //   後端沒有這份資料時（尚未部署或樣本不足）才退回原本的 MAE 加權。
-  const _zone = _townZone(t) || '';
-  // ★ 前端也套用排除清單：部署 index.html 當下立即生效，
-  //   不必等後端重跑出新的 data.json（舊 data.json 可能仍含 CMA）。
-  const _ab0 = ((window.ADAPTIVE_BLEND || {})[_zone] || {}).models || null;
-  const _ab = _ab0 ? Object.fromEntries(Object.entries(_ab0)
-    .filter(([m])=>!blendExcluded(m))) : null;
-  const arrs = {}, sk = {};
-  // ★ 有自適應選用時，候選名單改用「後端選中的模式」而非固定的
-  //   BLEND_MODELS —— 否則 UKMO、Météo-France 即使被選入，
-  //   前端也不會去讀它們的 QPF。
-  //   後端的鍵與前端 MODEL_FIELD 的鍵一致（graphcast 對應 gc）。
-  const _KEYMAP = {graphcast: 'gc'};
-  //  ★ 退路 BLEND_MODELS 也必須過濾 —— 沒有 adaptive_blend 時（舊 data.json
-  //    或後端尚未產出）走的就是這條，不過濾等於排除清單在那條路徑上失效。
-  const _cand = (_ab
-    ? Object.keys(_ab).map(k=>_KEYMAP[k] || k).filter(k=>MODEL_FIELD[k])
-    : BLEND_MODELS).filter(k=>!blendExcluded(k));
-  _cand.forEach(m=>{
-    //  ★ 最後一道：取陣列的那一刻再擋一次。前面任何一條路徑漏掉，
-    //    合成資料都不會因此進到加權裡。
-    if(blendExcluded(m)) return;
-    const a = t[MODEL_FIELD[m]];
-    //  ★ 整條都沒有值的不算成員（否則「只剩一個成員」的判斷會失準）
-    if(Array.isArray(a) && a.some(v=>v != null)){ arrs[m] = a; sk[m] = _skillOf(t, m); }
-  });
-  if(_blendV2() && _wrfIn(t)){ arrs.wrf = t.qpf_wrf; sk.wrf = _skillOf(t, 'wrf'); }
-  const avail = Object.keys(arrs);
-  // ② 動態加權：MAE 越小權重越高（w = 1/(MAE+ε)）；無樣本者退回等權重
-  const W = {};
-  let anyW = false;
-  // 後端已給權重就直接用
-  if(_ab){
-    let ok = false;
-    const _RK = {gc: 'graphcast'};
-    avail.forEach(m=>{
-      const w0 = (_ab[m] != null) ? _ab[m] : _ab[_RK[m]];
-      if(w0 != null){ W[m] = w0; ok = true; }
-    });
-    if(ok){
-      // ★ 後端已給權重時，只補齊缺漏的預設值，不在這裡直接回傳 ——
-      //   先前這條路徑是單純加權平均並 return，完全繞過下方的
-      //   離群剔除、佐證原則與 CWA 仲裁（ICON 報 120mm 照樣被平均進去）。
-      avail.forEach(m=>{ if(W[m] == null) W[m] = 0.3; });
-      anyW = true;
-    }
-  }
-  let anySkill = false;
-  if(!anyW) avail.forEach(m=>{
-    const s = sk[m];
-    if(s && s.mae != null && s.n >= 10){ W[m] = 1 / (s.mae + 5); anySkill = true; }
-    else W[m] = null;
-  });
-  if(anyW){
-    // 後端權重已就緒，不再覆寫
-  } else if(anySkill){
-    // 有樣本者用實測權重，其餘給平均權重（不因缺樣本而完全排除）
-    const vals = avail.map(m=>W[m]).filter(x=>x != null);
-    const avg = vals.reduce((a,b)=>a+b, 0) / vals.length;
-    avail.forEach(m=>{ if(W[m] == null) W[m] = avg * 0.7; });
-  } else {
-    avail.forEach(m=>{ W[m] = 1; });        // 樣本不足 → 等權重
-  }
-  if(_blendV2()){ avail.forEach(m=>{ W[m] = 1; }); anyW = true; }   // 權重只看分時距校驗
-  return {arrs, sk, W, avail, skill: anyW || anySkill};
-}
-function _blendQpf(t, mode){
-  const {arrs, sk, W, avail} = _blendMembers(t);
-  // ★ 早退的兩條路徑也要套 nowcast，否則「只有一個模式有資料」的鄉鎮
-  //   就享受不到觀測接管，同一張圖上會出現兩種標準。
-  if(!avail.length) return _applyNowcast(t, t.qpf_best || [], mode);
-  const v2 = _blendV2(), PW = (window.BLEND_LEAD || {}).pw || [];
-  if(avail.length === 1 && !v2) return _applyNowcast(t, arrs[avail[0]], mode);
-
-  const n = Math.max(...avail.map(m=>arrs[m].length));
-  const out = [], qnt = [];          // qnt：警戒軌道的成員分位數（校正後的量另外算，取大者）
-  // ★ 官方值覆蓋的段（CWA 判讀圖／颱風格點）：四模式已被寫成同一數值，
-  //   加權等於自己跟自己平均，沒有意義。此處直接採用官方值。
-  //   ★ 只採用「真值段」。色帶段（band_segs）不在此列：那些段模式沒被覆寫，
-  //     融合要維持自己的加權。
-  const offSet = _cwaRealSegs(t);
-  for(let i = 0; i < n; i++){
-    if(offSet.has(i)){
-      const ov = (t.qpf_cwa || [])[i];
-      out.push(ov != null ? ov : (arrs[avail[0]] || [])[i]);
-      continue;
-    }
-    // ★ 離群剔除 + 佐證原則（使用者指定）：
-    //   ① 先算各模式校正後的值與中位數。
-    //   ② 明顯不符現實者剔除：雷達與實測都沒有雨，模式卻報大雨。
-    //      判準用「觀測」而不是「跟別人不一樣」，才不會把真正的極端事件誤殺。
-    //   ③ 極端值要有佐證：某模式遠高於中位數時，需有第二個模式也報高
-    //      （或雷達已有回波）才採計全額，否則降權但不歸零。
-    //   ④ 剩下的模式若仍嚴重分歧，且 CWA 有官方值，改以 CWA 為準。
-    const cand = [];
-    avail.forEach(m=>{
-      const v0 = arrs[m][i];
-      if(v0 == null) return;
-      const lf = leadFactor(m, i >> 2);
-      if(!(lf > 0)) return;          // 這個時距成績過低，不採用
-      const s0 = sk[m];
-      //  ★ 分量級校正（見 biasFactor）：毛毛雨不放大、大雨照舊全額上修
-      const cv = v2 ? v0 : v0 * biasFactor(v0, s0 && s0.bias, s0 && s0.n,
-                                 AI_MODELS.has(m));
-      cand.push({m, v: cv, w: W[m] * lf});
-    });
-    // ★★ CWA 官方定量降水預報以「可加量」身分加入加權（不是取代模式）。
-    //   值用 qpf_cwa_q（色帶上界÷窗段數），所以不會重複計算雨量；
-    //   權重取各模式權重平均 × CWA_BLEND_W。
-    //   不做偏差校正：cwa 不在校驗的 MODELS 裡，沒有 bias 樣本，
-    //   硬套別人的係數比不套更糟。
-    const _cq = _cwaQArr(t)[i];
-    if(_cq != null && cand.length){
-      const _wAvg = cand.reduce((a, c)=>a + c.w, 0) / cand.length;
-      cand.push({m: 'cwa', v: _cq, w: _wAvg * CWA_BLEND_W});
-    }
-    if(!cand.length){ out.push(null); continue; }
-    const sorted = cand.map(c=>c.v).sort((a, b)=>a - b);
-    const med = sorted[Math.floor(sorted.length / 2)];
-    // 近程（前 2 段＝約 12 小時內）才有觀測可以對照
-    const near = (i <= _nowSeg() + 1);
-    const noObs = near && _noRainEvidence(t);
-    const keep = cand.filter(c=>{
-      if(noObs && c.v >= 30 && med < 10) return false;   // ② 雷達與實測都沒雨，卻報大雨
-      return true;
-    });
-    const use = keep.length ? keep : cand;
-    // ③ 佐證：高於中位數 3 倍且 >50mm 者，需有第二個模式也超過中位數 2 倍
-    const highs = use.filter(c=>c.v > Math.max(50, med * 3));
-    use.forEach(c=>{
-      if(highs.length === 1 && c === highs[0] && !_radarHasEcho(t)) c.w *= 0.35;
-    });
-    // ④ 分歧過大且有官方值 → 以 CWA 為準
-    //   ★★ 分歧只能用「各模式」之間的離散度判斷，不可把 CWA 自己算進去：
-    //     CWA 現在是加權成員，它的值會把 hi 推高，於是它製造了自己要裁決的
-    //     那個分歧 —— 自我實現，結果每次都變成 100% CWA（實測：融合直接等於
-    //     CWA 的 55mm，六個模式 4–6mm 完全失聲）。
-    const useM = use.filter(c=>c.m !== 'cwa');
-    const _dv = (useM.length ? useM : use).map(c=>c.v);
-    const lo = Math.min(..._dv), hi = Math.max(..._dv);
-    //   ★ 裁決要用可加量（色帶上界÷窗段數），不可用色帶下界原值：
-    //     後者是「類別身分」，被複製到窗內每段，當數字用會偏高一倍。
-    const cwaV = _cwaQArr(t)[i];
-    if(cwaV != null && hi > 30 && hi > lo * 6){
-      out.push(v2 ? cwaV : Math.round(cwaV * 10) / 10);
-      continue;
-    }
-    if(v2){
-      const pw = PW[i >> 2] || 1;
-      let a2 = 0, w2 = 0;
-      use.forEach(c=>{ a2 += Math.pow(Math.max(0, c.v), pw) * c.w; w2 += c.w; });
-      if(mode === 'warn'){
-        const srt = use.slice().sort((x, y)=>x.v - y.v);
-        let cum = 0, pick = srt[srt.length - 1].v;
-        for(const c of srt){ cum += c.w; if(cum >= w2 * BLEND_WARN_Q){ pick = c.v; break; } }
-        qnt[i] = pick;
-      }
-      out.push(w2 > 0 ? Math.pow(a2 / w2, 1 / pw) : null);
-      continue;
-    }
-    if(mode === 'warn'){
-      // 加權分位數：把成員依值排序，累積權重達到 BLEND_WARN_Q 的那一個。
-      //   取 0.85 而不是最大值 —— 最大值等於讓最誇張的那個模式單獨決定警戒，
-      //   佐證原則的降權也會失去意義。
-      const srt = use.slice().sort((a2, b2)=>a2.v - b2.v);
-      const tw = srt.reduce((a2, c)=>a2 + c.w, 0);
-      let cum = 0, pick = srt[srt.length - 1].v;
-      for(const c of srt){
-        cum += c.w;
-        if(cum >= tw * BLEND_WARN_Q){ pick = c.v; break; }
-      }
-      //  ★★ 2026-10-09：警戒軌道不得低於量軌道。
-      //    加權分位數在「單一孤例被佐證原則降權（×0.35）」時會失效：
-      //    例如 5 個模式報 5mm（各權重 1）、1 個報 300mm（權重 0.35），
-      //    低值累積權重已達 93.5% > 85% → 分位數取 5mm，
-      //    但加權平均是 (5×5 + 300×0.35)/5.35 = 24.3mm。
-      //    警戒軌道存在的理由是「漏報率最低」，報得比量軌道還低等於自我否定。
-      //    （先前這個情境被遮蔽了：_noRainEvidence 把缺觀測當成沒下雨，
-      //      那個 300mm 孤例在進入分位數之前就被剔除掉了。）
-      let _acc = 0, _wa = 0;
-      use.forEach(c=>{ _acc += c.v * c.w; _wa += c.w; });
-      const _mean = _wa > 0 ? _acc / _wa : pick;
-      out.push(Math.round(Math.max(pick, _mean) * 10) / 10);
-      continue;
-    }
-    let acc = 0, wa = 0;
-    use.forEach(c=>{ acc += c.v * c.w; wa += c.w; });
-    out.push(wa > 0 ? Math.round(acc / wa * 10) / 10 : null);
-    continue;
-    // eslint-disable-next-line no-unreachable
-    avail.forEach(m=>{
-      const v = arrs[m][i];
-      if(v == null) return;
-      // ① 逐地形偏差校正（bias = Σ觀測/Σ模式，>1 代表模式低估）
-      const s = sk[m];
-      // ★ AI 模式對極端降雨傾向低估，上調幅度放寬到 3.0；
-      //   物理模式維持 2.0（過度放大反而失真）。
-      const cap = AI_MODELS.has(m) ? 3.0 : 2.0;
-      const corrected = (s && s.bias && s.n >= 10)
-        ? v * Math.max(0.5, Math.min(cap, s.bias))
-        : v;
-      acc += corrected * W[m];
-      wa += W[m];
-    });
-    out.push(wa > 0 ? Math.round(acc / wa * 10) / 10 : null);
-  }
-  if(v2){
-    //  警戒軌道＝成員 85 分位、點雨量第 80 百分位、校正後的量三者取大：不得低於量的軌道
-    const cal = _calibrate(t, out), ci = t._calInfo;
-    const y = cal.map((v, i)=>{
-      if(v == null) return null;
-      if(mode === 'warn'){
-        const c = ci[i >> 2], up = c && c[1] >= 0.1 && c[3] > c[1] ? v * c[3] / c[1] : v;
-        v = Math.max(up, qnt[i] != null ? qnt[i] : 0);
-      }
-      return Math.round(v * 10) / 10;
-    });
-    return _applyNowcast(t, y, mode);
-  }
-  return _applyNowcast(t, out, mode);
 }
 
 // ④ 模式離散度 → 信心度（各模式在該時窗的差異）
@@ -5357,11 +4873,12 @@ function drawStnRankChart(t, canvasId){
   const _srM = (document.getElementById('sr-metric') || {}).value || 'rain';
   const _srZ = (document.getElementById('sr-zone') || {}).value || '';
   let _all = [];
+  const _once = _stnOnce();
   if(_rankScope().level === 'all'){
     (TOWNSHIPS || []).forEach(tt=>{
       (tt.stations || []).forEach(st=>{
         const v = (_srM === 'etr') ? _asPct(st.etr2_pct) : (st.daily_rain || [])[0];
-        if(v == null || !isFinite(v) || !st.name) return;
+        if(v == null || !isFinite(v) || !st.name || !_once(st)) return;
         _all.push({name: st.name, v, etr: st.etr2_pct, st, zone: _townZone(tt) || ''});
       });
     });
@@ -6377,7 +5894,7 @@ function downloadAllCsv(){
     cols.push([`${nm}_本視窗mm`, t=>{
       const f = MODEL_FIELD[m];
       //  ★ CWA 必須取可加量（t.qpf_cwa 是色帶下界的類別值、窗內每段重複，加總會加倍）
-      const a = (f === 'qpf_blend') ? _blendQpf(t) : (f === 'qpf_fc') ? _fcQpf(t)
+      const a = (f === 'qpf_blend') ? _fmArr(t) : (f === 'qpf_fc') ? _fcQpf(t)
               : (f === 'qpf_cwa') ? _cwaPureArr(t) : (f === 'qpf_cwaf') ? _cwafArr(t)
               : (t[f] || []);
       let s = 0, has = false;
@@ -6717,168 +6234,6 @@ function drawCountyTowns(canvasId){
   }
 }
 
-// ══════════════════════════════════════════════════════════
-//  融合成員的把關（哪些模式不得進融合）
-// ══════════════════════════════════════════════════════════
-// 使用者判定排除（與後端 ADAPT_BLOCK 一致）
-// ★ 使用者判定排除（前端即時生效，不必等後端重跑）。
-//   ICON：跨地形總檢已判定整體亂報，這裡同步排除以求立即見效；
-//   等後端的自動判定累積穩定後可以移除，結果不變。
-const BLEND_BLOCK = new Set(['cma', 'icon']);
-
-// ★★★ 2026-10-11：合成資料偵測（前端自己的保險，不依賴後端告知）
-//   後端曾在抓取失敗時用亂數依「警戒值」偽造整條雨量序列。後端已改掉，
-//   但 data.json 是每輪重新產生的 —— 部署 index.html 的當下，線上那份
-//   data.json 可能仍是舊後端產的（裡面的 adaptive_blend 也還列著 gem）。
-//   更重要的是：這類錯誤未來還會以別的形式出現（換人改、換支腳本）。
-//   所以判準不能是「後端說哪個模式不能用」，必須是「從資料本身看得出來
-//   這不是預報」。以下兩個特徵都是偽造公式的必然結果，真實模式做不到：
-//
-//     base = 警戒值/20 × U(0.3,1.2)；每段 = base × exp(-i//4×0.06) × U(0.4,1.8)
-//
-//   ① 值與鄉鎮警戒值正相關，且**每一個**鄉鎮的最大值都 ≤ 警戒值×0.108
-//      （公式的硬上限）。真實模式在濕日一定會有鄉鎮突破這條線。
-//   ② 在「沒有警戒值」的鄉鎮全部恰好是 0，在「有警戒值」的鄉鎮全部 >0。
-//      真實天氣不會剛好沿著行政/地質資料的有無切一刀。
-//   兩個特徵各自成立就足以判定（① 需要母體，② 更便宜也更銳利）。
-const FAKE_CEIL_RATIO = 0.1081;   // 警戒值 × 此值＝偽造公式的理論上限
-const FAKE_CORR_MIN   = 0.25;     // 實測：偽造 +0.36~+0.50、真實 -0.24~-0.05
-const FAKE_MED_MIN    = 0.01;     // 乾日全為 0 時不判（沒東西可判）
-const FAKE_ALLPOS_MIN = 0.95;     // 有警戒值鄉鎮中「48h 每段都 >0」的比例（偽造 1.00）
-const FAKE_MEANRATIO_MIN = 0.015; // 6h 平均／警戒值 的鄉鎮中位數（偽造 0.035–0.040、真實 ≤0.006）
-let _FAKE_BLOCK = new Set();      // 本輪判定為合成資料的模式（前端自行量測）
-let _FAKE_WHY = {};
-let _FAKE_SUSPECT = {};           // 總量離譜但未排除者（需人工判斷）
-
-function _corrXY(xs, ys){
-  const n = xs.length;
-  if(n < 20) return 0;
-  const mx = xs.reduce((a,b)=>a+b,0)/n, my = ys.reduce((a,b)=>a+b,0)/n;
-  let sxy=0, sxx=0, syy=0;
-  for(let i=0;i<n;i++){ const a=xs[i]-mx, b=ys[i]-my; sxy+=a*b; sxx+=a*a; syy+=b*b; }
-  return (sxx>0 && syy>0) ? sxy/Math.sqrt(sxx*syy) : 0;
-}
-
-//  ★ 全時段恰為 0 的模式＝上游無資料（不是「預報不下雨」）。
-//    判準：該模式所有鄉鎮、所有段皆為 0（至少 50 個鄉鎮有陣列），
-//    且至少 2 個其他模式全臺總量 > 100mm。全臺都乾時其他模式也是 0，不會誤判。
-//    回傳被清空的模式鍵陣列。
-const DEAD_ZERO_OTHERS_MM = 100;
-function _dropDeadZeroModels(towns){
-  const keys = Object.keys(MODEL_FIELD).filter(k=>!['blend','fc','hi','lo','cwa','cwaf'].includes(k));
-  const tot = {}, nArr = {}, allZero = {};
-  keys.forEach(k=>{
-    const f = MODEL_FIELD[k]; let sum = 0, n = 0, z = true;
-    (towns||[]).forEach(t=>{
-      const a = t[f];
-      if(!Array.isArray(a) || !a.length) return;
-      n++;
-      a.forEach(v=>{ if(v != null){ sum += v; if(v !== 0) z = false; } });
-    });
-    tot[k] = sum; nArr[k] = n; allZero[k] = z;
-  });
-  const dead = keys.filter(k=>nArr[k] >= 50 && allZero[k]
-    && keys.filter(o=>o !== k && tot[o] > DEAD_ZERO_OTHERS_MM).length >= 2);
-  dead.forEach(k=>{
-    const f = MODEL_FIELD[k];
-    (towns||[]).forEach(t=>{ if(Array.isArray(t[f])) t[f] = []; });
-  });
-  return dead;
-}
-
-//  回傳 {blocked:Set, why:{模式:原因}}；只看前 8 段（48 小時，決策區間）
-function detectSynthetic(towns){
-  const blocked = new Set(), why = {};
-  const keys = Object.keys(MODEL_FIELD).filter(k=>
-    !['blend','fc','hi','lo','cwa','cwaf'].includes(k));     // 這些不是單一模式
-  keys.forEach(k=>{
-    const f = MODEL_FIELD[k];
-    const av=[], mn=[], rat=[];
-    let nWithAlert=0, posWithAlert=0, nNoAlert=0, zeroNoAlert=0, allPos=0;
-    (towns||[]).forEach(t=>{
-      const a = t[f];
-      if(!Array.isArray(a) || a.length < 8) return;
-      const vals = a.slice(0,8).filter(v=>v != null);
-      if(!vals.length) return;
-      const mx = Math.max(...a.filter(v=>v != null));
-      const sum = vals.reduce((x,y)=>x+y,0);
-      if(t.alert_val > 0){
-        nWithAlert++; if(sum > 0) posWithAlert++;
-        if(vals.every(v=>v > 0)) allPos++;
-        av.push(t.alert_val); mn.push(sum/vals.length); rat.push(mx/t.alert_val);
-      }else{
-        nNoAlert++; if(mx === 0) zeroNoAlert++;
-      }
-    });
-    if(nWithAlert < 20) return;
-    // ① 與警戒值正相關 ＋ 全部貼在公式上限底下 ＋ 普遍有雨
-    const rs = rat.slice().sort((x,y)=>x-y);
-    const med = rs[Math.floor(rs.length/2)];
-    const r = _corrXY(av, mn);
-    // ★★ 2026-12-14 誤判修正（使用者：「北部雨量 FORMOSA 反而下降、F-c 才正常」）：
-    //   原本只看「與警戒值正相關＋最大值全在 0.108×警戒值以下」。乾季或東北季風小雨時，
-    //   真實模式也全在這個上限底下（雨本來就小），而迎風山區警戒值高、雨也多 → 正相關。
-    //   12/09 起 ECMWF、GFS、AIFS、GEM 幾乎每天被當成偽造資料踢掉；12/13–14 只剩
-    //   Météo-France 一個成員 → FORMOSA 直接等於 Météo-France（連 CWA 都沒進去，
-    //   因為只剩一個成員時融合提早結束）。42 天 05:30 版裡有 15 天被誤判。
-    //   偽造公式還有兩個真實資料不會有的特徵，改為三者同時成立才判定：
-    //     ‧ 每個有警戒值的鄉鎮、48 小時 8 段全部 >0（偽造 100%；真實最高 AIFS 98%，其他 ≤37%）
-    //     ‧ 鄉鎮 6h 平均雨量／警戒值 的中位數 ≥ 0.015（偽造 0.035–0.040；真實 80 份快照最高 0.006）
-    const _mr = mn.map((v, i)=>v / av[i]).sort((x, y)=>x - y)[Math.floor(mn.length / 2)];
-    if(r > FAKE_CORR_MIN && med > FAKE_MED_MIN
-       && rat.every(x=>x <= FAKE_CEIL_RATIO)
-       && allPos >= nWithAlert * FAKE_ALLPOS_MIN && _mr >= FAKE_MEANRATIO_MIN){
-      blocked.add(k);
-      why[k] = `與警戒值相關 ${r.toFixed(2)}、最大值全數 ≤ 警戒值×${FAKE_CEIL_RATIO}`;
-      return;
-    }
-    // ② 沿「有無警戒值」切一刀：有的全部有雨、沒有的全部恰為 0
-    if(nNoAlert >= 20 && nWithAlert >= 20
-       && posWithAlert === nWithAlert && zeroNoAlert === nNoAlert && med > FAKE_MED_MIN){
-      blocked.add(k);
-      why[k] = `${nWithAlert} 個有警戒值的鄉鎮全部有雨、${nNoAlert} 個沒有警戒值的全部恰為 0`;
-    }
-  });
-  //  ③ 總量離譜（只示警，不排除）
-  //    偽造資料的全臺總量是真實模式的 35 倍 —— 任何「單位錯、索引錯、
-  //    資料來源換掉」的意外都會長成這個樣子，而且不需要知道是什麼錯。
-  //    但**不能自動排除**：某個模式單獨報出颱風、別人沒報，長得一模一樣，
-  //    把它消音正是防災系統最不該做的事。離群的處理交給既有的佐證原則
-  //    （降權不歸零），這裡只負責讓人看見。
-  const tot = {};
-  keys.forEach(k=>{
-    const f = MODEL_FIELD[k];
-    let sum = 0, n = 0;
-    (towns||[]).forEach(t=>{
-      const a = t[f];
-      if(!Array.isArray(a) || a.length < 8) return;
-      a.slice(0,8).forEach(v=>{ if(v != null){ sum += v; n++; } });
-    });
-    if(n) tot[k] = sum;
-  });
-  const tv = Object.values(tot).filter(v=>v > 0).sort((a,b)=>a-b);
-  const suspect = {};
-  if(tv.length >= 4){
-    const med = tv[Math.floor(tv.length/2)];
-    Object.keys(tot).forEach(k=>{
-      if(med > 0 && tot[k] > med * 8 && tot[k] > 2000 && !blocked.has(k)){
-        suspect[k] = `全臺 48h 總量 ${Math.round(tot[k])}mm，`
-                   + `是各模式中位數（${Math.round(med)}mm）的 ${(tot[k]/med).toFixed(0)} 倍`;
-      }
-    });
-  }
-  return {blocked, why, suspect, totals: tot};
-}
-
-//  ★ 唯一的「這個模式能不能進融合」判準。所有地方都必須走這裡 ——
-//    靜態排除清單與本輪量測到的合成資料，兩者缺一不可。
-function blendExcluded(m){
-  const k = (m === 'graphcast') ? 'gc' : m;
-  return BLEND_BLOCK.has(k) || _FAKE_BLOCK.has(k);
-}
-// ★ 2026-12-24 預報校驗改為獨立頁面 verify.html（點開才讀 verify.json／lead_stats.json）。
-//   本檔只保留融合與排行共用的判準（blendExcluded、detectSynthetic）。
-
 // ★ 排行專用取值：不受地圖當前圖層影響。
 //   getAccum() 會依 mode 回傳該圖層的值（浪高、氣溫…），
 //   排行若直接用它，切到浪高圖層時「累積雨量排行」就會拿到浪高值
@@ -6907,10 +6262,11 @@ function renderStationList(){
   const pool = (sc.level === 'all') ? (TOWNSHIPS || [])
     : (sc.level === 'town') ? [selected]
     : (TOWNSHIPS || []).filter(tt=>tt.county === _pickedCounty);
+  const _once = _stnOnce();
   pool.forEach(tt=>{
     if(!tt) return;
     (tt.stations || []).forEach(st=>{
-      if(!st || !st.name) return;
+      if(!st || !st.name || !_once(st)) return;
       const v = (want === 'etr') ? _asPct(st.etr2_pct) : (st.daily_rain || [])[0];
       items.push({st, t: tt, v: (v == null || !isFinite(v)) ? null : v});
     });
@@ -6980,11 +6336,12 @@ function _rankItems(want){
     const pool = (sc.level === 'town')
       ? [selected]
       : (TOWNSHIPS || []).filter(t=>t.county === _pickedCounty);
+    const _once = _stnOnce();
     pool.forEach(t=>{
       if(!t) return;
       (t.stations || []).forEach(st=>{
         const v = (want === 'etr') ? _asPct(st.etr2_pct) : (st.daily_rain || [])[0];
-        if(v == null || !isFinite(v)) return;
+        if(v == null || !isFinite(v) || !_once(st)) return;
         out.push({name: st.name || '', v, t, st, zone: _townZone(t) || ''});
       });
     });
@@ -7252,20 +6609,21 @@ function renderBlendDetail(t){
     const sg = Math.max(0, (typeof segFrom === 'number' ? segFrom : _nowSeg()));
     const mean = (getQpfArr(t, 'qpf_blend') || [])[sg];
     const warn = (getQpfArr(t, 'qpf_warn') || [])[sg];
-    const nc = t._ncInfo;
+    const _nr = _nowRec(t), nc = _nr && {src: [_nr[4] != null ? '實測' : '', _nr[6] != null ? '雷達' : ''].filter(Boolean).join('＋'),
+                              el: window.FORMOSA_NOW.hours, obs: _nr[4], mx: _nr[5], radar: _nr[6]};
     const fl = _extremeFlag(t, sg);
     let h = `<div style="border:1px solid #1e3c52;border-radius:3px;background:#0b1a26;
         padding:4px 6px;margin-bottom:5px;font-size:10px;line-height:1.6">
       <div style="color:#7ee8a8;font-weight:700">兩條軌道（第 ${sg} 段）</div>
-      <div>量的軌道（${_blendV2() ? '加權平均後經分位數映射與地形校正' : '加權平均'}，供判讀雨量）
+      <div>量的軌道（${_B().v >= 2 ? '加權平均後經分位數映射與地形校正' : '加權平均'}，供判讀雨量）
         <b style="color:#cfe4f5">${mean == null ? '—' : mean + ' mm'}</b></div>
-      <div>警戒軌道（${(window.BLEND_LEAD || {}).pt ? '成員第 85 百分位與點雨量分布第 80 百分位取大者' : '成員第 85 百分位'}，供 ETR2／警戒）
+      <div>警戒軌道（${t.blend_day ? '成員第 85 百分位與點雨量分布第 80 百分位取大者' : '成員第 85 百分位'}，供 ETR2／警戒）
         <b style="color:#ffcc66">${warn == null ? '—' : warn + ' mm'}</b></div>`;
-    if(nc && sg === _nowSeg()){
+    if(nc && nc.src && sg === _nowSeg()){
       h += `<div style="color:#5ad88a">⏱ 本段已由觀測接管：${nc.src}`
-        + (nc.obs != null ? `（過去 ${nc.el} 小時實測 ${nc.obs}mm` : '（')
-        + (nc.radar != null ? `、雷達次 1 小時 ${nc.radar}mm` : '')
-        + `）</div>`;
+        + '（' + [nc.obs != null ? `過去 ${nc.el} 小時實測平均 ${nc.obs} mm、最大 ${nc.mx} mm` : '',
+                   nc.radar != null ? `雷達估計未來 1 小時 ${nc.radar} mm` : ''].filter(Boolean).join('；')
+        + '）</div>';
     }
     if(fl){
       const lst = fl.hits.map(x=>`${(MODEL_LABEL[x.m] || x.m)} ${x.v}`).join('、');
@@ -7283,43 +6641,35 @@ function renderBlendDetail(t){
     return h + '</div>';
   })();
 
-  const zone = _townZone(t) || '—';
+  const zone = _zoneOf(t);
   const rows = [];
   rows.push(_trackHtml);
-  //  ★ 與融合計算同一份成員與權重，並乘上目前所看那一天的分時距倍率
-  const {arrs: _mArr, sk: sks, W, avail, skill: anySkill} = _blendMembers(t);
+  if(!Array.isArray(t.qpf_blend)){
+    el.innerHTML = '<div style="color:#8a9aaa;font-size:11px;padding:6px 2px">這份資料還沒有 FORMOSA 成品，下一輪主排程（每小時 25 分）更新後顯示</div>';
+    return;
+  }
+  //  各模式占比由後端逐日給定；氣象署有發布的時段再把它的那一份放進來
   const _d = Math.max(0, (typeof segFrom === 'number' ? segFrom : 0)) >> 2;
-  const ws = {};
-  //  這一天沒有資料的模式（預報時效較短）不列入百分比
-  const _on = m=>[0, 1, 2, 3].some(k=>_mArr[m][4 * _d + k] != null);
-  for(let i = avail.length - 1; i >= 0; i--) if(!_on(avail[i]) || !(leadFactor(avail[i], _d) > 0)) avail.splice(i, 1);
-  avail.forEach(m=>{ ws[m] = W[m] * leadFactor(m, _d); });
-  //  官方定量降水預報有發布的時段也是成員：權重＝各模式平均 × CWA_BLEND_W
-  const _cwOn = _cwaQArr(t)[Math.max(0, segFrom | 0)] != null && avail.length > 0;
-  const _cwW = _cwOn ? avail.reduce((a, m)=>a + ws[m], 0) / avail.length * CWA_BLEND_W : 0;
-  const wSum = avail.reduce((a,m)=>a + ws[m], 0) + _cwW || 1;
-  if(_cwOn) rows.push(`<div style="display:flex;justify-content:space-between">
-      <span>${MODEL_LABEL.cwa}</span><span><b style="color:#f0c878">${(_cwW / wSum * 100).toFixed(0)}%</b></span></div>`);
-
-  const NAMES = MODEL_LABEL;
-  avail.forEach(m=>{
-    const s = sks[m];
-    const pct = (ws[m] / wSum * 100).toFixed(0);
-    const bias = (s && s.bias != null && s.n >= 10)
-      ? `偏差 ${s.bias.toFixed(2)}${s.bias > 1.05 ? '（低估）' : s.bias < 0.95 ? '（高估）' : ''}`
+  const _bm = t.blend_mix || {mix: (_B().mix || {})[zone], cwa: (_B().cwa || {})[zone]};
+  const mix = (_bm.mix || [])[_d] || {}, ms = Object.keys(mix);
+  const _cwP = (ms.length && _cwaQArr(t)[Math.max(0, segFrom | 0)] != null) ? (_bm.cwa || [])[_d] || 0 : 0;
+  if(_cwP) rows.push(`<div style="display:flex;justify-content:space-between">
+      <span>${MODEL_LABEL.cwa}</span><span><b style="color:#f0c878">${_cwP.toFixed(0)}%</b></span></div>`);
+  ms.forEach(m=>{
+    const s = ((_B().skill || {})[zone] || {})[m], ok = s && s[2] >= 10;      // [偏差比, MAE, 樣本數]
+    const bias = ok ? `偏差 ${s[0].toFixed(2)}${s[0] > 1.05 ? '（低估）' : s[0] < 0.95 ? '（高估）' : ''}`
       : `<span style="color:#7a94ac">${m === 'wrf' ? '成績見預報校驗' : '樣本不足'}</span>`;
-    const mae = (s && s.mae != null && s.n >= 10)
-      ? `MAE ${s.mae.toFixed(0)}mm・n=${s.n}` : '';
+    const mae = (ok && s[1] != null) ? `MAE ${s[1]}mm・n=${s[2]}` : '';
     rows.push(`<div style="display:flex;justify-content:space-between">
-      <span>${NAMES[m] || m}</span>
-      <span><b style="color:#f0c878">${pct}%</b>
+      <span>${MODEL_LABEL[m] || m}</span>
+      <span><b style="color:#f0c878">${(mix[m] * (1 - _cwP / 100)).toFixed(0)}%</b>
         <span style="color:#8a9aaa;font-size:10px">　${bias}　${mae}</span></span></div>`);
   });
 
   const sp = _blendSpread(t, segFrom, segTo);
   const rg = _officialRange(t, '24h');
   let extra = '';
-  const _ci = _blendV2() && (t._calInfo || {})[_d];
+  const _ci = (t.blend_day || [])[_d];            // [多模式平均, 校正後, 地形倍率, 點雨量第 80 百分位]
   if(_ci && _ci[0] >= 0.5) extra += `<div style="margin-top:5px;color:#8ad8a0">
       當日雨量：多模式加權平均 ${_ci[0].toFixed(0)} mm → 偏差校正後 ${_ci[1].toFixed(0)} mm`
       + (_ci[2] && Math.abs(_ci[2] - 1) >= 0.05 ? `（本鄉鎮地形效應 ×${_ci[2].toFixed(2)}）` : '')
@@ -7359,15 +6709,13 @@ function renderBlendDetail(t){
       官方研判區間：平時不發布（豪雨/颱風事件期間才有）</div>`;
   }
   el.innerHTML = `<div style="color:#9fc8e8;font-size:10px;margin-bottom:4px">
-      地形分群：${zone}${anySkill ? '' : '　（樣本累積中，暫以等權重運作）'}</div>`
+      地形分群：${zone}</div>`
     + rows.join('') + extra;
 }
 
 function _blendSpread(t, segFrom, segTo){
   const sums = [];
-  const _M = _blendMembers(t);
-  _M.avail.forEach(m=>{
-    const a = _M.arrs[m];
+  Object.values(_memArrs(t)).forEach(a=>{
     let s = 0, has = false;
     for(let i = Math.max(0, segFrom); i <= Math.max(0, segTo); i++){
       if(a[i] != null){ s += a[i]; has = true; }
@@ -7479,11 +6827,7 @@ function _cwaPureArr(t){
 }
 // ★ CWA+FORMOSA：官方段用官方值，未發布的段以 FORMOSA 補（tooltip 會標示補了幾段）。
 function _cwafArr(t){
-  if(!t._blendCache || t._blendKey !== ((window._dataGenAt || '') + '|' + _factorKey())){
-    t._blendCache = _blendQpf(t);
-    t._blendKey = (window._dataGenAt || '') + '|' + _factorKey();
-  }
-  const bl = t._blendCache || [];
+  const bl = _fmArr(t);
   const pure = _cwaPureArr(t);
   const out = [];
   for(let i = 0; i < Math.max(pure.length, bl.length, 60); i++)
@@ -7505,81 +6849,17 @@ function getQpfArr(t, qpfField){
   //   需要「官方＋補齊」時改用 CWA+F（qpf_cwaf，下方分支）。
   if(qpfField === 'qpf_cwa' && !scn) return _cwaPureArr(t);
   if(qpfField === 'qpf_cwaf' && !scn) return _cwafArr(t);
-  // ★ 融合（CMPF）為動態計算，非後端欄位，故在此組出基底陣列。
-  //   結果快取於 t 上（同一輪資料不會變），避免每次重繪重算 368 次。
-  // ★ 強／弱降雨：改由「本系統七個模式的離散度」自行計算，
-  //   不再依賴 CWA 縣級系集比值（該資料常抓取失敗，且只涵蓋前 48h、
-  //   解析度僅到縣級）。做法是逐時段取所有可用模式的值排序，
-  //   強降雨＝前 25% 分位、弱降雨＝後 25% 分位 —— 這就是系集本身的
-  //   離散資訊，涵蓋全時段、全模式，且永遠可得。
-  if(qpfField === 'qpf_hi' || qpfField === 'qpf_lo'){
-    const hi = (qpfField === 'qpf_hi');
-    // ★ 快取：分位數計算為 60 段 × 7 模式的排序，368 個鄉鎮各算一次
-    //   （約 22,000 次排序），沒有快取時每次重繪都重算，切換明顯延遲。
-    //   鍵含資料時戳，資料更新後自動失效。
-    // ★ 快取鍵必須含情境簽章與全域倍率，否則調整情境後快取不失效，
-    //   值永遠停在調整前（實測：逐時視窗下改情境完全沒反應）。
-    const _ck = (hi ? 'H' : 'L') + '|' + (window._dataGenAt || '') + '|' + _factorKey();
-    if(t._hiloKey === _ck && t._hiloArr){
-      if(!scn) return t._hiloArr;
-      t._hiloCache = t._hiloArr;
-    } else {
-    //  成員＝實際參與融合的那些（同一份名單，見 _blendMembers）
-    const _hm = _blendMembers(t);
-    const arrs = _hm.avail.map(m=>_hm.arrs[m]);
-    //   ★ 推進系集的必須是可加量；先前推色帶下界原值（窗內重複），
-    //     把 qpf_hi/qpf_lo 的離散度一起撐大。
-    const cwaA = _cwaQArr(t);
-    if(Array.isArray(cwaA) && cwaA.length) arrs.push(cwaA);
-    let out;
-    if(arrs.length < 2){
-      out = (t.qpf_best || []).slice();       // 模式不足，無離散可言
-    } else {
-      const n = Math.max(...arrs.map(a=>a.length));
-      out = [];
-      for(let i = 0; i < n; i++){
-        const vs = arrs.map(a=>a[i]).filter(v=>v != null && isFinite(v));
-        if(!vs.length){ out.push(null); continue; }
-        vs.sort((a, b)=>a - b);
-        // 線性插值取分位數（hi=0.75、lo=0.25）
-        const q = hi ? 0.75 : 0.25;
-        const pos = (vs.length - 1) * q;
-        const lo_ = Math.floor(pos), hi_ = Math.ceil(pos);
-        const v = (lo_ === hi_) ? vs[lo_]
-                : vs[lo_] + (vs[hi_] - vs[lo_]) * (pos - lo_);
-        out.push(Math.round(v * 10) / 10);
-      }
-    }
-    t._hiloKey = _ck; t._hiloArr = out;
-    if(!scn) return out;
-    t._hiloCache = out;
-    }
-  }
   if(qpfField === 'qpf_fc'){
     const k2 = (window._dataGenAt || '') + '|' + _factorKey() + '|' + _fcKey();
     if(!t._fcCache || t._fcKeyV !== k2){ t._fcCache = _fcQpf(t); t._fcKeyV = k2; }
   }
-  if(qpfField === 'qpf_warn'){
-    // 警戒軌道：只有 FORMOSA 有（單一模式沒有「成員」可以取分位數）
-    _blendWarnQpf(t);
-  }
-  if(qpfField === 'qpf_blend'){
-    if(!t._blendCache || t._blendKey !== ((window._dataGenAt || '') + '|' + _factorKey())){
-      t._blendCache = _blendQpf(t);
-      t._blendKey = (window._dataGenAt || '') + '|' + _factorKey();
-    }
-    // ★ 不可在此 return：先前直接回傳快取，等於跳過下方的
-    //   24h 偏差比與自訂倍率，融合模式因此完全不受修正影響。
-    //   融合是本系統的推估值（非官方值），本來就該接受這些調整。
-  }
   //  ★ 情境中的 CWA 也必須用可加量（_cwaPureArr），不可用 t.qpf_cwa —— 那是色帶
   //    下界的「類別值」，同一個 12 小時窗的每一段都複製一份，累加會加倍。
-  const base = (qpfField === 'qpf_warn' ? t._warnCache
+  const base = (qpfField === 'qpf_warn' ? _fmArr(t, 'warn')      // 後端成品（含目前這一段的觀測接管）
               : qpfField === 'qpf_cwa' ? _cwaPureArr(t)
               : qpfField === 'qpf_cwaf' ? _cwafArr(t)
-              : qpfField === 'qpf_blend' ? t._blendCache
+              : qpfField === 'qpf_blend' ? _fmArr(t)
               : qpfField === 'qpf_fc' ? t._fcCache
-              : (qpfField === 'qpf_hi' || qpfField === 'qpf_lo') ? t._hiloCache
               : t[qpfField])
              || t.qpf_15d || new Array(60).fill(0);
   const gf = _qpfFactor();
@@ -7601,13 +6881,8 @@ function getQpfArr(t, qpfField){
     let arr = base, isCwa = (qpfField === 'qpf_cwa' || qpfField === 'qpf_cwaf');
     if(rule && rule.model && MODEL_FIELD[rule.model]){
       isCwa = (rule.model === 'cwa' || rule.model === 'cwaf');
-      // ★ 融合是動態計算，沒有對應的後端欄位，須另行組出（並沿用快取）
       if(rule.model === 'blend'){
-        if(!t._blendCache || t._blendKey !== ((window._dataGenAt || '') + '|' + _factorKey())){
-          t._blendCache = _blendQpf(t);
-          t._blendKey = (window._dataGenAt || '') + '|' + _factorKey();
-        }
-        arr = t._blendCache || base;
+        arr = _fmArr(t);
       } else if(rule.model === 'cwa'){
         arr = _cwaPureArr(t);
       } else if(rule.model === 'cwaf'){
@@ -8379,7 +7654,7 @@ function key_is_today_window(sf, st){
 //     （時間分布比例）去分配 —— 總量正確，分布也保有逐時解析度。
 function _hourlyAt(t, h){
   if(h == null) return null;
-  // ★ 過去（h < 0）取 rain_hourly.json 的測站實測
+  // ★ 過去（h < 0）取 rain_town.json 的測站實測
   if(h < 0){
     const ov = _obsHourlyAt(t, h);
     return (ov == null) ? null : {v: ov, approx: false, obs: true};
@@ -8431,7 +7706,7 @@ function _hourlyAt(t, h){
 //   ETR2 是七日加權累積，故取：完整過去日的觀測 + 今日到該時刻的累積。
 //   先前逐時視窗下 ETR2 直接用 6h 段的值，切換小時完全不動。
 // ★ 過去第 h 小時的觀測雨量（h 為負，-1 代表一小時前）。
-//   來源 rain_hourly.json（測站逐時實測），無資料時回 null。
+//   來源 rain_town.json（測站逐時實測），無資料時回 null。
 // 逐時序列的滾動最大值：回傳 {m1, m3, m6, cov}，cov＝有值的小時比例
 function _rollMax(vals){
   const n = vals.length;
@@ -8449,7 +7724,7 @@ function _rollMax(vals){
   };
   return {m1: Math.max(...v), m3: roll(3), m6: roll(6), cov: ok / n};
 }
-// 過去：逐時觀測（rain_hourly.json）
+// 過去：逐時觀測（rain_town.json）
 function _obsRollMax(t, h0, h1){
   const vals = [];
   for(let h = h0; h < Math.min(h1, 0); h++) vals.push(_obsHourlyAt(t, h));
@@ -8487,28 +7762,27 @@ function _fcPeak(t, H = 90){
 
 function _obsHourlyAt(t, h){
   // ★★ 2026-10-08 修正：原本用 arr.length-1+(h+1) 從尾端回數，等於假設
-  //   「序列最後一筆就是現在的前一小時」。rain_hourly.json 每 10 分鐘更新，
+  //   「序列最後一筆就是現在的前一小時」。rain_town.json 每 10 分鐘更新，
   //   但排程延遲或中間缺一小時，尾端就不是最近一小時 —— 於是幾小時前的
   //   雨量被當成剛剛下的。_obsAtHour() 早就用實際時間鍵對齊了（它的註解
   //   正是在警告這件事），這裡改為委派，兩套實作收斂成一套。
-  //   影響面：_noRainEvidence() 用它判斷「近 1~3 小時有沒有下雨」，
-  //   而那個判斷會在融合時剔除模式 —— 對錯時間等於剔錯模式。
   if(h >= 0) return null;
   const d = new Date(Date.now() + h * 3600e3);
-  return _obsAtHour(t, d, 'max');
+  return _obsAtHour(t, d);
 }
 // ★★ 依「實際時鐘小時」取觀測值，而不是從陣列尾端往回數。
-//   rain_hourly.json 的 hours 是升冪的時戳陣列，而且**刻意允許有缺口**
+//   rain_town.json 的 hours 是升冪的時戳陣列，而且**刻意允許有缺口**
 //   （來源失敗的那一小時整個不寫入，見 fetch_qpesums_hourly 的註解）。
 //   從尾端往回數 k 格並不等於「k 小時前」—— 檔案延遲或中間缺一小時，
 //   就會把幾小時前的雨量當成剛剛下的，累積量平白多出一截。
-//   mode: 'max' 取測站極值（警戒用）、'mean' 取面積平均（量用）。
-function _obsAtHour(t, d, mode){
-  const hours = window.RAIN_HOURLY_HOURS;
-  const H = (mode === 'mean') ? window.RAIN_HOURLY_MEAN : window.RAIN_HOURLY;
+//   ★ 2026-12-25 修正 1 小時錯位：鍵「…T14」是 14 時多抓到的「過去 1 小時雨量」，下的是 13–14 時的雨。
+//     原本直接拿 14 時那一格去查 T14，逐時圖的實測整排晚了 1 小時，最近一小時也查不到。
+//     d 是「那一小時的開始」，要查的鍵是結束的那個整點。（以官方日雨量核對：對齊後相符站數 70 → 112）
+function _obsAtHour(t, d){
+  const hours = window.RAIN_HOURLY_HOURS, H = window.RAIN_HOURLY;       // 鄉鎮內各站的最大值
   if(!Array.isArray(hours) || !hours.length || !H) return null;
-  const p = n => String(n).padStart(2, '0');
-  const kk = `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}`;
+  const p = n => String(n).padStart(2, '0'), e = new Date(d.getTime() + 3600e3);
+  const kk = `${e.getFullYear()}-${p(e.getMonth()+1)}-${p(e.getDate())}T${p(e.getHours())}`;
   const i = hours.indexOf(kk);
   if(i < 0) return null;                      // 該小時根本沒有資料 → 不猜
   const arr = H[(t.county || '') + (t.township || '')];
@@ -10622,7 +9896,7 @@ function _hourlyBars(t){
     const di = h>=0 ? 0 : (h>=-24 ? 1 : 2);
     _dayVis[di]++;
     //  與下方取值用同一個來源，否則「已覆蓋量」會對不上，分配量就錯了
-    let _v0 = _obsAtHour(t, new Date(SEG_EPOCH().getTime() + h * 3600e3), 'max');
+    let _v0 = _obsAtHour(t, new Date(SEG_EPOCH().getTime() + h * 3600e3));
     if(_v0 == null && oi>=0 && oi<48) _v0 = obs[oi];
     if(_v0 != null){ _dayCov[di]+=_v0; _dayCovH[di]++; }
   }
@@ -10640,10 +9914,10 @@ function _hourlyBars(t){
     if(h < nowH){
       const oi = 48 + (h - nowH);
       const di = h>=0 ? 0 : (h>=-24 ? 1 : 2);
-      //  ★★ 2026-10-08：優先用 rain_hourly.json（每 10 分鐘更新，且以實際
+      //  ★★ 2026-10-08：優先用 rain_town.json（每 10 分鐘更新，且以實際
       //    時間鍵對齊）；obs_1h_p48 來自 data.json，只有主排程跑時才更新，
       //    所以逐時觀測明明一直在更新，圖上卻停在上一輪快照。
-      let v = _obsAtHour(t, new Date(SEG_EPOCH().getTime() + h * 3600e3), 'max');
+      let v = _obsAtHour(t, new Date(SEG_EPOCH().getTime() + h * 3600e3));
       if(v == null) v = (oi>=0 && oi<48) ? obs[oi] : null;
       if(v!=null){ vals.push(v); estMask.push(false); pastObsN++; _nObs++; }
       else{
@@ -11380,7 +10654,7 @@ function _replayAux(tasks){
     }catch(e){ console.warn('回看索引讀取失敗（尚無回看快照）', e.message); }
   })();
   if(!window._REPLAY) return tasks.concat([idxTask]);
-  window.RAIN_HOURLY = {}; window.RAIN_HOURLY_MEAN = {}; window.RAIN_HOURLY_HOURS = [];
+  window.RAIN_HOURLY = {}; window.RAIN_HOURLY_HOURS = []; window.FORMOSA_NOW = null;
   window.ETR2_NOW_TIME = ''; window.TYPHOON_NOW_TIME = '';
   window.WIND_HIST = {}; window.ENV_HIST = {};
   return [idxTask];
@@ -11540,58 +10814,17 @@ async function tryLoadLive(){
     window.TIDE_FCST = d.tide_fcst || {};   // 鄉鎮潮汐（滿潮/乾潮時刻與潮高）
     window.ALL_STATIONS = d.all_stations || null;    // 全臺測站（含座標/海拔）
     window.MODEL_SKILL = d.model_skill || {};
-    // 自適應融合：逐地形的模式選用與權重（後端每輪重算）
-    window.ADAPTIVE_BLEND = d.adaptive_blend || {};
-    window.BLEND_LEAD = d.blend_lead || null;       // 各模式 16 日的權重倍率（分時距）
-    window.PATTERN_SKILL = d.pattern_skill || {};   // F-c 自動權重用（誤報率、ETS）
-    //  ★★ 合成資料偵測：在任何計算之前先跑，判定結果供融合、排行、
-    //    F-c 共用。這是前端自己的保險 —— 線上的 data.json 可能還是舊
-    //    後端產的（偽造值 ＋ adaptive_blend 仍列著那些模式）。
-    //  ★★ 2026-11-08：整個模式「全臺 16 天全部恰為 0」而其他模式明明有雨 ——
-    //    那不是預報「不下雨」，是上游沒送資料、被填成 0（實測 GraphCast 兩週
-    //    指紋完全沒變、BOM 全臺全時段 0）。把 0 當預報會在地圖、排行、
-    //    校驗裡宣告「確定不下雨」。與後端同一條規則：清成空陣列＝無資料。
-    try{
-      window.FORMOSA_DEAD_ZERO = _dropDeadZeroModels(TOWNSHIPS);
-      if(window.FORMOSA_DEAD_ZERO.length)
-        console.warn('全時段恰為 0、視為無資料：' + window.FORMOSA_DEAD_ZERO.join('、'));
-    }catch(e){ console.warn('零值模式檢查失敗', e); }
-    try{
-      const _fk = detectSynthetic(TOWNSHIPS);
-      _FAKE_BLOCK = _fk.blocked; _FAKE_WHY = _fk.why;
-      _FAKE_SUSPECT = _fk.suspect || {};
-      //  ★ 只寫 console，不跳任何提示視窗（使用者指定）。
-      //    理由成立：跳窗對使用者是多餘的 —— 被排除的模式本來就不會
-      //    出現在融合明細裡，點到它時「此模式目前無資料」也已經會顯示。
-      //    對外彈紅色警告只會讓人對整個系統失去信任。
-      //    維運要查就看 console 或 window.FORMOSA_DATA_GUARD。
-      if(Object.keys(_FAKE_SUSPECT).length){
-        console.warn('總量異常（未排除，需人工判斷是真的極端事件還是資料出錯）：'
-          + Object.keys(_FAKE_SUSPECT).map(m=>`${MODEL_LABEL[m]||m}：${_FAKE_SUSPECT[m]}`).join('；'));
-      }
-      if(_FAKE_BLOCK.size){
-        console.warn('判定為合成資料、已排除出融合：'
-          + Array.from(_FAKE_BLOCK).map(m=>`${MODEL_LABEL[m]||m}（${_fk.why[m]}）`).join('；'));
-      }
-      //  供維運查核（不顯示在畫面上）
-      window.FORMOSA_DATA_GUARD = {excluded: Array.from(_FAKE_BLOCK),
-                                   why: _fk.why, suspect: _FAKE_SUSPECT,
-                                   totals: _fk.totals};
-    }catch(e){ console.warn('合成資料偵測失敗', e); }
-    try{
-      const _zs = Object.keys(window.ADAPTIVE_BLEND);
-      if(_zs.length) console.log('自適應融合載入：' + _zs.map(z=>
-        z + ' ' + Object.keys((window.ADAPTIVE_BLEND[z].models)||{}).length + ' 模式'
-      ).join('、'));
-    }catch(e){}        // 逐地形×逐模式的近期誤差
+    window.BLEND = d.blend || null;       // FORMOSA 的成員、占比、近期表現（後端算好）
+    if(!window.BLEND) console.warn('這份 data.json 還沒有 FORMOSA 成品（後端更新後的第一輪會補上）');
+    else if(window.BLEND.why) console.warn('本輪不採用的模式：' + Object.entries(window.BLEND.why)
+      .map(([m, w])=>`${MODEL_LABEL[m] || m}（${w}）`).join('；'));
     window.SKILL_PROGRESS = d.skill_progress || null;   // 樣本累積進度
     window.FORECASTER_PRECIP = d.forecaster_precip || {};  // 官方研判雨量區間
     if(Object.keys(window.MODEL_SKILL).length){
       const _z0 = Object.keys(window.MODEL_SKILL)[0];
-      console.log('model_skill 載入：', Object.keys(window.MODEL_SKILL).join('、'),
-        '（融合模式將依此動態加權）');
+      console.log('model_skill 載入：', Object.keys(window.MODEL_SKILL).join('、'));
     }else{
-      console.log('model_skill 尚無資料（融合模式暫以等權重運作，待樣本累積）');
+      console.log('model_skill 尚無資料（待樣本累積）');
     }
     // 區分「欄位不存在（後端未更新）」與「欄位存在但為空（API 無資料）」
     window._dataHasWaveField = Object.prototype.hasOwnProperty.call(d, 'wave_fcst');
@@ -11639,7 +10872,7 @@ async function tryLoadLive(){
     //   ★ 資料一筆都沒有少，只是不再擋住首次繪製。
     // ★ 並行但限流（最多 3 個同時）：完全並行在頻寬吃緊時會互搶，
     //   每個都變慢；完全循序又是七個時間相加。3 個是折衷。
-    //   小檔優先，大檔（rain_hourly 232KB）最後，讓輕量面板先能用。
+    //   小檔優先，大檔最後，讓輕量面板先能用。
     const _auxLimit = (tasks, n)=>{
       let i = 0;
       const run = ()=>{
@@ -11653,67 +10886,17 @@ async function tryLoadLive(){
     };
     window._auxDone = _auxLimit(_replayAux([
       ()=>(async()=>{
-    // ── 逐時觀測雨量（rain_hourly.json，由高頻腳本累積 50 小時）──
-    //   ★ 這是「過去逐時」的唯一資料來源：測站逐時實測，
-    //     讓過去視窗也能做到 1 小時解析度（先前只有逐日觀測）。
+    // ── 逐時實測雨量（rain_town.json：後端每 10 分鐘彙整好的鄉鎮序列，取鄉鎮內最大的那一站）──
+    //   ★ 2026-12-25 以前是下載整包測站資料（約 7 MB）在瀏覽器裡彙整，現在只讀結果。
     try{
-      const hr = await fetch('rain_hourly.json?t=' + Date.now());
+      const hr = await fetch('rain_town.json?t=' + Date.now());
       if(hr.ok){
         const hd = await hr.json();
-        // 後端結構：{hours:[時間鍵], cwa:{時間鍵:{站號:時雨量}}}
-        //   ★ 是測站層級，需先聚合到鄉鎮（取該鄉鎮各站的最大值，
-        //     與警戒判讀一致：局部強降雨才是關鍵，平均會稀釋掉）。
-        const hours = hd.hours || [];
-        const cwa = hd.cwa || {};
-        // ★ rain_hourly.json 的鍵是「站名」不是站號（fetch_qpesums_hourly
-        //   以 out[nm] 寫入）。先前用 st.sid 去對，於是永遠對不到，
-        //   載入後是「0 個鄉鎮」，動畫與過去逐時都拿不到資料。
-        //   改以站名對，並加正規化（去掉 s/w/tp 等後綴）當退路。
-        const NORM = x => String(x || '').trim()
-          .replace(/[sSwWtTpP]+$/, '').replace(/[()（）\s]/g, '');
-        const NAME2TOWN = {}, NORM2TOWN = {};
-        (TOWNSHIPS || []).forEach(t=>{
-          const k = (t.county||'') + (t.township||'');
-          (t.stations || []).forEach(st=>{
-            if(st.name){ NAME2TOWN[st.name] = k; NORM2TOWN[NORM(st.name)] = k; }
-            if(st.sid) NAME2TOWN[st.sid] = k;      // 站號也留著，兩種都能對
-          });
-        });
-        const agg = {}, sum = {}, cnt = {};
-        hours.forEach((hk, hi)=>{
-          const snap = cwa[hk] || {};
-          Object.keys(snap).forEach(sid=>{
-            const k = NAME2TOWN[sid] || NORM2TOWN[NORM(sid)];
-            if(!k) return;
-            if(!agg[k]) agg[k] = new Array(hours.length).fill(null);
-            const v = snap[sid];
-            if(v == null || !isFinite(v)) return;
-            agg[k][hi] = (agg[k][hi] == null) ? v : Math.max(agg[k][hi], v);
-            // ★ 同時累計「面積平均」：
-            //   最大值是「點」的極值，模式 QPF 是「面」的代表值，
-            //   兩者量綱不同。拿最大值去接模式的累積量會系統性高估 ——
-            //   測站多的鄉鎮高估得更凶（這正是「沒有模式報雨的地方
-            //   反而累積雨量最大」的主因）。
-            //   警戒看極值、量看平均，與兩條軌道的分法一致。
-            if(!sum[k]) { sum[k] = new Array(hours.length).fill(0);
-                          cnt[k] = new Array(hours.length).fill(0); }
-            sum[k][hi] += v; cnt[k][hi] += 1;
-          });
-        });
-        const mean = {};
-        Object.keys(sum).forEach(k=>{
-          mean[k] = sum[k].map((sv, i)=> cnt[k][i] ? sv / cnt[k][i] : null);
-        });
-        window.RAIN_HOURLY = agg;
-        window.RAIN_HOURLY_MEAN = mean;
-        window.RAIN_HOURLY_HOURS = hours;
-        const _nst = Object.values(cnt).reduce((a2, c)=>
-          a2 + (c[c.length-1] || 0), 0);
-        console.log(`rain_hourly.json 載入：${Object.keys(agg).length} 個鄉鎮、`
-          + `${hours.length} 小時序列（同時建立 最大值／面積平均 兩套，`
-          + `最近一小時共 ${_nst} 個測站）`);
+        window.RAIN_HOURLY = hd.max || {};
+        window.RAIN_HOURLY_HOURS = hd.hours || [];
+        console.log(`rain_town.json 載入：${Object.keys(window.RAIN_HOURLY).length} 個鄉鎮、${window.RAIN_HOURLY_HOURS.length} 小時序列`);
       }
-    }catch(e){ console.warn('rain_hourly.json 讀取失敗（過去逐時不可用）', e.message); }
+    }catch(e){ console.warn('rain_town.json 讀取失敗（過去逐時不可用）', e.message); }
       })(),
       ()=>(async()=>{
     // ── 雷達1h QPF：獨立讀 radar.json（由每小時腳本寫，與 data.json 分離避免競態）──
@@ -11724,7 +10907,7 @@ async function tryLoadLive(){
       if(rr.ok){
         const rd = await rr.json();
         _radarDt = rd.radar_qpf_time || _radarDt;
-        window._radarQpfTime = _radarDt;      // 供 nowcast 判斷新鮮度
+        window._radarQpfTime = _radarDt;
         const rmap = rd.townships || {};
         let _nr = 0;
         for(const key in rmap){
@@ -11734,6 +10917,13 @@ async function tryLoadLive(){
         console.log('radar.json 載入：', _nr, '個鄉鎮雷達值，時間', _radarDt);
       }
     }catch(e){ console.warn('radar.json 載入失敗（不影響其他）：', e.message); }
+      })(),
+      ()=>(async()=>{
+    // ── FORMOSA 目前這一段的觀測接管（每 10 分鐘由後端算好）──
+    try{
+      const nr = await fetch('formosa_now.json?t=' + Date.now());
+      window.FORMOSA_NOW = nr.ok ? await nr.json() : null;
+    }catch(e){ console.warn('formosa_now.json 載入失敗（沿用主排程的結果）：', e.message); }
       })(),
       ()=>(async()=>{
     // ── ETR2 官方現值：獨立讀 etr2_now.json（由每小時腳本寫）──
@@ -12205,7 +11395,7 @@ function buildFuture1hBtns(){
     o.textContent = `${key}（${WD[d.getDay()]}）`;
     sel.appendChild(o);
   }
-  // ★ 範圍含過去：-48（兩天前）~ +90。負值走 rain_hourly.json 的實測，
+  // ★ 範圍含過去：-48（兩天前）~ +90。負值走 rain_town.json 的實測，
   //   正值走預報。0 代表現在。
   rng.min = -48; rng.max = 90;
   if(_hourIdx == null) rng.value = 1;
@@ -16106,7 +15296,7 @@ function _disasterHits(){
       const d = (t.daily_rain||[])[dayIdx];
       if(d == null) return;
       dispRain = d;
-      // ★ 有逐時觀測（rain_hourly.json，約 47 小時）時，用實測算滾動
+      // ★ 有逐時觀測（rain_town.json，約 47 小時）時，用實測算滾動
       //   1／3／6 小時最大值，精確比對三個注意值。
       //   只能用觀測 —— 過去時段的判定是在回答「實際有沒有下到」，
       //   換成任何模式的逐時值（即使校驗較準）都是以預報取代實測。

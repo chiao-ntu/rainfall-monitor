@@ -867,6 +867,33 @@ def update_hourly_series(now_tpe):
               f"未達前判定端會回『資料不足』而非『未達解除標準』")
 
 
+def write_formosa_now(now_tpe, out_file='formosa_now.json'):
+    """逐時實測的鄉鎮序列（rain_town.json），以及 0–6 小時的觀測接管（formosa_now.json）：
+    已過的小時用測站實測、接下來 1 小時用雷達、其餘用融合預報。
+
+    ★ 2026-12-25 起由這裡算好，網頁直接顯示。算法在 formosa_lead.nowcast()，與主排程同一份。
+      data.json 還是昨天的、或還沒有成品時不寫（網頁就顯示主排程的結果）。"""
+    import formosa_lead as FL
+    read = lambda fn: json.load(open(fn, encoding='utf-8')) if os.path.exists(fn) else None
+    data, z = read(DATA_FILE), read('terrain_zones_official.json')
+    hourly = read(HOURLY_FILE)
+    if data and hourly:
+        s = FL.town_series(data.get('townships') or [], hourly)
+        with open('rain_town.json', 'w', encoding='utf-8') as f:
+            json.dump(s, f, ensure_ascii=False, separators=(',', ':'))
+        print(f"    已寫 rain_town.json：{len(s['max'])} 個鄉鎮 × {len(s['hours'])} 小時")
+    if not data or not data.get('blend') or not z:
+        print("    data.json 還沒有 FORMOSA 成品，本輪略過"); return
+    r = FL.nowcast(data, z.get('zones', z), now_tpe, hourly, read(RADAR_FILE))
+    if not r:
+        print("    data.json 不是今天的，本輪略過"); return
+    with open(out_file, 'w', encoding='utf-8') as f:
+        json.dump(r, f, ensure_ascii=False, separators=(',', ':'))
+    v = list(r['t'].values())
+    print(f"    已寫 {out_file}：第 {r['seg']} 段，已過 {r['hours']} 小時；"
+          f"用到實測 {sum(x[4] is not None for x in v)}、用到雷達 {sum(x[6] is not None for x in v)} 個鄉鎮")
+
+
 def patch_radar_into_data(radar_vals, radar_dt):
     """寫獨立的 radar.json（只有本每小時腳本寫、主腳本不碰）。
     前端載入時併入——兩個 workflow 各寫各檔，永不在 data.json 上撞車。"""
@@ -911,6 +938,12 @@ def main():
         update_hourly_series(now)
     except Exception as e:
         print(f"    逐時快照失敗（不影響 radar.json）：{e}")
+
+    print("FORMOSA 觀測接管...")
+    try:
+        write_formosa_now(now)
+    except Exception as e:
+        print(f"    觀測接管略過（網頁沿用主排程的結果）：{e}")
 
     # ── 颱風路徑與警報單（每小時更新，獨立於雨量流程成敗）──
     print("氣溫／浪高歷史累積...")

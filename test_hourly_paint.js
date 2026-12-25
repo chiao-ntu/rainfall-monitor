@@ -29,17 +29,16 @@ const puppeteer=require('puppeteer');
   const savedMode=mode, savedHour=_hourIdx, savedWin=winKey;
 
   // ── 造一個「6 小時共 12mm」的鄉鎮：無 hourly_ifs → 段內平均 2mm/h ──
-  //   qpf_best 是動態融合值（走 _blendQpf + t._blendCache），
-  //   不能直接塞 t.qpf_best，必須設各模式欄位並清掉快取。
+  //   FORMOSA 讀後端成品 qpf_blend／qpf_warn，一起設定。
   const t=Object.assign({}, TOWNSHIPS[0]);
   const ns=_nowSeg();
   Object.values(MODEL_FIELD).forEach(f=>{ delete t[f]; });
-  delete t._blendCache; delete t._warnCache; delete t._blendKey; delete t._warnKey;
   t.official_segs=[]; t.qpf_cwa=[]; delete t.qpf_radar_1h; delete t.hourly_ifs;
   ['best','ecmwf','gfs','jma','aifs','gc'].forEach(k=>{
     const f=MODEL_FIELD[k]; if(!f) return;
     const a=new Array(64).fill(0); a[ns]=12; t[f]=a;
   });
+  t.qpf_blend=t.qpf_ecmwf.slice(); t.qpf_warn=t.qpf_ecmwf.slice(); window.FORMOSA_NOW=null;
   mode='rain'; _hourIdx=1; winKey='fut1h_1';
 
   const acc=getAccum(t);

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-從 rainfall-monitor 的 index.html 抽出 TOWN_GEO，計算各鄉鎮代表點
+從 FORMOSA 的 index.html 抽出 TOWN_GEO，計算各鄉鎮代表點
 ────────────────────────────────────────────────
 TOWN_GEO 實際上是 GeoJSON FeatureCollection（鄉鎮界多邊形），
 不是現成的 lat/lon 對照表，所以要自己算中心點。
@@ -18,16 +18,19 @@ TOWN_GEO 實際上是 GeoJSON FeatureCollection（鄉鎮界多邊形），
       格式 {"縣市|鄉鎮": {"lat": 24.123456, "lon": 121.456789}, ...}
 """
 import json
+import os
 import re
 import sys
 from collections import Counter
 
 import requests
 
-RAW_URL = "https://raw.githubusercontent.com/chiao-ntu/rainfall-monitor/main/index.html"
+#  在 GitHub Actions 裡用目前的儲存庫名稱（改過名也不必改這裡）
+REPO = os.getenv("GITHUB_REPOSITORY") or "chiao-ntu/formosa"
+RAW_URL = f"https://raw.githubusercontent.com/{REPO}/main/index.html"
 
 print("=" * 70)
-print("抓取 rainfall-monitor/index.html")
+print(f"抓取 {REPO}/index.html")
 print("=" * 70)
 
 try:

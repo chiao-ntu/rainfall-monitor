@@ -16,9 +16,10 @@ Render Cron Job 設定：
   Schedule       3,13,23,33,43,53 * * * *     （每 10 分鐘，與原排程同分鐘）
   Build Command  pip install requests
   Command        python trigger_formosa.py
-  環境變數       GH_TOKEN   fine-grained PAT：只授權 rainfall-monitor 這一個 repo，
+  環境變數       GH_TOKEN   fine-grained PAT：只授權 FORMOSA 這一個 repo，
                             權限只給 Actions: Read and write（其餘一律不給）
-                 GH_REPO    chiao-ntu/rainfall-monitor（可省略，預設即此）
+                 GH_REPO    chiao-ntu/formosa（可省略，預設即此）
+                            ★ 儲存庫改過名也沒關係：每次執行先問 GitHub 現在的名稱（見 resolve_repo）
                  GH_BRANCH  main（可省略）
 
 每次執行做的事（時間一律以臺灣時間判斷，Render 用 UTC 不影響）：
@@ -34,7 +35,8 @@ Render Cron Job 設定：
                generated_at。排程成功不代表網站有更新 —— 12 月 archive/ 長到 9GB，
                排程每輪都成功，但 Pages 部署失敗，網站停在舊資料好幾個小時，
                原本的看門狗完全沒發現。只讀前 400 bytes（Range），不耗流量。
-               環境變數 SITE_URL 可改網址（預設 https://chiao-ntu.github.io/rainfall-monitor/）。
+               網址由儲存庫名稱推得（https://chiao-ntu.github.io/formosa/）；
+               要用別的網址才設環境變數 SITE_URL。
 
 安全：token 只從環境變數讀，任何輸出都不印 token 內容。
 """
@@ -46,7 +48,7 @@ from datetime import datetime, timezone, timedelta
 import requests
 
 GH_TOKEN = os.getenv("GH_TOKEN", "").strip()
-GH_REPO = os.getenv("GH_REPO", "chiao-ntu/rainfall-monitor").strip()
+GH_REPO = os.getenv("GH_REPO", "chiao-ntu/formosa").strip()
 GH_BRANCH = os.getenv("GH_BRANCH", "main").strip()
 
 TPE = timezone(timedelta(hours=8))
@@ -65,8 +67,38 @@ WATCH_LIMIT_MIN = {WF_RAIN: 150, WF_QPE: 45}
 # 網站看門狗：網站上 data.json 的 generated_at 距今超過此分鐘數就報。
 #   主排程每小時一次＋產出到上線約 10–40 分；前端 90 分就顯示「未更新」，這裡取 120 分
 #   （比前端寬，避免單一輪慢一點就報）。
-SITE_URL = os.getenv("SITE_URL", "https://chiao-ntu.github.io/rainfall-monitor/").strip()
+SITE_URL = os.getenv("SITE_URL", "").strip()
 SITE_LIMIT_MIN = 120
+OLD_NAMES = ("chiao-ntu/rainfall-monitor",)      # 改名前後都找得到：查不到 GH_REPO 時改用這裡的名稱再問一次
+
+
+def pages_url(repo):
+    """儲存庫名稱 → GitHub Pages 網址。"""
+    owner, name = repo.split("/", 1)
+    return f"https://{owner}.github.io/{name}/"
+
+
+def resolve_repo(repo=None):
+    """問 GitHub 這個儲存庫現在叫什麼。
+
+    ★ 2026-12-25：儲存庫改名後，用舊名稱觸發 workflow 會失敗（查詢會轉址、觸發不會），
+      所以先用查詢拿到目前的名稱再觸發。查不到就用原本設定的名稱，照常執行。"""
+    repo = repo or GH_REPO
+    for r in (repo, *[x for x in OLD_NAMES if x != repo]):
+        try:
+            x = requests.get(f"{API}/repos/{r}", headers=_headers(), timeout=15)
+            if x.status_code == 200:
+                return x.json().get("full_name") or r
+        except Exception as e:
+            print(f"  [儲存庫] {r} 查詢例外：{type(e).__name__}")
+    return repo
+
+
+def site_url(repo, configured):
+    """要檢查的網址：沒有設定就由儲存庫名稱推得；設定的是改名前的舊網址時換成新的。"""
+    if not configured or configured.rstrip("/") in {pages_url(x).rstrip("/") for x in OLD_NAMES}:
+        return pages_url(repo)
+    return configured
 
 
 def plan(now_tpe):
@@ -211,9 +243,14 @@ def site_age_min(now_utc):
 
 
 def main():
+    global GH_REPO, SITE_URL
     if not GH_TOKEN:
         print("[ERROR] 缺少 GH_TOKEN 環境變數")
         return 1
+    set_as, GH_REPO = GH_REPO, resolve_repo()
+    SITE_URL = site_url(GH_REPO, SITE_URL)
+    if GH_REPO != set_as:
+        print(f"  [儲存庫] {set_as} 現在的名稱是 {GH_REPO}，網站 {SITE_URL}")
     now_utc = datetime.now(timezone.utc)
     now_tpe = now_utc.astimezone(TPE)
     wfs = plan(now_tpe)

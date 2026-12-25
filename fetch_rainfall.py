@@ -2089,6 +2089,7 @@ def apply_official_etr2(out_towns, now_tpe, history=None):
                     _d = datetime.strptime(_hk, '%Y-%m-%dT%H')
                 except Exception:
                     continue
+                _d -= timedelta(hours=1)          # 鍵「T06」記的是 05–06 時的雨量，屬於 00–06 這一段
                 _sk = _d.replace(hour=(_d.hour // 6) * 6).strftime('%Y-%m-%dT%H')
                 for _st, _v in (_row or {}).items():
                     if _v is None: continue
@@ -2364,13 +2365,42 @@ def get_daily_rain_array(sid, history, now_tpe, days=15):
         for i in range(days)
     ]
 
-def enrich_stations_with_etr2(excel_stations, obs, all_stations, alert_val):
+STN_NEAR_KM = 30.0          # 代表站在鄰近鄉鎮時，最遠找到這個距離（同名的站取最近的）
+_STN_INDEX = {}             # id(all_stations) → {站名: [站號]}
+
+
+def _station_elsewhere(name, all_stations, center):
+    """代表站不在本鄉鎮（邊界鄉鎮常見）→ 到全臺測站裡找同名、離本鄉鎮最近的一站。找不到回 None。"""
+    if not center or center[0] is None:
+        return None
+    ix = _STN_INDEX.get(id(all_stations))
+    if ix is None:
+        _STN_INDEX.clear()
+        ix = _STN_INDEX[id(all_stations)] = {}
+        for sid, v in (all_stations or {}).items():
+            for k in {(v.get('name') or '').strip(), _stn_key(v.get('name'))}:
+                if k:
+                    ix.setdefault(k, []).append(sid)
+    best = None
+    for sid in ix.get(name) or ix.get(_stn_key(name)) or []:
+        v = all_stations[sid]
+        if v.get('lat') and v.get('lng'):
+            km = math.hypot((v['lat'] - center[0]) * 110.8, (v['lng'] - center[1]) * 102.0)
+            if km <= STN_NEAR_KM and (best is None or km < best[0]):
+                best = (km, sid)
+    return best and best[1]
+
+
+def enrich_stations_with_etr2(excel_stations, obs, all_stations, alert_val, center=None, daily_of=None):
     """
     把 Excel 靜態表的測站清單跟即時觀測站資料做站名比對
     比對策略（依序嘗試）：
       1. 精確比對
       2. 正規化比對：去除 s/w/S/W/(1)/(2) 等後綴
       3. 部分包含比對：其中一邊包含另一邊的核心名稱
+      4. 本鄉鎮找不到 → 全臺同名站裡離本鄉鎮（center）最近、30 公里內的那一站，日雨量用 daily_of(站號) 取
+    ★ 2026-12-25 根因修正：對不到站時日雨量留空。原本填 15 個 0，等於宣告「這個站沒下雨」——
+      線上 1,300 多筆裡有 512 筆這樣，例如淡水區的貴子坑顯示 0 mm，實際下了 24 mm。
     """
     import re as _re
     station_etr2  = obs.get('station_etr2', {})
@@ -2385,7 +2415,11 @@ def enrich_stations_with_etr2(excel_stations, obs, all_stations, alert_val):
         return [{'name': st.get('name',''), 'sid': '', 'lat': None, 'lng': None,
                  'elev': None, 'alert_val': st.get('alert_val'),
                  'village': st.get('village',''), 'etr2': None, 'etr2_pct': None,
-                 'daily_rain': [0.0]*15} for st in excel_stations]
+                 'daily_rain': []} if not (_sid := _station_elsewhere((st.get('name') or '').strip(), all_stations, center)) else
+                {'name': st.get('name',''), 'sid': _sid, 'lat': all_stations[_sid].get('lat'), 'lng': all_stations[_sid].get('lng'),
+                 'elev': all_stations[_sid].get('alt') if all_stations[_sid].get('alt') is not None else (STATION_ELEV or {}).get(_sid),
+                 'alert_val': st.get('alert_val'), 'village': st.get('village',''), 'etr2': None, 'etr2_pct': None,
+                 'daily_rain': daily_of(_sid) if daily_of else []} for st in excel_stations]
 
     def normalize(name):
         """去除常見後綴：機構代碼(s/w/S/W)、序號((1)/(2)/1/2)、空白"""
@@ -2432,6 +2466,9 @@ def enrich_stations_with_etr2(excel_stations, obs, all_stations, alert_val):
                     sid = cwa_sid
                     break
 
+        far = None
+        if not sid:
+            far = sid = _station_elsewhere(name, all_stations, center)
         if not sid:
             unmatched.append(name)
 
@@ -2449,7 +2486,7 @@ def enrich_stations_with_etr2(excel_stations, obs, all_stations, alert_val):
         #   顯示時會變成 0 或 1 這種無意義的數字。
         etr2_pct = (round(etr2_val / alert_val * 100, 1)
                     if (etr2_val is not None and alert_val and alert_val > 0) else None)
-        daily    = station_daily.get(sid, [0.0]*15) if sid else [0.0]*15
+        daily    = (daily_of(sid) if daily_of else []) if far else station_daily.get(sid, []) if sid else []
         # ★ 帶上座標與海拔：供前端做「海拔 vs 雨量」散佈圖與測站底圖著色。
         #   海拔查自 station_elev.json（由 20m DTM 離線產生，見 build_station_elev.py）。
         _sinfo = (all_stations or {}).get(sid) or {}
@@ -3470,6 +3507,17 @@ def _om_series(hourly, var, model, n_models):
     return a or []
 
 
+def _om_slots(a):
+    """Open-Meteo 逐時雨量「時刻 T 的值＝前一小時的累積」→ 改成「第 h 格＝h 時到 h+1 時」。
+
+    ★ 2026-12-25 根因修正：原本直接拿 00–05 時的值當作 00–06 時這一段，實際加總的是前一天 23 時到 05 時，
+      所有模式的 6 小時段與日雨量都早了 1 小時，和官方日雨量（00–24 時）對不齊。
+      50 份存檔以 ECMWF 驗證：對齊後第 1–3 天的平均誤差都變小。
+      在讀進來的這一刻就對齊，後面的 6 小時段、逐時、警特報、昨日回算用的都是同一個時間定義。
+      序列的最後一小時因此沒有值（留空，不補）。"""
+    return list(a[1:]) + [None] if a else []
+
+
 def _om_bulk(townships, models, extra=None, days=16):
     """一個請求抓多個模式 → [(townships 索引, {模式: 逐時雨量})]；失敗回 None。
     模式名不被接受時（上游改名或停用），改成逐個模式抓，壞的那個跳過，其他照常。"""
@@ -3492,7 +3540,7 @@ def _om_bulk(townships, models, extra=None, days=16):
     out = []
     for i, loc in enumerate(data[:len(townships)]):
         h = loc.get('hourly') or {}
-        out.append((i, {m: _om_series(h, 'precipitation', m, len(models)) for m in models}))
+        out.append((i, {m: _om_slots(_om_series(h, 'precipitation', m, len(models))) for m in models}))
     return out
 
 
@@ -4304,7 +4352,7 @@ def fetch_ensemble_ratios(townships):
         members = []
         for k, v in hourly.items():
             if k.startswith('precipitation') and isinstance(v, list):
-                members.append([x if x is not None else 0.0 for x in v])
+                members.append([x if x is not None else 0.0 for x in _om_slots(v)])
         if len(members) < 10:
             continue
         # 段數：以最短成員長度為準（15天=60段；不足則有多少算多少）
@@ -4843,13 +4891,15 @@ def _obs_max_hourly_yday(ser, station_names, now_tpe):
     cwa = ser.get('cwa') or {}
     if not hrs or not cwa:
         return None
-    yday = (now_tpe - timedelta(days=1)).strftime('%Y-%m-%d')
+    #  鍵「T14」記的是 13–14 時的雨量 → 昨天整天＝昨天 T01 … 今天 T00
+    _d0 = now_tpe.replace(hour=0, minute=0, second=0, microsecond=0)
+    yday = {(_d0 - timedelta(hours=k)).strftime('%Y-%m-%dT%H') for k in range(24)}
     keys = [n for n in (station_names or []) if n]
     if not keys:
         return None
     best = None
     for hk in hrs:
-        if not str(hk).startswith(yday):
+        if str(hk) not in yday:
             continue
         rec = cwa.get(hk) or {}
         if not rec:
@@ -5141,7 +5191,7 @@ def archive_map_snapshot(output, now_tpe, map_dir=None, extra=None):
     if st == 'written':
         snap = {k: v for k, v in output.items() if k not in ARCHIVE_MAP_DROP}
         if extra:
-            snap['townships'] = [{**t, **{f: v[i] for f, v in extra.items()}}
+            snap['townships'] = [{**t, **{f: v[i] for f, v in extra.items() if v[i] is not None}}
                                  for i, t in enumerate(output.get('townships') or [])]
         raw = json.dumps(snap, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
         fn = stem + '.json.gz'
@@ -5149,7 +5199,8 @@ def archive_map_snapshot(output, now_tpe, map_dir=None, extra=None):
             f.write(gzip.compress(raw, 9, mtime=0))
         maps[stem] = {'date': now_tpe.strftime('%Y-%m-%d'), 'slot': f'{h:02d}:30',
                       'generated_at': str(gen)[:16], 'file': fn,
-                      'kb': os.path.getsize(os.path.join(map_dir, fn)) // 1024}
+                      'kb': os.path.getsize(os.path.join(map_dir, fn)) // 1024,
+                      **({'blend': 1} if output.get('blend') else {})}
     # 依時次保留天數清理
     for k in list(maps):
         try:
@@ -5189,7 +5240,9 @@ def _formosa_extra(output, now_tpe):
         with open(TERRAIN_FILE, encoding='utf-8') as f:
             z = json.load(f)
         z = z.get('zones', z) if isinstance(z, dict) else {}
-        return {'qpf_formosa': FL.to_lists(FL.formosa_blend(output, z))}
+        #  成品 qpf_blend 已在 output 裡。校驗要用「不含實測剔除」的版本，只有不同的鄉鎮才另存一份（省空間）
+        a = FL.to_lists(FL.formosa_blend(output, z))
+        return {'qpf_formosa': [None if x == t.get('qpf_blend') else x for x, t in zip(a, output['townships'])]}
     except Exception as e:
         print(f"  FORMOSA 融合結果未能附進快照：{e}")
         return None
@@ -5232,6 +5285,52 @@ def archive_map_backfill(now_tpe, archive_dir=None, map_dir=None):
         if archive_map_snapshot(d, t_run, map_dir) == 'written':
             n += 1
         d = None
+    return n
+
+
+def archive_maps_finish(now_tpe, map_dir=None, budget_s=240):
+    """舊的地圖回看快照沒有成品（當時由網頁自己算）→ 用「當時的算法與權重」補算後寫回。回傳補了幾份。
+
+    ★ 2026-12-25 起網頁只顯示後端算好的結果，回看也一樣；補算結果與當時網頁顯示的相同。
+      一輪最多做 budget_s 秒，沒做完的下一輪接著做；全部補完之後這裡不再做任何事。"""
+    import gzip
+    map_dir = map_dir or ARCHIVE_MAP_DIR
+    idx_p = os.path.join(map_dir, 'index.json')
+    try:
+        import formosa_lead as FL
+        with open(idx_p, encoding='utf-8') as f:
+            idx = json.load(f)
+        with open(TERRAIN_FILE, encoding='utf-8') as f:
+            z = json.load(f)
+        z = z.get('zones', z)
+    except Exception:
+        return 0
+    t0, n = time.time(), 0
+    for stem in sorted(idx.get('maps') or {}, reverse=True):         # 由新到舊：最近的回看先可用
+        e = idx['maps'][stem]
+        if e.get('blend'):
+            continue
+        if time.time() - t0 > budget_s:
+            break
+        p = os.path.join(map_dir, e.get('file') or '')
+        try:
+            with gzip.open(p, 'rt', encoding='utf-8') as f:
+                d = json.load(f)
+            if not d.get('blend'):
+                g = _tpe_naive(d.get('generated_at')) or datetime.strptime(stem, '%Y%m%d%H')
+                if not FL.finalize(d, z, g + timedelta(minutes=1))[0]:
+                    raise RuntimeError('沒有可用的模式')
+                raw = json.dumps(d, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+                with open(p + '.tmp', 'wb') as f:
+                    f.write(gzip.compress(raw, 9, mtime=0))
+                os.replace(p + '.tmp', p)
+                n += 1
+            e['blend'], e['kb'] = 1, os.path.getsize(p) // 1024
+        except Exception as ex:
+            print(f"    回看快照 {stem} 補算未完成（保留原檔）：{ex}")
+    if n:
+        with open(idx_p, 'w', encoding='utf-8') as f:
+            json.dump(idx, f, ensure_ascii=False, separators=(',', ':'))
     return n
 
 
@@ -8426,7 +8525,8 @@ def main():
             'maxh_ecmwf': maxh_ecmwf,
             'maxh_gfs':   maxh_gfs,
             'obs_6h':[0.0]*8,
-            'stations':  enrich_stations_with_etr2(info.get('stations', []), obs, stations, alert_v),
+            'stations':  enrich_stations_with_etr2(info.get('stations', []), obs, stations, alert_v, (lat, lng),
+                            lambda _s: get_daily_rain_array(_s, history, now_tpe) if _s in history else []),
             'daily_rain': _daily_rain_or_qpesums(obs, county, township, qp_daily),  # 觀測優先，無測站改用QPESUMS
         })
 
@@ -9074,6 +9174,21 @@ def main():
         print('  鄉鎮地形倍率：' + FL.prepare(output, _tz.get('zones', _tz)))
     except Exception as e:
         print(f'  鄉鎮地形倍率略過：{e}')
+    #  ★ 成品：兩條軌道、強／弱降雨、各模式占比都在這裡算好，網頁只負責顯示
+    _n_blend = 0
+    try:
+        import formosa_lead as FL
+        _aux = {}
+        for _fn in ('rain_hourly.json', 'radar.json'):
+            try:
+                with open(_fn, encoding='utf-8') as _f:
+                    _aux[_fn] = json.load(_f)
+            except Exception:
+                _aux[_fn] = None
+        _n_blend, _why = FL.finalize(output, _tz.get('zones', _tz), now_tpe, _aux['rain_hourly.json'], _aux['radar.json'])
+        print('  FORMOSA 成品：' + _why)
+    except Exception as e:
+        print(f'  ⚠ FORMOSA 成品未能產出：{e}')
     output['geo_v'] = 2          # 2＝旗津、口湖座標已更正，遠方離島測站不計入鄉鎮雨量
     output['om_v'] = OM_FORMAT_V      # 2＝模式預報長度之外留空（舊資料是假的 0）
     # ★ 2026-12-14：各模式這一輪用的是哪一報（新報全量抓／同一報沿用／抓不到沿用上一報／凍結）。
@@ -9138,6 +9253,9 @@ def main():
         _abort.append(f"ETR2 鄉鎮數過低：{_cur_etr2}（靜態表 {_static_n}）")
     if not stations:
         _abort.append("本輪未取得任何觀測站資料")
+    #  網頁不再自己算融合：成品沒算出來時保留前一輪，不讓 FORMOSA 圖層變成空白
+    if _n_blend < 300:
+        _abort.append(f"FORMOSA 成品只有 {_n_blend} 個鄉鎮")
     # PoP 覆蓋率（正常 700+；逐縣市部分失敗時會明顯偏低）
     if len(pop3d) and len(pop3d) < 300:
         _abort.append(f"PoP 覆蓋率過低：{len(pop3d)} 鄉鎮")
@@ -9202,6 +9320,9 @@ def main():
         if _ms:
             print(f"  地圖回看快照（{now_tpe.hour:02d}:30 時次）：" +
                   ('已寫入' if _ms == 'written' else '本時次已有更接近 :30 的一輪，保留原檔'))
+        _nf = archive_maps_finish(now_tpe)
+        if _nf:
+            print(f"  地圖回看快照：{_nf} 份舊快照補上融合成品")
         _roll, _perm = archive_total_mb()
         if _roll > ARCHIVE_BUDGET_MB:
             print(f"  [容量] archive/ 會輪替的部分 {_roll:.1f}MB 超過預算 {ARCHIVE_BUDGET_MB}MB"

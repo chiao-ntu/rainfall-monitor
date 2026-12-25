@@ -19,7 +19,7 @@ import json, os, re, sys, time, hashlib, datetime
 import urllib.request, urllib.parse, urllib.error
 
 OUT = os.path.join('opendata', 'raw')
-UA = 'Mozilla/5.0 (FORMOSA rainfall monitor; +https://github.com/chiao-ntu/rainfall-monitor)'
+UA = 'Mozilla/5.0 (FORMOSA; +https://github.com/chiao-ntu/formosa)'
 
 # ── data.gov.tw 資料集（編號：用途）──────────────────────────────
 DATAGOV = {

@@ -1,7 +1,7 @@
 // 預報校驗獨立頁 verify.html（2026-12-24）
 //
 // 守住：
-//   ① 模式名稱、排除清單與 index.html 一致（兩個檔各有一份，漏改一邊就對不起來）
+//   ① 模式名稱與 index.html 一致、排除清單與後端一致（兩個檔各有一份，漏改一邊就對不起來）
 //   ② 首頁不下載校驗資料；校驗頁只讀 archive/verify/ 與 verify.json，不讀 data.json
 //   ③ 共同樣本固定：勾選、取消模式只會多一條、少一條線，其他數值一個都不變
 //   ④ 雨量、門檻、指標、範圍、期間、降雨型態、圖的種類都有作用；分數等於由原始統計直接計算的結果
@@ -22,9 +22,9 @@ const blk = s => /const BLEND_BLOCK = new Set\((\[[^\]]*\])\)/.exec(s)[1].replac
 
 const A = obj(idx, 'MODEL_LABEL'), B = obj(ver, 'MODEL_LABEL');
 ok(Object.keys(B).every(k=>A[k] === B[k]), '①模式名稱與首頁一致' + Object.keys(B).filter(k=>A[k] !== B[k]).map(k=>` ${k}`));
-ok(blk(idx) === blk(ver), '①排除清單與首頁一致');
+ok(blk(ver) === "['cma','icon']" && !/BLEND_BLOCK/.test(idx), '①首頁不再自帶排除清單（用後端給的）');
 const py = fs.readFileSync('fetch_rainfall.py', 'utf8');
-ok(/ADAPT_BLOCK = \('cma', 'icon'\)/.test(py) && /BLOCK = \('cma', 'icon'\)/.test(fs.readFileSync('formosa_lead.py', 'utf8')), '①排除清單與後端兩支程式一致');
+ok(/ADAPT_BLOCK = \('cma', 'icon'\)/.test(py) && /BLOCK = \('cma', 'icon'\)/.test(fs.readFileSync('formosa_lead.py', 'utf8')), '①校驗頁的排除清單與後端兩支程式一致');
 
 (async()=>{
   let hide = new Set(), reqs = [], fake = {};

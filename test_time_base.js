@@ -53,7 +53,8 @@ if(_EXEC) _LAUNCH.executablePath=_EXEC;
     for(let H=10; H<=20; H++){
       if(H===15) continue;                       // 刻意缺一小時
       const d=new Date(day); d.setHours(H,0,0,0);
-      hours.push(hk(d)); vals.push(H);           // 值＝該小時，方便驗證對位
+      const e=new Date(d.getTime()+3600e3);       // 鍵＝那一小時結束的整點
+      hours.push(hk(e)); vals.push(H);           // 值＝該小時，方便驗證對位
     }
     window.RAIN_HOURLY_HOURS=hours;
     window.RAIN_HOURLY={'宜蘭縣南澳鄉':vals.slice()};

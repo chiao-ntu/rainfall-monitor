@@ -115,4 +115,23 @@ out = buf.getvalue()
 ok(rc == 1 and '網站（Pages 部署）' in out and 'pages build and deployment' in out,
    '排程都正常、網站資料已 300 分 → 非 0 結束並指出是 Pages 部署（12 月這次原看門狗沒抓到的情況）')
 T.datetime = FDT; now = datetime(2026, 11, 8, 11, 47, tzinfo=timezone.utc)
+
+# ── 儲存庫改名（2026-12-25）：不管 Render 設的是新名稱、舊名稱或沒設，都要觸發到現在的儲存庫 ──
+class RJ:
+    def __init__(s, code, j=None): s.status_code = code; s._j = j or {}; s.text = ''
+    def json(s): return s._j
+def renamed(alive):                       # alive：GitHub 認得的名稱（舊名稱會轉到目前的名稱）
+    def g(url, headers=None, timeout=None, params=None, stream=False):
+        n = url.split('/repos/')[-1]
+        return RJ(200, {'full_name': alive[n]}) if n in alive else RJ(404)
+    return g
+OLD, NEW = 'chiao-ntu/rainfall-monitor', 'chiao-ntu/formosa'
+T.requests.get = renamed({OLD: OLD})
+ok(T.resolve_repo(NEW) == OLD, '還沒改名、程式已經是新名稱 → 自動用目前的舊名稱')
+T.requests.get = renamed({OLD: NEW, NEW: NEW})
+ok(T.resolve_repo(OLD) == NEW and T.resolve_repo(NEW) == NEW, '改名後，Render 還設著舊名稱 → 自動換成新名稱')
+T.requests.get = renamed({})
+ok(T.resolve_repo('a/b') == 'a/b', '查不到 → 照原本的設定執行')
+ok(T.site_url(NEW, '') == 'https://chiao-ntu.github.io/formosa/' == T.site_url(NEW, 'https://chiao-ntu.github.io/rainfall-monitor/')
+   and T.site_url(NEW, 'https://example.org/x/') == 'https://example.org/x/', '要檢查的網址跟著名稱走；自訂網址不動')
 print('ALL PASS' if not fails else f'{fails} FAIL'); sys.exit(1 if fails else 0)

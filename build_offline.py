@@ -26,7 +26,7 @@ TPE = timezone(timedelta(hours=8))
 
 # 前端會 fetch 的資料檔（缺的自動略過）
 DATA_FILES = [
-    'data.json', 'radar.json', 'rain_hourly.json', 'etr2_now.json',
+    'data.json', 'radar.json', 'rain_town.json', 'etr2_now.json', 'formosa_now.json',
     'model_skill.json', 'obs_history.json',
     'landslide_warning_stations.json', 'town_polys.json',
     'terrain_zones_official.json', 'coastal_towns.json',

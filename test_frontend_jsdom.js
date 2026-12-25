@@ -3136,42 +3136,17 @@ console.log('\n=== ETR2／風險／警特報 tooltip 亦須完整 ===');
 
 
 console.log('\n=== 融合模式 CMPF ===');
-if (need('_blendQpf') && need('_skillOf') && need('_blendSpread')) {
+if (need('_fmArr') && need('_blendSpread')) {
+  //  融合數值由後端產出（test_formosa_product.py）；這裡只驗網頁怎麼用成品
   const mk = v => new Array(60).fill(v);
   setLex(`TMAP['南投縣仁愛鄉'] = Object.assign(TMAP['南投縣仁愛鄉']||{}, {
-      county:'南投縣', township:'仁愛鄉',
+      county:'南投縣', township:'仁愛鄉', qpf_blend: ${JSON.stringify(mk(17))}, qpf_warn: ${JSON.stringify(mk(28))},
       qpf_best: ${JSON.stringify(mk(99))}, qpf_ecmwf: ${JSON.stringify(mk(10))},
       qpf_gfs: ${JSON.stringify(mk(20))}, qpf_jma: ${JSON.stringify(mk(30))}, qpf_icon: ${JSON.stringify(mk(40))}});
-    window.MODEL_SKILL = {}; window._dataGenAt='t1';`);
+    window.BLEND = {v:4, skip:['cma','icon'], members:{'山區':['ecmwf','gfs','jma']}}; window.FORMOSA_NOW = null; window._dataGenAt='t1';`);
   const t = getLex("TMAP['南投縣仁愛鄉']");
-
-  // 無樣本 → 等權重（10+20+30）/3 = 20；best（＝ECMWF 的重複）與 ICON（排除名單）不得參與
-  const eq = G._blendQpf(t);
-  console.log(`   無樣本（等權重）：${eq[0]} mm`);
-  chk('★樣本不足退回等權重', eq[0], 20);
-
-  // 有樣本 → MAE 小者權重高、且套用偏差校正
-  setLex(`window.MODEL_SKILL = {'山區': {
-      ecmwf: {short:{bias:1.5, mae:10, n:30}},
-      gfs:   {short:{bias:1.0, mae:50, n:30}},
-      jma:   {short:{bias:1.0, mae:50, n:30}},
-      icon:  {short:{bias:1.0, mae:50, n:30}}}};
-    window._dataGenAt='t2';`);
-  const sk = G._skillOf(t, 'ecmwf');
-  console.log(`   ecmwf 在山區：偏差比 ${sk.bias}、MAE ${sk.mae}、n=${sk.n}`);
-  chk('取得地形別表現', sk.zone, '山區');
-  chk('偏差比正確', sk.bias, 1.5);
-  const w = G._blendQpf(t);
-  console.log(`   加權後：${w[0]} mm（ecmwf 校正後 15、MAE最小權重最高）`);
-  chk('★MAE 小者權重高（結果偏向 ecmwf 的校正值）', w[0] < 20, true);
-  chk('★已套用偏差校正（>10 原值）', w[0] > 10, true);
-
-  // 偏差限幅：極端值不得放大過頭
-  setLex(`window.MODEL_SKILL = {'山區': {ecmwf:{short:{bias:9.0, mae:5, n:30}}}};
-    window._dataGenAt='t3';`);
-  const cap = G._blendQpf(t);
-  console.log(`   極端偏差比 9.0 → ${cap[0]} mm（限幅 2.0 內）`);
-  chk('★偏差校正有限幅', cap[0] <= 10 * 2.0 + 30, true);
+  chk('★量的軌道＝成品', G._fmArr(t)[0], 17);
+  chk('★警戒軌道＝成品', G._fmArr(t, 'warn')[0], 28);
 
   // 離散度 → 信心度
   const sp = G._blendSpread(t, 0, 3);
@@ -3204,9 +3179,6 @@ if (need('_blendQpf') && need('_skillOf') && need('_blendSpread')) {
   const src = fs.readFileSync('index.html', 'utf8');
   chk('提供融合按鈕', /id="mBlend"/.test(src), true);
   chk('setModel 支援 blend', /blend:'mBlend'/.test(src), true);
-  chk('★標明為自訂名稱非既有標準', /本系統的 CMPF 為自訂名稱，非既有標準術語/.test(src), true);
-  chk('★不強制夾回官方區間', /但不強制夾回/.test(src), true);
-  chk('結果有快取', /t\._blendCache/.test(src), true);
   setLex("window.MODEL_SKILL={}; window.FORECASTER_PRECIP={};");
 }
 
@@ -3233,9 +3205,9 @@ if (need('renderBlendDetail')) {
       county:'南投縣', township:'仁愛鄉',
       qpf_best: ${JSON.stringify(mk(10))}, qpf_ecmwf: ${JSON.stringify(mk(20))},
       qpf_gfs: ${JSON.stringify(mk(30))}, qpf_icon: ${JSON.stringify(mk(40))}});
-    window.MODEL_SKILL = {'山區': {
-      ecmwf: {short:{bias:1.5, mae:10, n:30}},
-      gfs:   {short:{bias:1.0, mae:50, n:30}}}};
+    window.BLEND = {v:4, members:{'山區':['ecmwf','gfs','jma']}, mix:{'山區':Array(16).fill({ecmwf:50, gfs:30, jma:20})}, cwa:{'山區':Array(16).fill(33)},
+      skill:{'山區':{ecmwf:[1.5, 10, 30], gfs:[1.0, 50, 30]}}};
+    TMAP['南投縣仁愛鄉'].qpf_blend = ${JSON.stringify(mk(17))}; TMAP['南投縣仁愛鄉'].qpf_warn = ${JSON.stringify(mk(28))};
     window.FORECASTER_PRECIP = {'24h': {title:'測試事件', areas:
       {'南投縣': {mountain:{lo:150, hi:250}}}}};
     forecastModel='blend'; segFrom=0; segTo=3; window._dataGenAt='b1';`);
@@ -3259,38 +3231,7 @@ if (need('renderBlendDetail')) {
   G.renderBlendDetail(t);
   chk('★非融合模式隱藏面板',
       getLex("document.getElementById('sec-blend').style.display"), 'none');
-  // 無樣本時提示累積中
-  setLex("forecastModel='blend'; window.MODEL_SKILL={};");
-  G.renderBlendDetail(t);
-  chk('★無樣本時提示累積中',
-      /樣本累積中/.test(getLex("document.getElementById('blend-detail').innerHTML")), true);
   setLex("forecastModel='best'; window.MODEL_SKILL={}; window.FORECASTER_PRECIP={};");
-}
-
-
-console.log('\n=== 融合須尊重官方值覆蓋段 ===');
-if (need('_blendQpf')) {
-  const mk = v => new Array(60).fill(v);
-  setLex(`TMAP['南投縣仁愛鄉'] = Object.assign(TMAP['南投縣仁愛鄉']||{}, {
-      county:'南投縣', township:'仁愛鄉',
-      qpf_best: ${JSON.stringify(mk(10))}, qpf_ecmwf: ${JSON.stringify(mk(20))},
-      qpf_gfs: ${JSON.stringify(mk(30))}, qpf_icon: ${JSON.stringify(mk(40))},
-      qpf_cwa: ${JSON.stringify(mk(99))}, official_segs: [0, 1, 2]});
-    window.MODEL_SKILL = {}; window._dataGenAt='off1';`);
-  const t = getLex("TMAP['南投縣仁愛鄉']");
-  const b = G._blendQpf(t);
-  console.log(`   官方段[0-2]：${b[0]}/${b[1]}/${b[2]}　非官方段[3]：${b[3]}`);
-  chk('★官方段直接採用官方值', b[0], 99);
-  chk('官方段不做加權', b[2], 99);
-  chk('★非官方段仍走加權', b[3], 25);
-
-  const src = fs.readFileSync('index.html', 'utf8');
-  chk('說明為何不加權', /加權等於自己跟自己平均，沒有意義/.test(src), true);
-  chk('明細標示官方段', /本視窗有 \$\{nOff\} 段採用官方值/.test(src), true);
-  const py = fs.readFileSync('fetch_rainfall.py', 'utf8');
-  chk('後端輸出 official_segs', /'official_segs': _official_segs/.test(py), true);
-  chk('★說明颱風格點會覆蓋四模式', /四個模式被寫成同一個數值/.test(py), true);
-  setLex("window.MODEL_SKILL={};");
 }
 
 
@@ -3426,7 +3367,6 @@ console.log('\n=== 情境編輯器支援融合 ===');
   chk('不再叫「綜合」', /best:'綜合'/.test(src), false);
   chk('★融合為動態計算（非後端欄位）',
       /融合是動態計算，沒有對應的後端欄位/.test(src), true);
-  chk('情境沿用融合快取', /rule\.model === 'blend'[\s\S]{0,200}t\._blendCache/.test(src), true);
   const labels = getLex('SCN_MODEL_LABEL');
   console.log(`   情境模式：${Object.values(labels).join('、')}`);
   chk('選項齊全', Object.keys(labels).length, 9);

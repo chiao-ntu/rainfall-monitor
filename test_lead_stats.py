@@ -226,7 +226,7 @@ g_, b_, n_ = (FL.lead_factors(x)[0] for x in (good, badd, {}))
 check(n_['wrf'][0] == FL.WRF_PRIOR[0] and g_['wrf'][0] > n_['wrf'][0] and b_['wrf'][0] == 0, f"沒成績 ×{n_['wrf'][0]}、成績好 ×{g_['wrf'][0]}、成績差 ×{b_['wrf'][0]}（退出）")
 check(g_['ecmwf'] == b_['ecmwf'], 'WRF 的好壞不影響其他模式彼此的比較')
 one = {m: np.full((4, 64), v) for m, v in (('ecmwf', 4.0), ('gfs', 4.0), ('wrf', 40.0))}; Z4 = np.array(['山區'] * 4); ab4 = {'山區': {'models': {'ecmwf': 1, 'gfs': 1}}}
-mix = lambda w: FL.blend_raw(one, None, Z4, ab4, w, [1.0] * 16)[0, 0]
+mix = lambda w: FL.blend_raw(one, None, Z4, ab4, w, [1.0] * 16)[0][0, 0]
 check(mix({'wrf': [2.0] * 16}) > 4 and mix({'wrf': [0.0] * 16}) == 4 and mix({}) == 4, '倍率 0、或舊快照沒有這個鍵 → 完全不參與')
 
 print('⑪ 座標與測站歸屬')
