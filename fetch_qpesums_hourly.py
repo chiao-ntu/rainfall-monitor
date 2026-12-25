@@ -320,8 +320,8 @@ def fetch_cwa_hourly():
                 f = float(v)
             except (TypeError, ValueError):
                 continue
-            # CWA 缺值為 -998/-999；'T' 微量等非數值已在上面被跳過
-            return None if f < -90 else max(0.0, f)
+            #  官方定義：-98＝連續 6 小時無降水 → 0；-99＝缺值或異常 → 沒有資料（X、T 等非數值已在上面跳過）
+            return 0.0 if round(f) in (-98, -998) else None if f < -90 else max(0.0, f)
         return None
     out, rows = {}, []
     try:

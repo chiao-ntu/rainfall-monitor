@@ -1,7 +1,14 @@
-FORMOSA 2026-12-25 測站修正
-把裡面的檔案拖到 repo 根目錄上傳即可，主排程會自動先跑一次。
+FORMOSA 2026-12-25 官方實測與歷史預報
+解壓縮後，把所有檔案（含 archive 資料夾）一起拖到 repo 根目錄上傳。不需要動 .github。
 
-修改  fetch_qpesums_hourly.py　— 同名、不同地點的測站各存一份，不再互相覆蓋
-修改  fetch_rainfall.py　— 潛勢溪流與大規模崩塌改取自己那一站的近 1–3 小時雨量；其他 209 個鄉鎮的測站補上雨量、座標、海拔；警戒表截斷的站名對得到
-修改  formosa_lead.py　— 鄉鎮逐時實測認得截斷的站名
-新增  test_same_name.py　— 測試：用真實測站清單逐條檢查 1,750 條潛勢溪流
+修改  fetch_rainfall.py　— 缺測不再寫成 0；昨日雨量改用官方日界線；無測站鄉鎮的鄰近內插修正
+修改  fetch_qpesums_hourly.py　— 逐時雨量的缺測代碼與上面同一個定義
+修改  ncdr_obs.py　— 有氣象署官方值的測站以氣象署為準，NCDR 只補其他單位的站
+修改  probe_api_latency.py　— 每小時順便呼叫歷史預報補抓與系集留存
+新增  obs_official.py　— 讀取官方逐日雨量
+新增  archive/obs/cwa_daily.npz　— 氣象署 CODiS 官方逐日雨量，941 站，2024-01-01 至 2026-12-23
+新增  hist_fc.py　— 夜間補抓 2024 年起的歷史預報；每天留存四套系集 197 個成員
+修改  test_day_finalize.py　— 測試：日界線、缺測、官方檔
+新增  test_hist_fc.py　— 測試：歷史預報與系集
+
+停用歷史預報：在根目錄放一個檔名為 hist_stop 的檔案。

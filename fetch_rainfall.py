@@ -1867,6 +1867,28 @@ def is_remote_station(st):
 
 
 # ── 觀測站 ────────────────────────────────────────
+def cwa_rain(v):
+    """氣象署雨量欄位 → mm；沒有資料回 None。
+
+    官方定義（O-A0002-001 資料標準說明）：T＝雨跡、-98＝連續 6 小時無降水 → 0；
+    -99＝缺值或資料異常、X＝儀器故障 → 沒有資料。
+
+    ★ 2026-12-25 根因修正：原本負值與 X 一律當成 0 mm，故障的測站因此顯示「沒下雨」，
+      例如 12/20 大溪永福官方 91.5 mm，系統記 0。"""
+    if v is None:
+        return None
+    s = str(v).strip()
+    if s.upper() == 'T':
+        return 0.0
+    try:
+        f = float(s)
+    except ValueError:
+        return None
+    if f >= 0:
+        return f if f < 9000 else None
+    return 0.0 if round(f) in (-98, -998) else None
+
+
 def fetch_obs():
     if not CWA_API_KEY: return {}
     print("抓取觀測站...")
@@ -1883,12 +1905,10 @@ def fetch_obs():
     def gp(re, key):
         # Past6Hr 大寫 H
         for k in [key, key.replace('hr','Hr'), key.replace('Hr','hr')]:
-            v = re.get(k,{}).get('Precipitation')
+            v = (re.get(k) or {}).get('Precipitation')
             if v is not None:
-                try:
-                    f=float(v); return f if f>=0 else 0.0
-                except: pass
-        return 0.0
+                return cwa_rain(v)
+        return None
 
     stations = {}
     # ★ 外層有兩種：API 的 records.Station（實務常見），
@@ -1921,7 +1941,12 @@ def fetch_obs():
         except (TypeError, ValueError):
             _alt = None
         re = st.get('RainfallElement',{})
+        try:                                  # 觀測時刻（臺灣時間）：日雨量屬於哪一天以它為準
+            _ot = datetime.fromisoformat(str((st.get('ObsTime') or {}).get('DateTime'))).replace(tzinfo=None)
+        except ValueError:
+            _ot = None
         stations[st.get('StationId','')] = {
+            'obs_time': _ot,
             'name': st.get('StationName',''),
             'lat':lat,'lng':lng,'alt':_alt,
             'county':geo.get('CountyName',''),
@@ -1935,8 +1960,9 @@ def fetch_obs():
             'rain_2d':   gp(re,'Past2days'),
             'rain_3d':   gp(re,'Past3days'),
         }
-    nonzero = sum(1 for s in stations.values() if s['rain_24h']>0)
-    print(f"  {len(stations)} 站，有24h雨量：{nonzero}")
+    nonzero = sum(1 for s in stations.values() if (s['rain_24h'] or 0) > 0)
+    lost = [s['name'] for s in stations.values() if s['rain_now'] is None]
+    print(f"  {len(stations)} 站，有24h雨量：{nonzero}；氣象署標示缺測 {len(lost)} 站" + (f"（{'、'.join(lost[:12])}…）" if lost else ''))
     return stations
 
 def apply_official_etr2(out_towns, now_tpe, history=None):
@@ -2276,61 +2302,69 @@ def apply_official_etr2(out_towns, now_tpe, history=None):
 
 
 def update_history(stations, now_tpe):
-    """
-    日累積歷史 v3（權威來源版）
-      - 今天：直接使用 O-A0002 的 Now 欄位（本日00時起累積）——日曆日的權威觀測值，
-        不做任何滾動窗估計。
-      - 過去日：由「該日最後一次執行」寫入的 Now 值自然定版（23時值≈全日）。
-        跨日後**絕不覆寫**既有記錄；僅在完全缺值時（新站/斷檔/首次部署）
-        才以滾動差分補值：昨天≈rain_24h、前天≈rain_2d-rain_24h、大前天≈rain_3d-rain_2d。
-    """
-    today = now_tpe.strftime('%Y-%m-%d')
-    y1 = (now_tpe-timedelta(days=1)).strftime('%Y-%m-%d')
-    y2 = (now_tpe-timedelta(days=2)).strftime('%Y-%m-%d')
-    y3 = (now_tpe-timedelta(days=3)).strftime('%Y-%m-%d')
+    """逐站日雨量歷史（obs_history.json），定義與氣象署的日雨量（00–24 時）相同。
 
+      今天＝Now（今日 0 時至今）
+      昨天＝Past2days − Now（前 1 日 0 時至今，扣掉今天的部分）
+      前天＝Past3days − Past2days
+
+    ★★ 2026-12-25 根因修正（和氣象署 CODiS 官方日雨量逐站核對）：
+      昨天原本用 rain_24h 定版。rain_24h 是「往回 24 小時」，00:25 執行時會把今天 00:00–00:25 的雨算進昨天，
+      12/19 有 269 站因此偏高、最多多 11 mm。改用上面的差值後，89 個站和官方完全相同。
+      前天原本用 rain_2d − rain_24h，那其實是昨天的一部分，不是前天。
+    ★ 日期以測站自己的觀測時刻為準：排程跨午夜時，抓到的可能還是昨天最後一筆。
+    ★ 缺測（None）不寫入：沒有資料和沒下雨是兩回事。原本缺測一律寫成 0。
+    """
     history = json.load(open(HISTORY_FILE)) if os.path.exists(HISTORY_FILE) else {}
-    for sid,st in stations.items():
-        if sid not in history: history[sid]={}
-        rec = history[sid]
-        r_now = st.get('rain_now', 0.0) or 0.0
-        r24h  = st.get('rain_24h', 0.0) or 0.0
-        r2d   = st.get('rain_2d',  0.0) or 0.0
-        r3d   = st.get('rain_3d',  0.0) or 0.0
+    naive = now_tpe.replace(tzinfo=None)
+    n_gap = 0
+    for sid, st in stations.items():
+        rec = history.setdefault(sid, {})
+        t = st.get('obs_time') or naive
+        if abs((naive - t).total_seconds()) > 3 * 3600 or (t.hour == 0 and t.minute == 0):
+            continue                       # 太久沒回報；或剛好 00:00，分不出屬於哪一天 → 等下一輪
+        day = lambda k: (t - timedelta(days=k)).strftime('%Y-%m-%d')
+        r0, r24, r2, r3 = (st.get(k) for k in ('rain_now', 'rain_24h', 'rain_2d', 'rain_3d'))
+        if r0 is not None:
+            rec[day(0)] = round(r0, 1)
+        else:
+            n_gap += 1
+        if r0 is not None and r2 is not None and r2 - r0 > -0.05:
+            rec[day(1)] = max(0.0, round(r2 - r0, 1))
+            rec['FINAL'] = day(1)          # 定版標記（不是日期鍵）
+        elif r24 is not None and t.hour <= DAY_FINALIZE_HOUR and rec.get('FINAL') != day(1):
+            rec[day(1)] = max(rec.get(day(1)) or 0.0, round(r24, 1))      # 沒有「前 1 日 0 時至今」才用近 24 小時代替
+            rec['FINAL'] = day(1)
+        if r2 is not None and r3 is not None and r3 - r2 > -0.05:
+            rec[day(2)] = max(0.0, round(r3 - r2, 1))
 
-        # 過去日：只補缺值，絕不覆寫（既有記錄是該日 Now 的日終值，為權威）
-        if y1 not in rec: rec[y1] = round(r24h, 1)
-        if y2 not in rec: rec[y2] = max(0.0, round(r2d - r24h, 1))
-        if y3 not in rec: rec[y3] = max(0.0, round(r3d - r2d, 1))
-
-        # ★★ 跨日定版（2026-10-02 修正）
-        #   原本的致命假設是「該日最後一次執行寫入的 Now 值 ≈ 全日雨量」。
-        #   這只有在當天 23 時那一輪成功跑完才成立。排程延遲或失敗時，
-        #   該日就永遠凍結在中途值 —— 例如最後一輪是 19 時，而主要降雨
-        #   發生在 19~24 時，該日觀測就被低估一大截，而且跨日後
-        #   「絕不覆寫」的規則會讓它永遠錯下去。
-        #   觀測是校驗的絕對基準，這種錯會讓所有模式的分數跟著失真。
-        #   對策：跨日後的前幾輪用 rain_24h 把昨天定版。
-        #   00:0x 執行時，rain_24h 涵蓋「昨天 00:0x ~ 今天 00:0x」，
-        #   與日曆日只差幾分鐘，遠比凍結在白天的值準確。
-        #   取 max 是為了安全：若既有值本來就完整，不會被改小。
-        if now_tpe.hour <= DAY_FINALIZE_HOUR and rec.get('FINAL') != y1:
-            rec[y1] = max(rec.get(y1, 0.0) or 0.0, round(r24h, 1))
-            rec['FINAL'] = y1          # 定版標記（非日期鍵，不影響日值查詢）
-
-        # 今天：本日00時起累積（權威值，直接覆蓋更新）
-        rec[today] = round(r_now, 1)
-
-    cutoff = (now_tpe-timedelta(days=16)).strftime('%Y-%m-%d')   # 保留16天：過去7日視圖的ETR2需回推7+7天雨齡尾巴
-    # ★ 'FINAL' 是定版標記不是日期，字串比較下 'F' > '2' 會被保留，
-    #   但這裡寫明白，避免日後有人改了保留邏輯就把標記洗掉。
+    n_off = _official_days(history, naive)
+    cutoff = (naive-timedelta(days=16)).strftime('%Y-%m-%d')   # 保留16天：過去7日視圖的ETR2需回推7+7天雨齡尾巴
     for sid in history:
         history[sid] = {d: v for d, v in history[sid].items()
                         if d == 'FINAL' or d > cutoff}
     with open(HISTORY_FILE,'w',encoding='utf-8') as f:
         json.dump(history,f,ensure_ascii=False,separators=(',',':'))
-    print(f"  歷史更新：{len(history)} 站，今日={today}（今日累積=Now權威值）")
+    print(f"  歷史更新：{len(history)} 站，今日={naive.strftime('%Y-%m-%d')}；本輪缺測 {n_gap} 站（不寫 0）"
+          + (f"；以官方日雨量更正 {n_off} 筆" if n_off else ''))
     return history
+
+
+def _official_days(history, now, d=None):
+    """官方逐日雨量檔（archive/obs，氣象署 CODiS）涵蓋得到的日子，以官方值更正。回傳更正幾筆。"""
+    try:
+        import obs_official
+        days = [(now - timedelta(days=k)).strftime('%Y-%m-%d') for k in range(1, 17)]
+        off = obs_official.station_days(days, d)
+    except Exception as e:
+        print(f"  官方日雨量檔略過：{e}")
+        return 0
+    n = 0
+    for day, row in off.items():
+        for sid, v in row.items():
+            if sid in history and history[sid].get(day) != v:
+                history[sid][day] = v; n += 1
+    return n
 
 def calc_etr2(sid, history, now_tpe):
     """
@@ -2339,6 +2373,7 @@ def calc_etr2(sid, history, now_tpe):
     """
     if sid not in history: return None
     dvals = get_daily_rain_array(sid, history, now_tpe, days=7)   # 含今天去重疊
+    if any(v is None for v in dvals): return None                # 缺日不當成 0：低估對警戒是危險的方向
     etr2 = sum(ETR2_WEIGHTS[i] * dvals[i] for i in range(7))
     return round(etr2, 1)
 
@@ -2376,17 +2411,22 @@ def calc_etr2_at(sid, history, end_dt):
     return etr2_from_daily(days)
 
 
+def _max_known(a, b):
+    """兩個可能缺測的值取大者；都沒有就是 None。"""
+    return b if a is None else a if b is None else max(a, b)
+
+
 def get_daily_rain_array(sid, history, now_tpe, days=15):
     """
     回傳過去 N 天的逐日觀測雨量陣列（給前端做未來ETR2%滾動計算用）
     array[0] = 今天, array[1] = 昨天, ...（預設15天：過去7日視圖的ETR2需用到13-14天前觀測）
     """
-    if sid not in history: return [0.0]*days
+    if sid not in history: return [None]*days
     daily = history[sid]
     # 'FINAL' 是定版標記，不是某一天的雨量；以日期鍵查詢不會取到它，
     #   這裡保留註解提醒結構裡有這個非日期鍵。
     return [
-        daily.get((now_tpe-timedelta(days=i)).strftime('%Y-%m-%d'), 0.0)
+        daily.get((now_tpe-timedelta(days=i)).strftime('%Y-%m-%d'))        # 沒有紀錄＝None，不是 0
         for i in range(days)
     ]
 
@@ -2674,9 +2714,9 @@ def agg_obs(stations, alert_table, history, now_tpe, slope_warn=None, swcb_etr2=
         key=st['county']+st['township']
         if key not in town:
             town[key]={'county':st['county'],'township':st['township'],
-                       'stations':[],'rain_24h':0.0,'rain_6h':0.0,
-                       'rain_2d':0.0,'rain_3d':0.0,'etr2':None,
-                       'daily_rain':[0.0]*15, 'station_etr2':{},
+                       'stations':[],'rain_24h':None,'rain_6h':None,
+                       'rain_2d':None,'rain_3d':None,'etr2':None,
+                       'daily_rain':[None]*15, 'station_etr2':{},
                        # ★★ 以「代表站名」為鍵的 ETR2（2026-10-05）。
                        #   為什麼需要這一份：station_etr2 以站號為鍵，而
                        #   enrich_stations_with_etr2() 的比對池只有「該鄉鎮內」的
@@ -2688,13 +2728,11 @@ def agg_obs(stations, alert_table, history, now_tpe, slope_warn=None, swcb_etr2=
                        'station_etr2_name':{}}
         td=town[key]; td['stations'].append(sid)
         # 雨量觀測：所有站都可以貢獻（用於顯示觀測雨量）
-        td['rain_24h']=max(td['rain_24h'],st['rain_24h'])
-        td['rain_6h'] =max(td['rain_6h'], st['rain_6h'])
-        td['rain_2d'] =max(td['rain_2d'], st['rain_2d'])
-        td['rain_3d'] =max(td['rain_3d'], st['rain_3d'])
+        for _k in ('rain_24h', 'rain_6h', 'rain_2d', 'rain_3d'):
+            td[_k] = _max_known(td[_k], st.get(_k))
         # 逐日雨量：所有站都可以貢獻（供前端顯示）
         st_daily = get_daily_rain_array(sid, history, now_tpe, days=15)
-        td['daily_rain'] = [max(a,b) for a,b in zip(td['daily_rain'], st_daily)]
+        td['daily_rain'] = [_max_known(a, b) for a, b in zip(td['daily_rain'], st_daily)]
         if 'station_daily' not in td: td['station_daily'] = {}
         td['station_daily'][sid] = st_daily
 
@@ -4195,7 +4233,8 @@ def _neighbor_daily_rain(lat, lng, out_towns, days=15, k=4, max_km=25.0):
     cand = []
     for t in out_towns:
         dr = t.get('daily_rain')
-        if not dr or not any((x or 0) > 0 for x in dr):
+        #  有測站、實測是 0 的鄰居也要算進來；只挑下過雨的鄰居會把沒下雨的地方補成有雨
+        if not dr or t.get('obs_src') == 'neighbor' or all(x is None for x in dr):
             continue
         tlat, tlng = t.get('lat'), t.get('lng')
         if tlat is None or tlng is None:
@@ -4209,16 +4248,11 @@ def _neighbor_daily_rain(lat, lng, out_towns, days=15, k=4, max_km=25.0):
         return None, 0
     cand.sort(key=lambda x: x[0])
     cand = cand[:k]
-    out, wsum = [0.0] * days, 0.0
-    for d, dr in cand:
-        w = 1.0 / max(0.5, d) ** 2          # 反距離平方加權
-        wsum += w
-        for i in range(days):
-            v = dr[i] if i < len(dr) else None
-            out[i] += (v or 0.0) * w
-    if wsum <= 0:
-        return None, 0
-    return [round(x / wsum, 1) for x in out], len(cand)
+    out = []
+    for i in range(days):                   # 逐日加權：鄰居那天缺測就不用它，不當成 0
+        x = [(1.0 / max(0.5, d) ** 2, dr[i]) for d, dr in cand if i < len(dr) and dr[i] is not None]   # 反距離平方
+        out.append(round(sum(w * v for w, v in x) / sum(w for w, _ in x), 1) if x else None)
+    return (out, len(cand)) if any(v is not None for v in out) else (None, 0)
 
 
 def _daily_rain_or_qpesums(obs, county, township, qp_daily, days=15):
@@ -4228,14 +4262,13 @@ def _daily_rain_or_qpesums(obs, county, township, qp_daily, days=15):
       以 QPESUMS 補上，避免圖上顯示成 0mm 而與實際降雨不符。
     """
     arr = (obs or {}).get('daily_rain')
-    has_obs = bool(arr) and any((x or 0) > 0 for x in arr)
-    if has_obs:
+    if arr and any(x is not None for x in arr):      # 有測站就用實測，實測是 0 也算
         return arr
     qp = qp_daily.get(county + township)
     if qp:
         # QPESUMS 缺值以 0 補（該小時無回波），長度對齊
         return [(0.0 if x is None else x) for x in (qp + [0.0] * days)[:days]]
-    return arr if arr else [0.0] * days
+    return [None] * days                    # 沒有測站：留給鄰近內插；補不到就是沒有資料，不是 0
 
 
 def load_qpesums_daily(days=15):
@@ -4504,7 +4537,7 @@ def fetch_model_yesterday(townships):
 def calc_bias_24h(daily_rain, model_yday):
     """昨日觀測/昨日模式偏差比。門檻：模式≥10mm才有意義；限幅[0.2,8]。"""
     obs_yday = daily_rain[1] if len(daily_rain) > 1 else 0.0
-    if model_yday is None or model_yday < 10.0:
+    if model_yday is None or model_yday < 10.0 or obs_yday is None:
         return None
     return round(max(0.2, min(8.0, obs_yday / model_yday)), 2)
 
@@ -9037,11 +9070,11 @@ def main():
     nb_filled = 0
     for t in out_towns:
         dr = t.get('daily_rain')
-        has = bool(dr) and any((x or 0) > 0 for x in dr)
-        if has:
+        #  ★ 2026-12-25：有實測就不補。原本「15 天都是 0」也被當成沒有測站，會被鄰居的雨量蓋掉
+        if dr and any(x is not None for x in dr):
             continue
         est, n_used = _neighbor_daily_rain(t.get('lat'), t.get('lng'), out_towns)
-        if not est or not any(x > 0 for x in est):
+        if not est:
             continue
         t['daily_rain'] = est
         t['obs_src'] = 'neighbor'

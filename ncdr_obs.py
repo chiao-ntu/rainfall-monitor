@@ -42,8 +42,8 @@ def days(d=None):
     return sorted(f'{b[:4]}-{b[4:6]}-{b[6:8]}' for b in map(os.path.basename, glob.glob(os.path.join(d or DIR, '*', '*.csv.gz'))))
 
 
-def day_max(day, d=None):
-    """當日（00–24 時）各鄉鎮測站最大日雨量；沒有這一天的檔案回空字典。"""
+def day_max(day, d=None, skip=()):
+    """當日（00–24 時）各鄉鎮測站最大日雨量；沒有這一天的檔案回空字典。skip：已有氣象署官方值、不必用這裡的站號。"""
     p = os.path.join(d or DIR, day[:4], day.replace('-', '') + '.csv.gz')
     if not os.path.exists(p):
         return {}
@@ -51,7 +51,7 @@ def day_max(day, d=None):
     with gzip.open(p, 'rt', encoding='utf-8') as f:
         for line in f:
             k, mm, hr = (line.strip().split(',') + ['', ''])[:3]
-            if k in st and mm and not (hr and float(hr) < MIN_HOURS):
+            if k in st and k not in skip and mm and not (hr and float(hr) < MIN_HOURS):
                 out[st[k]] = max(out.get(st[k], 0.0), float(mm))
     return out
 

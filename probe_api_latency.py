@@ -369,11 +369,29 @@ def ncdr_slow():
         print(f'NCDR 測站日雨量略過：{e}')
 
 
+def hist_slow():
+    """歷史預報（夜間）與系集成員（每天一份）留存（hist_fc.py）。任何失敗都不影響延遲量測。"""
+    import subprocess
+    here = os.path.dirname(os.path.abspath(__file__))
+    if os.environ.get('GITHUB_ACTIONS') != 'true' or not os.path.exists(os.path.join(here, 'hist_fc.py')):
+        return
+    try:
+        subprocess.run([sys.executable, '-m', 'pip', 'install', '--quiet', '-c', 'requirements.txt', 'numpy', 'requests'], cwd=here, check=True, timeout=180)
+        env = {k: v for k, v in os.environ.items() if k in ('PATH', 'HOME', 'LANG', 'TMPDIR', 'LD_LIBRARY_PATH')}      # 不需要授權碼與權杖，就不給
+        subprocess.run([sys.executable, 'hist_fc.py'], cwd=here, timeout=1200, env=env)
+        for d in ('archive/hist', 'archive/ens'):
+            if os.path.isdir(os.path.join(here, d)):
+                subprocess.run(['git', 'add', '-A', d], cwd=here, timeout=60)          # 由 workflow 的回寫步驟一起提交
+    except Exception as e:
+        print(f'歷史預報略過：{e}')
+
+
 if __name__ == '__main__':
     if '--self-test' in sys.argv:
         sys.exit(self_test())
     if '--report' in sys.argv:
         sys.exit(report())
     rc = collect()
+    hist_slow()          # 先做：裡面會裝 numpy，NCDR 的核對也要用
     ncdr_slow()
     sys.exit(rc)

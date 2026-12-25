@@ -1,81 +1,100 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""跨日定版：驗證「當天最後一輪跑太早」不會讓該日觀測永遠低估。
+"""逐站日雨量：和氣象署官方日雨量（00–24 時）同一個定義；缺測不當成 0。
 
-重現使用者回報的情境：10/1 傍晚起下大雨，但當天最後一次成功執行是 19 時，
-該日只累積到 19mm；跨日後官方統計是 100mm。
-"""
-import os, json, tempfile, shutil
+A 日界線（2026-12-25 根因：近 24 小時會把午夜後的雨算進昨天）
+B 缺測（2026-12-25 根因：-99、X 原本寫成 0 mm）
+C 跨日與排程延遲
+D 鄉鎮層級：缺測、實測 0、沒有測站，三者分得出來
+E 官方逐日雨量檔"""
+import json, os, tempfile
 os.environ.setdefault('CWA_API_KEY', 'dummy')
 from datetime import datetime, timedelta
+import numpy as np
 import fetch_rainfall as F
+import fetch_qpesums_hourly as Q
+import obs_official as O
 
 fails = []
 def ok(c, m):
-    print(('OK  ' if c else '!!  ') + m)
+    print(('  OK  ' if c else '  !!  ') + m)
     if not c: fails.append(m)
 
 tmp = tempfile.mkdtemp()
-cwd = os.getcwd()
-os.chdir(tmp)
 F.HISTORY_FILE = os.path.join(tmp, 'obs_history.json')
+F._official_days, real_off = (lambda *a, **k: 0), F._official_days
+S = 'C0F9O0'
+def st(now, r24, r2, r3, t=None):
+    return {S: {'county': '臺中市', 'township': '潭子區', 'rain_now': now, 'rain_24h': r24, 'rain_2d': r2, 'rain_3d': r3, 'obs_time': t}}
+def fresh(): 
+    if os.path.exists(F.HISTORY_FILE): os.remove(F.HISTORY_FILE)
+H = lambda: json.load(open(F.HISTORY_FILE))[S]
 
-SID = 'C0R160'          # 假測站
-def stations(now_acc, r24, r2d=0.0, r3d=0.0):
-    return {SID: {'county': '屏東縣', 'township': '泰武鄉',
-                  'rain_now': now_acc, 'rain_24h': r24,
-                  'rain_2d': r2d, 'rain_3d': r3d}}
+print('── A 日界線 ──')
+#  潭子 2026-12-20 01:23 的實際數值：今日 2.0、前 1 日 0 時至今 20.5；官方 12/19＝18.5
+fresh(); F.update_history(st(2.0, 20.0, 20.5, 20.5), datetime(2026, 12, 20, 1, 23))
+ok(H()['2026-12-19'] == 18.5 and H()['2026-12-20'] == 2.0, f"昨天＝前 1 日 0 時至今 − 今日 → {H()['2026-12-19']}（官方 18.5；近 24 小時是 20.0）")
+ok(H()['2026-12-18'] == 0.0, '前天＝前 2 日至今 − 前 1 日至今')
+F.update_history(st(5.0, 9.0, 23.5, 23.5), datetime(2026, 12, 20, 15, 23))
+ok(H()['2026-12-19'] == 18.5, '下午再跑一次，昨天的值不變')
+fresh(); F.update_history(st(19.0, 19.0, 19.0, 19.0), datetime(2026, 10, 1, 19, 5)); F.update_history(st(5.0, 40.0, 105.0, 105.0), datetime(2026, 10, 2, 8, 5))
+ok(H()['2026-10-01'] == 100.0, '昨天最後一輪只跑到 19 時：隔天任何時候執行都能補成整日')
 
-print("=== 情境：10/1 最後一輪在 19 時，只看到 19mm ===")
-t19 = datetime(2026, 10, 1, 19, 5)
-F.update_history(stations(19.0, 19.0), t19)
-h = json.load(open(F.HISTORY_FILE))
-ok(h[SID]['2026-10-01'] == 19.0, f"10/1 當天記錄 = {h[SID]['2026-10-01']}mm（中途值）")
+print('── B 缺測 ──')
+ok([F.cwa_rain(x) for x in ('12.5', '0.0', 'T', '-98', '-98.00', '-99', '-99.0', 'X', None, '', '-998')] == [12.5, 0.0, 0.0, 0.0, 0.0, None, None, None, None, None, 0.0],
+   'T、-98（連續 6 小時無降水）＝0；-99、X、空白＝沒有資料')
+doc = lambda v: {'records': {'Station': [{'StationName': '潭子', 'StationId': S, 'ObsTime': {'DateTime': '2026-12-20T14:10:00+08:00'},
+       'GeoInfo': {'CountyName': '臺中市', 'TownName': '潭子區', 'Coordinates': [{'CoordinateName': 'WGS84', 'StationLatitude': '24.2', 'StationLongitude': '120.7'}]},
+       'RainfallElement': {k: {'Precipitation': v} for k in ('Now', 'Past1hr', 'Past3hr', 'Past6Hr', 'Past12hr', 'Past24hr', 'Past2days', 'Past3days')}}]}}
+class R:
+    def __init__(s, x): s.x = x
+    def raise_for_status(s): pass
+    def json(s): return s.x
+F.CWA_API_KEY = 'dummy'
+def obs(v): F.cwa_get = lambda *a, **k: R(doc(v)); return F.fetch_obs()[S]
+ok(obs('-99')['rain_now'] is None and obs('X')['rain_24h'] is None and obs('-98')['rain_now'] == 0.0 and obs('7.5')['rain_3d'] == 7.5, '抓進來就分清楚')
+ok(obs('7.5')['obs_time'] == datetime(2026, 12, 20, 14, 10), '帶觀測時刻')
+fresh(); F.update_history(st(8.0, 8.0, 8.0, 8.0), datetime(2026, 12, 20, 10, 0)); F.update_history(st(None, None, None, None), datetime(2026, 12, 20, 14, 0))
+ok(H()['2026-12-20'] == 8.0, '下午開始故障：保留上午量到的 8 mm，不被改成 0')
+fresh(); F.update_history(st(None, None, None, None), datetime(2026, 12, 20, 14, 0))
+a = F.get_daily_rain_array(S, {S: H()}, datetime(2026, 12, 20, 15), days=3)
+ok(a == [None, None, None], '整天故障：回報沒有資料')
+ok(F.calc_etr2(S, {S: {'2026-12-20': 50.0}}, datetime(2026, 12, 20, 15)) is None, '7 天內有缺日就不自算 ETR2（不低估）')
 
-print("\n=== 跨日第一輪（10/2 00:05）：rain_24h 已涵蓋整個 10/1 ===")
-t0005 = datetime(2026, 10, 2, 0, 5)
-F.update_history(stations(0.0, 100.0), t0005)      # 今天剛開始、近24h=100
-h = json.load(open(F.HISTORY_FILE))
-ok(h[SID]['2026-10-01'] == 100.0,
-   f"10/1 已定版為 {h[SID]['2026-10-01']}mm（不再是 19mm）")
-ok(h[SID]['2026-10-02'] == 0.0, f"10/2 當天 = {h[SID]['2026-10-02']}mm（剛過午夜）")
-ok(h[SID].get('FINAL') == '2026-10-01', "已標記定版")
+print('── C 跨日與排程延遲 ──')
+fresh(); F.update_history(st(30.0, 30.0, 30.0, 30.0, datetime(2026, 12, 19, 23, 50)), datetime(2026, 12, 20, 0, 5))
+ok(H().get('2026-12-19') == 30.0 and '2026-12-20' not in H(), '00:05 執行但測站最後一筆是 23:50 → 記在 19 日，不會寫成 20 日的雨')
+fresh(); F.update_history(st(30.0, 30.0, 30.0, 30.0, datetime(2026, 12, 20, 0, 0)), datetime(2026, 12, 20, 0, 5))
+ok(not H(), '剛好 00:00 的觀測分不出屬於哪一天 → 等下一輪')
+fresh(); F.update_history(st(30.0, 30.0, 30.0, 30.0, datetime(2026, 12, 10, 8, 0)), datetime(2026, 12, 20, 9, 0))
+ok(not H(), '停擺多日的測站，不會把舊的雨量記到今天')
+fresh(); F.update_history(st(0.0, 100.0, None, None), datetime(2026, 12, 20, 0, 25))
+ok(H()['2026-12-19'] == 100.0 and H()['FINAL'] == '2026-12-19', '沒有「前 1 日 0 時至今」時，才用近 24 小時代替')
 
-print("\n=== 定版後不得再被後續執行改動 ===")
-t0105 = datetime(2026, 10, 2, 1, 5)
-F.update_history(stations(3.0, 60.0), t0105)       # 近24h 已開始滑出 10/1
-h = json.load(open(F.HISTORY_FILE))
-ok(h[SID]['2026-10-01'] == 100.0,
-   f"01:05 再跑一輪，10/1 維持 {h[SID]['2026-10-01']}mm（未被較小的 rain_24h 蓋掉）")
+print('── D 鄉鎮層級 ──')
+ok(F._max_known(None, None) is None and F._max_known(None, 0.0) == 0.0 and F._max_known(3.0, None) == 3.0, '取最大值時，缺測不當成 0')
+tw = lambda k, la, dr, **x: dict(county='臺中市', township=k, lat=la, lng=120.7, daily_rain=dr, **x)
+A = [tw('甲', 24.20, [0.0] * 15), tw('乙', 24.24, [30.0] * 15), tw('丙', 24.22, [None] * 15)]
+est, n = F._neighbor_daily_rain(24.22, 120.7, A)
+ok(n == 2 and 10 < est[0] < 20, f'沒有測站的鄉鎮由鄰居內插，沒下雨的鄰居也算（{est[0]} mm，不是 30）')
+A[1]['daily_rain'] = [None, 30.0] + [0.0] * 13
+ok(F._neighbor_daily_rain(24.22, 120.7, A)[0][:2] == [0.0, 15.0], '鄰居某天缺測，那天就不用它')
+ok(F._daily_rain_or_qpesums({'daily_rain': [0.0] * 15}, '臺中市', '甲', {}) == [0.0] * 15 and F._daily_rain_or_qpesums({}, '臺中市', '丙', {}) == [None] * 15, '實測 0 是 0；沒有測站是沒有資料')
+ok(F.calc_bias_24h([1.0, None], 20.0) is None, '昨天缺測不算偏差比')
+el = {'Past1hr': {'Precipitation': '-98'}, 'Past3hr': {'Precipitation': '-99'}}
+Q.requests = type('q', (), {'get': staticmethod(lambda *a, **k: type('r', (), {'status_code': 200, 'content': json.dumps({'records': {'Station': [{'StationName': '潭子', 'StationId': S, 'RainfallElement': el}]}}).encode()})())})
+v = Q.fetch_cwa_hourly()['潭子']
+ok(v['r1'] == 0.0 and v['r3'] is None, '逐時排程的定義相同')
 
-print("\n=== 定版只取 max，既有完整值不會被改小 ===")
-shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp, exist_ok=True)
-F.update_history(stations(250.0, 250.0), datetime(2026, 10, 1, 23, 5))
-F.update_history(stations(0.0, 180.0), datetime(2026, 10, 2, 0, 5))
-h = json.load(open(F.HISTORY_FILE))
-ok(h[SID]['2026-10-01'] == 250.0,
-   f"23 時已記錄 250mm，跨日 rain_24h 只有 180 → 維持 {h[SID]['2026-10-01']}mm")
-
-print("\n=== 超過時限（04 時以後）不再定版，避免 rain_24h 視窗偏離太多 ===")
-shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp, exist_ok=True)
-F.update_history(stations(19.0, 19.0), datetime(2026, 10, 1, 19, 5))
-F.update_history(stations(5.0, 40.0), datetime(2026, 10, 2, 8, 5))
-h = json.load(open(F.HISTORY_FILE))
-ok(h[SID]['2026-10-01'] == 19.0,
-   f"08 時執行 → 不動 10/1（維持 {h[SID]['2026-10-01']}mm），不以偏離的視窗覆寫")
-
-print("\n=== 定版標記：跨多輪與 16 天修剪後都要還在，且不得被當成日雨量 ===")
-shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp, exist_ok=True)
-F.update_history(stations(19.0, 19.0), datetime(2026, 10, 1, 19, 5))
-F.update_history(stations(0.0, 100.0), datetime(2026, 10, 2, 0, 5))   # 定版
-F.update_history(stations(8.0, 55.0), datetime(2026, 10, 2, 9, 5))    # 之後再跑幾輪
-F.update_history(stations(12.0, 40.0), datetime(2026, 10, 2, 15, 5))
-h = json.load(open(F.HISTORY_FILE))
-ok(h[SID].get('FINAL') == '2026-10-01', "多輪執行與修剪後，定版標記仍在")
-ok(h[SID]['2026-10-01'] == 100.0, f"10/1 定版值未被後續執行改動（{h[SID]['2026-10-01']}mm）")
-arr = F.get_daily_rain_array(SID, h, datetime(2026, 10, 2, 15, 5), days=5)
-ok(all(isinstance(x, float) for x in arr), f"日雨量陣列全為數值、未混入標記：{arr}")
-
-os.chdir(cwd); shutil.rmtree(tmp, ignore_errors=True)
-print("\n全部通過" if not fails else f"\n失敗 {len(fails)} 項：{fails}")
-raise SystemExit(1 if fails else 0)
+print('── E 官方逐日雨量檔 ──')
+D = O.days()
+ok(D[0] == '2024-01-01' and len(D) > 1000, f'{D[0]}～{D[-1]}，{len(D)} 天')
+x = O.station_days(['2026-06-09', '2026-07-11', '2024-07-25'])
+ok(x['2026-06-09']['C1V580'] == 109.5 and x['2026-07-11']['C1V580'] == 141.0 and x['2024-07-25']['C1V580'] == 864.0, '桃源溪南三天的值與氣象署 CODiS 網頁相同')
+t = O.town_max('2024-07-25', ncdr=False)
+ok(t['高雄市桃源區'] >= 864 and len(t) > 300, f'凱米颱風：{len(t)} 個鄉鎮有實測，桃源區 {t["高雄市桃源區"]}')
+h = {'C0C710': {'2026-12-20': 0.0, '2026-12-19': 0.0}, '沒有這站': {'2026-12-20': 5.0}}
+n = real_off(h, datetime(2026, 12, 25, 12))
+ok(h['C0C710']['2026-12-20'] == 91.5 and h['沒有這站']['2026-12-20'] == 5.0 and n >= 1, '大溪永福 12/20：缺測被記成 0 → 更正為官方 91.5')
+print('\n' + ('全過' if not fails else f'FAIL {len(fails)}：{fails}'))
+raise SystemExit(bool(fails))
