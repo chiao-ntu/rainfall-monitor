@@ -46,7 +46,7 @@ def fake(url, params, timeout, missing=(), limit=None):
         for m in ms:
             for v in params['hourly'].split(','):
                 lead = int(v[-1]) if v[-1].isdigit() else 0
-                a = [rain(m, t, lead) for t in ts]
+                a = [10.0 if v.startswith('wind_speed') else 240.0 if v.startswith('wind_dir') else rain(m, t, lead) for t in ts]
                 if url == H.SINGLE:
                     a[0] = None
                     if m == 'ukmo_seamless': a[24 * 6:] = [None] * (hrs - 24 * 6)      # 預報長度較短的模式
@@ -98,6 +98,24 @@ ok(clk[0] >= 180, '每分鐘不超過上限：4 次各 400 的請求至少拉開
 try: H.Client({'day': datetime.now(H.timezone.utc).strftime('%Y-%m-%d'), 'spent': 7900}, fake).get(H.SINGLE, {}, 200); ok(False, '')
 except H.Quota: ok(True, '超過每日額度就不送出')
 
+print('── G 風場與水氣 ──')
+m, x = H.wx_single(cl(), '2026-07-10'); c = CALLS[-1][1]
+ok(c['run'] == '2026-07-09T12:00' and c['wind_speed_unit'] == 'ms' and x.shape == (2, 15, 10, 8), f'和雨量用同一報；形狀 {x.shape}')
+u, v = x[0, 3, 0, :2]
+ok(abs(u - 8.66) < .01 and abs(v - 5.0) < .01, '西南西風 240° 10 m/s → 東向 8.66、北向 5.0（風向是「從哪裡吹來」）')
+h = {'time': [f'2026-07-10T{k:02d}:00' for k in range(24)]}
+for q in H.WX_RAW: h[q + '_m'] = [10.0] * 24
+h['wind_direction_850hPa_m'] = [350.0, 10.0] * 12; h['cape_m'] = [0.0] * 23 + [2000.0]; h['relative_humidity_700hPa_m'] = [80.0] * 10 + [None] * 14
+y = dict(zip(H.WX_COLS, H.wx_days(h, 'm', ['2026-07-10'])[0]))
+ok(abs(y['u850']) < 1e-9 and abs(y['v850'] + 9.848) < .01, '350° 和 10° 平均是北風，不是 180° 南風')
+ok(y['cape'] == 2000 and np.isnan(y['rh700']), 'CAPE 取日最大；當天資料不足 18 小時就不算')
+m, x = H.wx_month(cl(), '2024-07-01', '2024-07-31')
+ok(x.shape == (2, 31, 10, 8) and CALLS[-1][0] == H.PAST, '2024 年起逐月補實際天氣')
+q = H.todo(today='2026-12-26'); k = [z[0] for z in q]
+ok([z for z in q if z[0] == 'w'][0][1] == '2026-12-25' and [z for z in q if z[0] == 'a'][0] == ('a', '2026-11-01', '2026-11-30') and k.index('w') > k.index('s') and k.index('p') > max(i for i, z in enumerate(k) if z == 'a'),
+   '順序：單一報次 → 風場 → 歷次預報')
+ok(len([z for z in q if z[0] == 'a']) == 35, f"2024-01 至 2026-11 共 {len([z for z in q if z[0] == 'a'])} 個月")
+
 print('── F 整輪執行 ──')
 H.points()
 run = lambda t, **k: H.main((), lambda u, params, timeout: fake(u, params, timeout, **k), quiet, t, lambda: clk[0])
@@ -115,6 +133,10 @@ left = len(H.todo()); run(night, limit=1)
 ok(left - len(H.todo()) <= 1 and not json.load(open(os.path.join(H.HIST, 'state.json'))).get('blocked'), '被限流 → 停下來，下一輪從沒抓完的地方繼續')
 z = np.load(os.path.join(H.HIST, 's', '20261219.npz'))
 ok(z['mm'].dtype == np.uint16 and z['mm'].shape == (len(H.MODELS), 15, 3), '檔案格式')
+real, H.todo = H.todo, lambda skip=(), today=None: [q for q in [('w', '2026-12-25', '2026-12-25'), ('a', '2026-11-01', '2026-11-30')] if H.key(q) not in skip and not os.path.exists(H.PATH[q[0]](q[1]))]
+run(night); H.todo = real
+z = np.load(H.w_path('2026-12-25'))
+ok(z['v'].tolist() == list(H.WX_COLS) and z['x'].dtype == np.float16 and os.path.exists(H.a_path('2026-11-01')), '風場存檔格式')
 open(os.path.join(tmp, 'hist_stop'), 'w').close(); H.HERE = tmp; CALLS.clear(); run(night)
 ok(not CALLS, '放 hist_stop → 停用')
 print('\n' + ('全過' if not fails else f'FAIL {len(fails)}：{fails}'))

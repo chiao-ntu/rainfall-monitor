@@ -4,7 +4,7 @@
 
 為什麼要做
   FORMOSA 目前只有 2026-10-26 起的樣本，最大日雨量不到 200 mm，沒有看過颱風與梅雨。
-  官方實測已補到 2024-01-01（obs_official.py，≥200 mm 有 88 天）；這支補「當時各模式怎麼報」，兩邊配成一對才能訓練。
+  官方實測由 codis_obs.py（氣象署）與 ncdr_obs.js（NCDR）補到 2024-01-01；這支補「當時各模式怎麼報」，兩邊配成一對才能訓練。
 
 抓什麼（Open-Meteo 轉發各國氣象單位的原始預報，和 FORMOSA 每小時用的是同一個來源、同一組點位，學到的偏差才適用）
   ① 單一報次：2026-04 起，每天取前一日 12Z 那一報 —— 等同 05:30 發報當時拿得到的那一報，第 1–15 天
@@ -12,6 +12,10 @@
   ② 歷次預報：2024-01 至 2026-04，提前 1–7 天的預報 → archive/hist/p/YYYYMMDD.npz（mm：模式×提前天數×鄉鎮）
   ③ 系集：今天起每天一份，四套共 197 個成員的逐日雨量。上游只保留 3 天，過了就拿不到
      → archive/ens/YYYY/YYYYMMDD.npz（各套：格點×成員×日，開平方編碼）
+  ④ 臺灣外圍 10 點的風場與水氣（850、925 hPa 風，850、700 hPa 濕度，整層可降水量，CAPE），每日一組
+     雨下在哪一側、下多大，主要看風吹向哪面山坡、帶多少水氣；這是迎風坡地形雨因子的原料
+     → archive/hist/w/YYYYMMDD.npz（單一報次，2026-04 起每天一份：模式×日×點×變數）
+     → archive/hist/a/YYYYMM.npz（2024-01 起逐月，各報最前面幾小時接成的實際天氣：模式×日×點×變數）
 
 ★ 不影響預報更新：由「API 延遲量測」排程呼叫，①②只在 22 時至隔日 5 時執行。
 ★ 額度自己記帳：一天最多 DAY_MAX（上游免費上限 10,000），每分鐘不超過 RATE；被限流就停，下一小時再試。
@@ -31,6 +35,7 @@ HIST, ENS = os.path.join(HERE, 'archive', 'hist'), os.path.join(HERE, 'archive',
 SINGLE = 'https://single-runs-api.open-meteo.com/v1/forecast'
 PREV = 'https://previous-runs-api.open-meteo.com/v1/forecast'
 ENSEMBLE = 'https://ensemble-api.open-meteo.com/v1/ensemble'
+PAST = 'https://historical-forecast-api.open-meteo.com/v1/forecast'
 #  短名與 fetch_rainfall.OM_TAG 相同（test_hist_fc.py 會核對）
 MODELS = {'ecmwf': 'ecmwf_ifs', 'gfs': 'gfs_seamless', 'jma': 'jma_seamless', 'aifs': 'ecmwf_aifs025_single',
           'aigfs': 'ncep_aigfs025', 'gem': 'gem_seamless', 'ukmo': 'ukmo_seamless', 'mf': 'meteofrance_seamless',
@@ -38,6 +43,13 @@ MODELS = {'ecmwf': 'ecmwf_ifs', 'gfs': 'gfs_seamless', 'jma': 'jma_seamless', 'a
 PREV_MODELS = {**{k: v for k, v in MODELS.items() if k != 'aigfs'}, 'ecmwf': 'ecmwf_ifs025'}
 ENS_MODELS = {'ifs': ('ecmwf_ifs025_ensemble', 51), 'aifs': ('ecmwf_aifs025_ensemble', 51),
               'wn2': ('google_weathernext2_ensemble', 64), 'aigefs': ('ncep_aigefs025', 31)}
+#  臺灣外圍 10 點（緯度, 經度）：北、東北、東、東南、南、西南、西、西北各方向的來風
+WX_PTS = ((25.75, 120.5), (25.75, 122.0), (24.75, 119.75), (24.75, 122.5), (23.75, 119.25),
+          (23.75, 122.25), (22.75, 119.5), (22.75, 121.75), (21.5, 120.0), (21.5, 121.5))
+WX_MODELS = {'ecmwf': 'ecmwf_ifs025', 'gfs': 'gfs_seamless'}
+WX_RAW = ('wind_speed_850hPa', 'wind_direction_850hPa', 'wind_speed_925hPa', 'wind_direction_925hPa',
+          'relative_humidity_850hPa', 'relative_humidity_700hPa', 'total_column_integrated_water_vapour', 'cape')
+WX_COLS = ('u850', 'v850', 'u925', 'v925', 'rh850', 'rh700', 'pw', 'cape')      # 風與濕度取日平均；可降水量、CAPE 取日最大
 S_FIRST, S_LAST = '2026-04-03', '2026-10-25'      # 單一報次 2026-04-02 起；10-26 起 FORMOSA 自己有存
 P_FIRST, P_LAST = '2024-01-02', '2026-04-02'
 CHECK = ('2026-12-19', '2026-12-12')              # 先抓兩天和自己的存檔重疊的，用來核對
@@ -198,6 +210,46 @@ def previous(cl, pts, d0, d1):
     return days, [k for k, _ in ms], a
 
 
+# ── ④ 風場與水氣 ──
+def wx_days(h, m, days):
+    """一個點、一個模式的逐時資料 → (日, 8)。風先拆成東西、南北分量再平均；當天不到 18 小時就不算。"""
+    out, ix = np.full((len(days), len(WX_COLS)), np.nan), {d: i for i, d in enumerate(days)}
+    T = h.get('time') or []
+    A = np.array([[np.nan if x is None else x for x in (h.get(f'{v}_{m}') or [None] * len(T))] for v in WX_RAW], float)
+    if not T:
+        return out
+    for s, d, k in ((0, 1, 0), (2, 3, 2)):
+        r = np.radians(A[d]); A[s], A[d] = -A[s] * np.sin(r), -A[s] * np.cos(r)
+    day = np.array([ix.get(t[:10], -1) for t in T])
+    for i in range(len(days)):
+        x = A[:, day == i]
+        n = np.isfinite(x).sum(1)
+        for j in range(len(WX_COLS)):
+            if n[j] >= 18:
+                out[i, j] = np.nanmax(x[j]) if WX_COLS[j] in ('pw', 'cape') else np.nanmean(x[j])
+    return out
+
+
+def wx(cl, url, days, extra):
+    ms = list(WX_MODELS.items())
+    raw = cl.get(url, {**_loc(WX_PTS), 'hourly': ','.join(WX_RAW), 'models': ','.join(m for _, m in ms), 'wind_speed_unit': 'ms', **extra},
+                 cost(len(WX_PTS), len(WX_RAW) * len(ms), len(days) + 1))
+    if not raw or len(raw) != len(WX_PTS):
+        return None
+    a = np.stack([np.stack([wx_days(loc.get('hourly') or {}, m, days) for loc in raw], 1) for _, m in ms])
+    ok = [i for i in range(len(ms)) if np.isfinite(a[i, 0, :, :4]).all()]          # 至少第一天的風要齊
+    return ([ms[i][0] for i in ok], a[ok]) if ok else None
+
+
+def wx_single(cl, issue):
+    return wx(cl, SINGLE, [add(issue, L) for L in range(NDAY)], {'run': add(issue, -1) + 'T12:00', 'forecast_days': 16})
+
+
+def wx_month(cl, a, b):
+    days = [add(a, i) for i in range((datetime.strptime(b, '%Y-%m-%d') - datetime.strptime(a, '%Y-%m-%d')).days + 1)]
+    return wx(cl, PAST, days, {'start_date': a, 'end_date': b})
+
+
 # ── ③ 系集成員 ──
 def ens_points(P):
     return sorted({(round(a * 4) / 4, round(b * 4) / 4) for a, b in P})
@@ -237,17 +289,40 @@ def p_path(d):
     return os.path.join(HIST, 'p', d.replace('-', '') + '.npz')
 
 
-def todo(skip=()):
-    """還沒抓的：先兩天核對用，再今年 4–10 月（最接近現在的模式版本），之後歷次預報以 5–10 月（梅雨、颱風季）優先。"""
+def w_path(d):
+    return os.path.join(HIST, 'w', d.replace('-', '') + '.npz')
+
+
+def a_path(d):
+    return os.path.join(HIST, 'a', d[:7].replace('-', '') + '.npz')
+
+
+PATH = {'s': s_path, 'p': p_path, 'w': w_path, 'a': a_path}
+
+
+def key(x):
+    return x[1] if x[0] in 'sp' else x[0] + x[1]
+
+
+def todo(skip=(), today=None):
+    """還沒抓的：先兩天核對用，再今年 4–10 月（最接近現在的模式版本），接著風場與水氣，
+    之後歷次預報以 5–10 月（梅雨、颱風季）優先。"""
+    today = today or now().strftime('%Y-%m-%d')
     out = [('s', d, d) for d in CHECK]
     d = S_LAST
     while d >= S_FIRST:
         out.append(('s', d, d)); d = add(d, -1)
+    d = add(today, -1)                            # 昨天的報次一定已經齊了
+    while d >= S_FIRST:
+        out.append(('w', d, d)); d = add(d, -1)
+    m = add(today[:8] + '01', -1)                 # 上個月月底往回，一次一個月
+    while m >= P_FIRST:
+        out.append(('a', m[:8] + '01', m)); m = add(m[:8] + '01', -1)
     P, d = [], P_LAST
     while d >= P_FIRST:
         P.append(('p', max(P_FIRST, add(d, 1 - CHUNK)), d)); d = add(d, -CHUNK)
     out += sorted(P, key=lambda x: not 5 <= int(x[1][5:7]) <= 10)      # 穩定排序：季節內仍由近到遠
-    return [x for x in out if x[1] not in skip and not os.path.exists(s_path(x[1]) if x[0] == 's' else p_path(x[1]))]
+    return [x for x in out if key(x) not in skip and not os.path.exists(PATH[x[0]](x[1]))]
 
 
 def check():
@@ -299,18 +374,23 @@ def main(argv=(), get=None, sleep=time.sleep, t=None, clock=time.time):
                 print('系集成員：這一輪資料不完整，下一小時再試')
         skip = S.setdefault('skip', {})
         while t.hour >= 22 or t.hour < 5:
-            q = todo([k for k, v in skip.items() if v >= 3])
+            q = todo([k for k, v in skip.items() if v >= 3], today)
             if not q:
                 print('歷史預報：已全部取得'); break
             kind, a, b = q[0]
-            need = cost(len(pts), len(MODELS), 16) if kind == 's' else cost(len(pts), NPREV * len(PREV_MODELS), CHUNK + 1)
+            need = {'s': cost(len(pts), len(MODELS), 16), 'p': cost(len(pts), NPREV * len(PREV_MODELS), CHUNK + 1)}.get(
+                kind, cost(len(WX_PTS), len(WX_RAW) * len(WX_MODELS), 32))
             if need > cl.left() or S['spent'] + need > DAY_MAX - ENS_KEEP:      # 不夠抓完整一批就不開始，免得白花
                 break
-            r = single(cl, pts, a) if kind == 's' else previous(cl, pts, a, b)
+            r = single(cl, pts, a) if kind == 's' else previous(cl, pts, a, b) if kind == 'p' else wx_single(cl, a) if kind == 'w' else wx_month(cl, a, b)
+            K = key(q[0])
             if r is None:
-                skip[a] = skip.get(a, 0) + 1           # 連續 3 次拿不到就跳過，不卡住後面的
-                print(f'  {a}：上游沒有完整資料（第 {skip[a]} 次）'); continue
-            skip.pop(a, None)
+                skip[K] = skip.get(K, 0) + 1           # 連續 3 次拿不到就跳過，不卡住後面的
+                print(f'  {K}：上游沒有完整資料（第 {skip[K]} 次）'); continue
+            skip.pop(K, None)
+            if kind in 'wa':
+                save(PATH[kind](a), m=np.array(r[0]), v=np.array(WX_COLS), pts=np.array(WX_PTS), x=r[1].astype('<f2')); n += 1
+                continue
             if kind == 's':
                 save(s_path(a), m=np.array(r[0]), mm=u16(r[1])); n += 1
             else:
@@ -325,7 +405,7 @@ def main(argv=(), get=None, sleep=time.sleep, t=None, clock=time.time):
         print(f'歷史預報：{e}')
     except Exception as e:
         print(f'歷史預報：本輪中止（{type(e).__name__}：{str(e)[:120]}）')
-    S['left'] = len(todo()); S['updated'] = t.strftime('%Y-%m-%d %H:%M')
+    S['left'] = len(todo(today=today)); S['updated'] = t.strftime('%Y-%m-%d %H:%M')
     os.makedirs(HIST, exist_ok=True)
     with open(sp, 'w', encoding='utf-8') as f:
         json.dump(S, f, ensure_ascii=False, separators=(',', ':'))

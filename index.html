@@ -1369,7 +1369,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-25T06:40Z';
+const FORMOSA_BUILD = '2026-12-25T11:40Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -11074,12 +11074,10 @@ async function tryLoadLive(){
     scnLoad();
     _updateFactorBtns();
     renderScnSummary();
-    // 系集比值失敗提示（強/弱降雨按鈕仍可按，但值=原始預測）
-    // ★ 強/弱降雨改由本系統七模式的分位數自算，不依賴 CWA 系集比值，
-    //   故不再需要「抓取失敗」的狀態標示（該狀態已不影響功能）。
-    ['mHi', 'mLo'].forEach(id=>{
+    // ★ 強／弱降雨由後端依過去實際誤差算好（formosa_lead.py rng_segs）；意義放在滑鼠停留時的說明
+    [['mHi', '同樣的預報，過去約 10 天有 1 天的日雨量超過這個值'], ['mLo', '同樣的預報，過去約 10 天有 1 天的日雨量不到這個值']].forEach(([id, tip])=>{
       const b = document.getElementById(id);
-      if(b){ b.style.opacity = ''; b.title = ''; b.classList.remove('no-ens'); }
+      if(b){ b.style.opacity = ''; b.title = tip; b.classList.remove('no-ens'); }
     });
 
     BASE_TIME = new Date(d.base_time);

@@ -386,6 +386,24 @@ def hist_slow():
         print(f'歷史預報略過：{e}')
 
 
+def codis_slow():
+    """夜間慢慢補氣象署 CODiS 官方逐站日雨量（codis_obs.py）。任何失敗都不影響延遲量測。"""
+    import subprocess
+    here = os.path.dirname(os.path.abspath(__file__))
+    if os.environ.get('GITHUB_ACTIONS') != 'true' or not os.path.exists(os.path.join(here, 'codis_obs.py')):
+        return
+    try:
+        old = os.path.join(here, 'archive', 'obs', 'cwa_daily.npz')      # 2026-12-25 一度採用的他人整理檔：觀測只用官方直接查詢的，移除
+        if os.path.exists(old):
+            os.remove(old)
+        env = {k: v for k, v in os.environ.items() if k in ('PATH', 'HOME', 'LANG', 'TMPDIR', 'LD_LIBRARY_PATH')}
+        subprocess.run([sys.executable, 'codis_obs.py'], cwd=here, timeout=1500, env=env)
+        if os.path.isdir(os.path.join(here, 'archive', 'obs')):
+            subprocess.run(['git', 'add', '-A', 'archive/obs'], cwd=here, timeout=60)      # 由 workflow 的回寫步驟一起提交
+    except Exception as e:
+        print(f'CODiS 逐站日雨量略過：{e}')
+
+
 if __name__ == '__main__':
     if '--self-test' in sys.argv:
         sys.exit(self_test())
@@ -394,4 +412,5 @@ if __name__ == '__main__':
     rc = collect()
     hist_slow()          # 先做：裡面會裝 numpy，NCDR 的核對也要用
     ncdr_slow()
+    codis_slow()
     sys.exit(rc)

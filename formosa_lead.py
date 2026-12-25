@@ -70,6 +70,11 @@ CON_KM, CON_MM, CON_DOWN = 50.0, 5.0, 0.5   # 鄰域守恆：半徑（km）、�
 RADAR_MAX_AGE_MIN = 75                # 雷達估計超過這個分鐘數就不採用
 PT_Q, PT_A, PT_MAX = 0.8, (8, 15, 25, 40), 60.0   # 警戒軌道：百分位、預報雨量級距、最多對前 60 mm 作用
 
+#  強弱降雨範圍：「強」＝約 10 次有 1 次會超過，「弱」＝約 10 次有 1 次不到
+RNG_Q, RNG_MIN_DAYS = 0.10, 8
+RNG_C = np.array([.5, 1.6, 2.7, 4.3, 6.5])       # 預報量的級距中心（√mm，約 0.3、2.5、7、18、42 mm）
+RNG_E = np.append(np.arange(-34, 31) / 10, 3 * 1.15 ** np.arange(1, 14))      # 誤差分布的格線
+
 THR = (10, 30, 50, 80, 200)           # 日雨量門檻（mm）
 ACC = {'w1': (0, 6), 'mid': (4, 7), 'w2': (7, 13), 'w12': (0, 13)}   # 第 1 週、D+4–7、第 2 週、兩週合計
 ACC_THR = (50, 100, 200, 350, 500)    # 累積雨量門檻（mm）
@@ -737,7 +742,7 @@ def _auto_weight(v, p):
 
 
 def spread(segs, cwa, Z, mem, best):
-    """強／弱降雨：成員（含氣象署）的第 75／25 百分位。"""
+    """各成員（含氣象署）的第 75／25 百分位。強弱降雨在還沒有誤差紀錄時用它；有紀錄之後只用來決定小雨日的雨落在哪個時段。"""
     hi, lo = best.copy(), best.copy()
     for z, ms in mem.items():
         ix = np.where(Z == z)[0]
@@ -757,6 +762,104 @@ def spread(segs, cwa, Z, mem, best):
     return hi, lo
 
 
+# ══════════════════════════════════════════════════════════
+#  強弱降雨範圍：用過去的實際誤差決定要多寬（保形預測，conformal prediction）
+# ══════════════════════════════════════════════════════════
+# ★★ 2026-12-25 根因修正：原本的範圍是「各模式的第 25–75 百分位」。各模式同時報太少時彼此仍然很接近，
+#   範圍就跟著變窄 —— 11/28–12/24 實測只有約三成落在範圍內；預報 30 mm 以上時，六成的實測超過「強降雨」。
+#   改為：同樣時距、同樣預報量級距，過去實際偏了多少，範圍就給多寬。不假設誤差的分布形狀；
+#   每天加入新的一天重新估，範圍太窄時隔天會自己變寬。滾動回測（只用發報前的資料）：落在範圍內 79–90%，
+#   預報 30 mm 以上時超過「強降雨」由 62% 降為 5%（今明天）；區間分數（太寬和漏掉都扣分，愈低愈好）由 192 降為 91。
+#   誤差以 (√實測 − √預報) ÷ (0.5 ＋ 0.3√預報) 計：雨愈大、範圍愈寬；超過樣本中最大雨量時仍會等比例放寬。
+def _rng_unit(rf):
+    return .5 + .3 * rf
+
+
+def rng_hist(f, o, main):
+    """一天、一個時距：各預報量級距的誤差分布（5 × 格數）。"""
+    k = main & np.isfinite(f) & np.isfinite(o)
+    rf = np.sqrt(np.maximum(f[k], 0))
+    r = np.clip((np.sqrt(o[k]) - rf) / _rng_unit(rf), RNG_E[0], RNG_E[-1] - 1e-6)
+    ix = np.searchsorted(RNG_E, r, 'right') - 1
+    return np.stack([np.bincount(ix, np.exp(-.5 * ((rf - c) / (.35 + .18 * c)) ** 2), len(RNG_E) - 1) for c in RNG_C])
+
+
+def rng_table(H, lo, hi):
+    """lo ≤ 日 < hi 的誤差分布 → {時距組: {'n': 天數, 'q': [各級距的下界], [各級距的上界]}}。"""
+    out = {}
+    for g0, g1 in LEAD_GROUPS:
+        g = f'{g0}-{g1}'
+        x = [np.array(r[g], float) for d, r in H.items() if lo <= d < hi and g in r]
+        if len(x) < RNG_MIN_DAYS:
+            continue
+        c = np.cumsum(np.sum(x, 0), 1)
+        if (c[:, -1] <= 0).any():
+            continue
+        q = [[round(float(np.interp(p * row[-1], np.append(0, row), RNG_E)), 3) for row in c] for p in (RNG_Q, 1 - RNG_Q)]
+        out[g] = {'n': len(x), 'q': q}
+    return out
+
+
+def rng_bounds(D, tab):
+    """日雨量（鄉鎮×日）→ (弱, 強)；沒有對應表的日子回 NaN。"""
+    lo, hi = np.full(D.shape, np.nan), np.full(D.shape, np.nan)
+    rf = np.sqrt(np.maximum(D, 0))
+    for g, t in (tab or {}).items():
+        g0, g1 = map(int, g.split('-'))
+        s = slice(g0, NLEAD if g1 == LEAD_GROUPS[-1][1] else g1 + 1)
+        a, b = (rf[:, s] + np.interp(rf[:, s], RNG_C, q) * _rng_unit(rf[:, s]) for q in t['q'])
+        lo[:, s], hi[:, s] = np.minimum(np.maximum(a, 0) ** 2, D[:, s]), np.maximum(np.maximum(b, 0) ** 2, D[:, s])
+    return lo, hi
+
+
+def rng_segs(mean, hi0, lo0, tab):
+    """把每天的範圍分回四個 6 小時段。預報 1 mm 以上按預報的比例分；更小時按各模式較強的那幾個怎麼分。"""
+    D = daily(mean)
+    lo, hi = rng_bounds(D, tab)
+    H, L = hi0.copy(), lo0.copy()
+    for d in range(NLEAD):
+        s = slice(d * 4, d * 4 + 4)
+        k = np.isfinite(hi[:, d])
+        if not k.any():
+            continue
+        m, x = mean[k, s], np.nan_to_num(hi0[k, s])
+        shape = np.where((D[k, d] >= 1)[:, None], m, x + 1e-3)
+        H[k, s] = np.maximum(shape / shape.sum(1, keepdims=True) * hi[k, d][:, None], m)
+        L[k, s] = m * np.where(D[k, d] > 0, lo[k, d] / np.maximum(D[k, d], 1e-9), 0)[:, None]
+    return _round1(H), _round1(L)
+
+
+def rng_update(R, snap, formosa, today, through):
+    """補上還沒算過的日子（由舊到新），刪掉視窗外的。回傳新增幾天。
+
+    R['d'][日]：各時距組的誤差分布；R['c'][日]：當時的範圍事後看準不準 [樣本數, 超過「強」, 不到「弱」]（預報 1 mm 以上）。"""
+    lo, n = shift(today, -LEAD_WIN_DAYS), 0
+    for k in ('d', 'c'):
+        for d in [d for d in R[k] if d < lo]:
+            del R[k][d]
+    v = max(lo, snap.dates[0])
+    while v <= through and v < today:
+        ob = None if v in R['d'] else snap.obs(v)
+        if ob is not None:
+            tab, eh, cov = rng_table(R['d'], shift(v, -LEAD_WIN_DAYS), v), {}, np.zeros(3, int)
+            for g0, g1 in LEAD_GROUPS:
+                for L in range(g0, g1 + 1):
+                    a = formosa(shift(v, -L)) if shift(v, -L) >= snap.dates[0] else None
+                    if a is None:
+                        continue
+                    f, g = np.asarray(a, float)[:, L], f'{g0}-{g1}'
+                    eh[g] = eh.get(g, 0) + rng_hist(f, ob, snap.main)
+                    b0, b1 = (b[:, L] for b in rng_bounds(np.asarray(a, float), tab))
+                    k = snap.main & np.isfinite(ob) & np.isfinite(b1) & (f >= 1)
+                    cov += [k.sum(), (ob > b1 + .05)[k].sum(), (ob < b0 - .05)[k].sum()]
+            if eh:
+                R['d'][v] = {g: np.round(h * 10).astype(int).tolist() for g, h in eh.items()}; n += 1
+                if cov[0]:
+                    R['c'][v] = cov.tolist()
+        v = shift(v, 1)
+    return n
+
+
 def finalize(data, zones, now, hourly=None, radar=None):
     """把網頁要顯示的 FORMOSA 全部算好，寫進 data。回傳說明文字。
 
@@ -771,6 +874,7 @@ def finalize(data, zones, now, hourly=None, radar=None):
     mean, warn, day, segs, Z = tracks(data, zones, _near(dry, seg), echo, skip)
     out = _shares(data, segs, Z, skip)
     hi, lo = spread(segs, seg_array(towns, 'qpf_cwa_q'), Z, out['members'], seg_array(towns, 'qpf_best'))
+    hi, lo = rng_segs(mean, hi, lo, (data.get('blend_lead') or {}).get('rng'))      # 還沒有誤差紀錄時才用各模式的 25–75 百分位
     L4 = {'qpf_blend': to_lists(mean), 'qpf_warn': to_lists(warn), 'qpf_hi': to_lists(hi), 'qpf_lo': to_lists(lo)}
     nd, part = LEAD_GROUPS[2][1] + 1, out.pop('part')
     for i, t in enumerate(towns):
@@ -1168,6 +1272,8 @@ def update(zones, now, verify_dir=VERIFY_DIR, map_dir=MAP_DIR, adaptive=None):
     rolled = st._load('rolled.json.gz') or {}        # 目前算法上線前各報的重算結果（只留還會用到的 15 天）
     rolled = rolled.get('d') or {} if rolled.get('v') == BLEND_V else {}
     ro0 = set(rolled)
+    R = st._load('rng.json.gz') or {}                # 強弱降雨範圍：每天的誤差分布
+    R = R if R.get('v') == BLEND_V else {'v': BLEND_V, 'd': {}, 'c': {}}
 
     def formosa(i):
         s = snap.get(i)
@@ -1230,6 +1336,13 @@ def update(zones, now, verify_dir=VERIFY_DIR, map_dir=MAP_DIR, adaptive=None):
         cur['members'] = {z: sorted({*(v.get('models') or {}), 'wrf'}) for z, v in (adaptive or {}).items()}   # 校驗頁標示哪些模式參與融合
         st._save('blend_lead.json', cur)
         st.save(now)
+    if rng_update(R, snap, formosa, today, st.idx.get('through') or '') or 'rng' not in cur:
+        cur['rng'] = rng_table(R['d'], shift(today, -LEAD_WIN_DAYS), today)
+        st._save('blend_lead.json', cur)
+        st._save('rng.json.gz', R)
+        n, up, dn = np.sum([x for d, x in R['c'].items() if d >= shift(today, -30)] or [[0, 0, 0]], 0)
+        if n:
+            print(f"  強弱降雨範圍：近 30 天實測落在範圍內 {1 - (up + dn) / n:.0%}（目標 {1 - 2 * RNG_Q:.0%}），超過「強」{up / n:.0%}、不到「弱」{dn / n:.0%}")
     old = shift(today, -NSCORE - 2)
     if set(rolled) != ro0 or any(k < old for k in rolled):
         st._save('rolled.json.gz', {'v': BLEND_V, 'd': {k: x for k, x in rolled.items() if k >= old}})

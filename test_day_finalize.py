@@ -6,7 +6,7 @@ A 日界線（2026-12-25 根因：近 24 小時會把午夜後的雨算進昨天
 B 缺測（2026-12-25 根因：-99、X 原本寫成 0 mm）
 C 跨日與排程延遲
 D 鄉鎮層級：缺測、實測 0、沒有測站，三者分得出來
-E 官方逐日雨量檔"""
+E 以官方值更正（CODiS，codis_obs.py）"""
 import json, os, tempfile
 os.environ.setdefault('CWA_API_KEY', 'dummy')
 from datetime import datetime, timedelta
@@ -86,15 +86,15 @@ Q.requests = type('q', (), {'get': staticmethod(lambda *a, **k: type('r', (), {'
 v = Q.fetch_cwa_hourly()['潭子']
 ok(v['r1'] == 0.0 and v['r3'] is None, '逐時排程的定義相同')
 
-print('── E 官方逐日雨量檔 ──')
-D = O.days()
-ok(D[0] == '2024-01-01' and len(D) > 1000, f'{D[0]}～{D[-1]}，{len(D)} 天')
-x = O.station_days(['2026-06-09', '2026-07-11', '2024-07-25'])
-ok(x['2026-06-09']['C1V580'] == 109.5 and x['2026-07-11']['C1V580'] == 141.0 and x['2024-07-25']['C1V580'] == 864.0, '桃源溪南三天的值與氣象署 CODiS 網頁相同')
-t = O.town_max('2024-07-25', ncdr=False)
-ok(t['高雄市桃源區'] >= 864 and len(t) > 300, f'凱米颱風：{len(t)} 個鄉鎮有實測，桃源區 {t["高雄市桃源區"]}')
-h = {'C0C710': {'2026-12-20': 0.0, '2026-12-19': 0.0}, '沒有這站': {'2026-12-20': 5.0}}
+print('── E 以官方值更正 ──')
+O.DIR = os.path.join(tmp, 'codis'); os.makedirs(O.DIR)
+np.savez(os.path.join(O.DIR, 'recent.npz'), sid=np.array(['C0C710', S]), day=np.array(['2026-12-19', '2026-12-20']), mm=np.array([[65535, 185], [915, 65535]], '<u2'))
+x = O.station_days(['2026-12-19', '2026-12-20', '2026-12-21'])
+ok(x == {'2026-12-19': {S: 18.5}, '2026-12-20': {'C0C710': 91.5}}, '官方缺測的站不列；還沒抓到的日子不列')
+h = {'C0C710': {'2026-12-20': 0.0, '2026-12-19': 3.0}, '沒有這站': {'2026-12-20': 5.0}}
 n = real_off(h, datetime(2026, 12, 25, 12))
-ok(h['C0C710']['2026-12-20'] == 91.5 and h['沒有這站']['2026-12-20'] == 5.0 and n >= 1, '大溪永福 12/20：缺測被記成 0 → 更正為官方 91.5')
+ok(h['C0C710'] == {'2026-12-20': 91.5, '2026-12-19': 3.0} and h['沒有這站']['2026-12-20'] == 5.0 and n == 1, '大溪永福 12/20：缺測被記成 0 → 更正為官方 91.5；官方沒有值的不動')
+O.DIR = os.path.join(tmp, '沒有這個資料夾')
+ok(real_off({'C0C710': {'2026-12-20': 0.0}}, datetime(2026, 12, 25, 12)) == 0, 'CODiS 還沒抓到：什麼都不改')
 print('\n' + ('全過' if not fails else f'FAIL {len(fails)}：{fails}'))
 raise SystemExit(bool(fails))

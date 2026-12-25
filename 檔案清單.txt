@@ -1,14 +1,16 @@
-FORMOSA 2026-12-25 官方實測與歷史預報
-解壓縮後，把所有檔案（含 archive 資料夾）一起拖到 repo 根目錄上傳。不需要動 .github。
+FORMOSA 2026-12-25 CODiS 官方觀測與強弱降雨範圍
+解壓縮後，把所有檔案一起拖到 repo 根目錄上傳。不需要動 .github。
 
-修改  fetch_rainfall.py　— 缺測不再寫成 0；昨日雨量改用官方日界線；無測站鄉鎮的鄰近內插修正
-修改  fetch_qpesums_hourly.py　— 逐時雨量的缺測代碼與上面同一個定義
-修改  ncdr_obs.py　— 有氣象署官方值的測站以氣象署為準，NCDR 只補其他單位的站
-修改  probe_api_latency.py　— 每小時順便呼叫歷史預報補抓與系集留存
-新增  obs_official.py　— 讀取官方逐日雨量
-新增  archive/obs/cwa_daily.npz　— 氣象署 CODiS 官方逐日雨量，941 站，2024-01-01 至 2026-12-23
-新增  hist_fc.py　— 夜間補抓 2024 年起的歷史預報；每天留存四套系集 197 個成員
-修改  test_day_finalize.py　— 測試：日界線、缺測、官方檔
-新增  test_hist_fc.py　— 測試：歷史預報與系集
+修改  formosa_lead.py　— 強／弱降雨改由過去的實際誤差決定範圍（原本六成的「強降雨」比預報還小）
+修改  index.html　— 強／弱降雨按鈕加上滑鼠停留說明；版本代號更新
+新增  codis_obs.py　— 直接向氣象署 CODiS 查詢逐站日雨量，夜間慢慢抓，2024-01-01 起
+修改  obs_official.py　— 官方日雨量改讀 CODiS 直接查詢的檔案；氣象署沒有的測站由 NCDR 補
+修改  hist_fc.py　— 多抓臺灣外圍 10 點的風場與水氣（迎風坡地形雨的原料）
+修改  probe_api_latency.py　— 夜間呼叫 codis_obs.py；自動移除他人整理的 archive/obs/cwa_daily.npz
+新增  test_range.py　— 測試：強弱降雨範圍，含真實存檔滾動驗證
+新增  test_codis_obs.py　— 測試：CODiS 抓取、核對、停止條件、鄉鎮歸屬
+修改  test_day_finalize.py　— 測試：以官方值更正
+修改  test_hist_fc.py　— 測試：風場與水氣
 
-停用歷史預報：在根目錄放一個檔名為 hist_stop 的檔案。
+archive/obs/cwa_daily.npz 不用手動刪，下一次「API 延遲量測」排程會自動移除。
+停用 CODiS 抓取：在根目錄放一個檔名為 codis_stop 的檔案。
