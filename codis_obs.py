@@ -5,8 +5,9 @@
 做的事和在官網點開測站、看「逐日月報表」相同：一次問一個測站的一段期間，記下每天的「降水量」。
 官方資料經品質檢核，日雨量定義為 00–24 時。查詢服務：https://codis.cwa.gov.tw/StationData（使用時註明出處：中央氣象署）
 
-抓取順序：先抓今年（立刻用得到），再補去年、前年，到 2024-01-01。官網一次可查一整年，
-  約 900 站 × 3 年 ≈ 2,800 次查詢，一晚約 1,400 次，兩個晚上左右補完；之後每 30 天把今年的重抓一次（官方會訂正）。
+抓取順序：先抓今年（立刻用得到），再補去年、前年；接著 2019 往回到 2000 年（配 NOAA 再預報，reforecast.py），最後 2023–2020。
+  官網一次可查一整年：近三年約 2,800 次查詢，一晚約 1,400 次，兩個晚上左右；全部約 1.6 萬次，兩週內補完。
+  之後每 30 天把今年的重抓一次（官方會訂正）。
 
 ★ 原則：不造成對方負擔、對方不同意就停
   ・一次只有一個查詢，兩次之間停 3 秒；每輪最多 20 分鐘，只在 22 時至隔日 5 時執行
@@ -34,7 +35,8 @@ DIR = os.path.join(HERE, 'archive', 'obs', 'codis')
 BASE = 'https://codis.cwa.gov.tw'
 HEAD = {'User-Agent': 'Mozilla/5.0 (compatible; rainfall-monitor; +https://github.com/chiao-ntu/rainfall-monitor)',
         'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'Referer': BASE + '/StationData'}
-FIRST, REFRESH, LAG = 2024, 30, 3      # 歷次預報公開資料自 2024 年起；3 天前以前的才抓（官方次日中午後提供，並會訂正）
+YEARS = [2025, 2024, *range(2019, 1999, -1), 2023, 2022, 2021, 2020]      # 2026 年起，每過完一年自動排到最前面
+REFRESH, LAG = 30, 3      # 3 天前以前的才抓（官方次日中午後提供，並會訂正）
 GAP, RUN_SEC, MIN_STN = 3.0, 20 * 60, 600
 MISS = 65535
 #  2026-12-25 在官網逐一查過的值；程式抓到的必須相同才存檔
@@ -165,15 +167,15 @@ def queue(t):
     """還沒完成的段落：[(檔名, 起, 迄)]，先近後遠。"""
     last = add(t.strftime('%Y-%m-%d'), -LAG)
     y, r = int(last[:4]), load(path('recent'))
-    full = [(str(k), f'{k}-01-01', f'{k}-12-31') for k in range(y, FIRST - 1, -1) if f'{k}-12-31' <= last and not os.path.exists(path(str(k)))]
+    full = [(str(k), f'{k}-01-01', f'{k}-12-31') for k in [*range(y, YEARS[0], -1), *YEARS] if f'{k}-12-31' <= last and not os.path.exists(path(str(k)))]
     now = [('recent', f'{y}-01-01', last)] if last[5:] != '12-31' and (r is None or str(r['day'][-1]) < add(last, -REFRESH)) else []
     return now + full
 
 
-def check(sid, day, mm):
+def check(sid, day, mm, total=None):
     """存檔前核對；有問題回說明，沒問題回空字串。"""
     n = int((mm != MISS).any(0).sum())
-    if n < MIN_STN:
+    if n < min(MIN_STN, .6 * (total or 1e9)) or n < 150:      # 早年測站少，改看比例
         return f'只有 {n} 站有資料'
     if len(day) >= 20 and (mm != MISS).any(1).mean() < .9:
         return '有整天沒有任何測站資料的日子'
@@ -252,7 +254,7 @@ def run(S, cl, t, clock=time.time, limit=None):
         if i < len(sid):
             break
         k = (mm != MISS).any(0)
-        msg = check([s for s, x in zip(sid, k) if x], day, mm[:, k])
+        msg = check([s for s, x in zip(sid, k) if x], day, mm[:, k], len(sid))
         os.remove(path('part'))
         if msg:
             S['bad'] = f'{name}：{msg}'

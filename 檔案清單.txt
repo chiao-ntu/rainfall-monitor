@@ -1,16 +1,20 @@
-FORMOSA 2026-12-25 CODiS 官方觀測與強弱降雨範圍
+FORMOSA 2026-12-25 ETR2% 範圍與 20 年歷史資料
 解壓縮後，把所有檔案一起拖到 repo 根目錄上傳。不需要動 .github。
 
-修改  formosa_lead.py　— 強／弱降雨改由過去的實際誤差決定範圍（原本六成的「強降雨」比預報還小）
-修改  index.html　— 強／弱降雨按鈕加上滑鼠停留說明；版本代號更新
-新增  codis_obs.py　— 直接向氣象署 CODiS 查詢逐站日雨量，夜間慢慢抓，2024-01-01 起
-修改  obs_official.py　— 官方日雨量改讀 CODiS 直接查詢的檔案；氣象署沒有的測站由 NCDR 補
-修改  hist_fc.py　— 多抓臺灣外圍 10 點的風場與水氣（迎風坡地形雨的原料）
-修改  probe_api_latency.py　— 夜間呼叫 codis_obs.py；自動移除他人整理的 archive/obs/cwa_daily.npz
-新增  test_range.py　— 測試：強弱降雨範圍，含真實存檔滾動驗證
-新增  test_codis_obs.py　— 測試：CODiS 抓取、核對、停止條件、鄉鎮歸屬
-修改  test_day_finalize.py　— 測試：以官方值更正
-修改  test_hist_fc.py　— 測試：風場與水氣
+修改  formosa_lead.py　— 直接預報「24、48、72 小時與 7 天內 ETR2% 最高會到多少」，範圍由過去實際誤差決定
+修改  index.html　— 鄉鎮資訊面板加上 ETR2% 最高值範圍（FORMOSA 模式）
+修改  verify.html　— 新增「有效累積雨量警戒比校驗（ETR2%）」
+新增  reforecast.py　— NOAA 20 年再預報（2000–2019 年汛期）與日本氣象廳颱風最佳路徑
+新增  orog.py　— 迎風坡因子：資料夠了自動和現在的 FORMOSA 比，只比較、不改預報
+修改  codis_obs.py　— 官方逐日雨量往前補到 2000 年
+修改  hist_fc.py　— 風場與水氣排到最前面抓；系集多留一套 GEFS（和再預報同一個模式）
+修改  probe_api_latency.py　— 各項歷史資料同時進行，互不影響
+修改  requirements.txt　— 新增 GRIB2 解碼套件的固定版本
+新增  test_etr_range.py　— 測試
+新增  test_reforecast.py　— 測試
+新增  test_orog.py　— 測試
+修改  test_codis_obs.py　— 測試
+修改  test_hist_fc.py　— 測試
+修改  test_ncdr_obs.py　— 測試
 
-archive/obs/cwa_daily.npz 不用手動刪，下一次「API 延遲量測」排程會自動移除。
-停用 CODiS 抓取：在根目錄放一個檔名為 codis_stop 的檔案。
+停用個別項目：在根目錄放 codis_stop、hist_stop、ncdr_stop 或 reforecast_stop。

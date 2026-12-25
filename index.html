@@ -1369,7 +1369,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-25T11:40Z';
+const FORMOSA_BUILD = '2026-12-25T13:30Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -9115,6 +9115,16 @@ function _etr2NowRow(t){
        + '<br>';
 }
 
+// 之後幾天內 ETR2% 最高會到多少（FORMOSA，後端 formosa_lead.py etr_range 算好）。
+//   範圍的意思：同樣的預報，過去約八成的實際最高值落在裡面。
+function _etrRngRows(t, wv, wCls){
+  const r = t.etr_rng;
+  if(!r || forecastModel !== 'blend') return '';
+  return [['24h', '24 小時'], ['48h', '48 小時'], ['72h', '72 小時'], ['7d', '7 天']].filter(x=>r[x[0]]).map(([k, n])=>{
+    const lo = Math.round(r[k][0]), hi = Math.round(r[k][2]);
+    return `<div class="ir"><span class="l">${n}內最高 ETR2%</span>${wv(wCls(hi), lo === hi ? hi + '%' : lo + '–' + hi + '%')}</div>`;
+  }).join('');
+}
 // ETR2 官方現值的資料時間標籤（每小時由 etr2_now.json 更新）。
 // 顯示成 MM/DD HH:MM；沒有時間就回空字串（呼叫端不顯示該欄）。
 function _etr2NowLabel(){
@@ -9651,6 +9661,7 @@ function updateInfo(t){
       <div class="ir"><span class="l">今日全天預估</span>${wv('', totalToday+' mm')}</div>
       <div class="ir"><span class="l">ETR2%官方現值${window.ETR2_NOW_TIME
         ? `<span style="color:#5a7a9a;font-weight:400;font-size:9px"> ${_etr2NowLabel()}</span>` : ''}</span>${obsEtr!==null ? wv(wCls(obsEtr), obsEtr.toFixed(0)+'%') : wv('','無資料')}</div>
+      ${_etrRngRows(t, wv, wCls)}
     `;
   } else {
     const obsDayLabel = winKey.startsWith('past') ? '觀測累積雨量' : '累積雨量';
@@ -9659,6 +9670,7 @@ function updateInfo(t){
       <div class="ir"><span class="l">${obsDayLabel}</span>${wv('', hasObs ? t.rain_24h+' mm' : '無資料')}</div>
       <div class="ir"><span class="l">有效累積(ETR2)</span>${wv('', t.etr2!=null ? t.etr2+' mm' : '無資料')}</div>
       <div class="ir"><span class="l">現況ETR2%</span>${obsEtr!==null ? wv(wCls(obsEtr), obsEtr.toFixed(0)+'%') : wv('','無資料')}</div>
+      ${_etrRngRows(t, wv, wCls)}
     `;
   }
 

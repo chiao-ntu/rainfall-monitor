@@ -10,7 +10,7 @@
   ① 單一報次：2026-04 起，每天取前一日 12Z 那一報 —— 等同 05:30 發報當時拿得到的那一報，第 1–15 天
      → archive/hist/s/YYYYMMDD.npz（mm：模式×日×鄉鎮，0.1 mm）
   ② 歷次預報：2024-01 至 2026-04，提前 1–7 天的預報 → archive/hist/p/YYYYMMDD.npz（mm：模式×提前天數×鄉鎮）
-  ③ 系集：今天起每天一份，四套共 197 個成員的逐日雨量。上游只保留 3 天，過了就拿不到
+  ③ 系集：今天起每天一份，五套共 228 個成員的逐日雨量。上游只保留 3 天，過了就拿不到
      → archive/ens/YYYY/YYYYMMDD.npz（各套：格點×成員×日，開平方編碼）
   ④ 臺灣外圍 10 點的風場與水氣（850、925 hPa 風，850、700 hPa 濕度，整層可降水量，CAPE），每日一組
      雨下在哪一側、下多大，主要看風吹向哪面山坡、帶多少水氣；這是迎風坡地形雨因子的原料
@@ -42,7 +42,8 @@ MODELS = {'ecmwf': 'ecmwf_ifs', 'gfs': 'gfs_seamless', 'jma': 'jma_seamless', 'a
           'icon': 'icon_seamless', 'cma': 'cma_grapes_global'}
 PREV_MODELS = {**{k: v for k, v in MODELS.items() if k != 'aigfs'}, 'ecmwf': 'ecmwf_ifs025'}
 ENS_MODELS = {'ifs': ('ecmwf_ifs025_ensemble', 51), 'aifs': ('ecmwf_aifs025_ensemble', 51),
-              'wn2': ('google_weathernext2_ensemble', 64), 'aigefs': ('ncep_aigefs025', 31)}
+              'wn2': ('google_weathernext2_ensemble', 64), 'aigefs': ('ncep_aigefs025', 31),
+              'gefs': ('ncep_gefs025', 31)}      # 與 20 年再預報（reforecast.py）同一個模式：學到的關係直接套用
 #  臺灣外圍 10 點（緯度, 經度）：北、東北、東、東南、南、西南、西、西北各方向的來風
 WX_PTS = ((25.75, 120.5), (25.75, 122.0), (24.75, 119.75), (24.75, 122.5), (23.75, 119.25),
           (23.75, 122.25), (22.75, 119.5), (22.75, 121.75), (21.5, 120.0), (21.5, 121.5))
@@ -55,7 +56,7 @@ P_FIRST, P_LAST = '2024-01-02', '2026-04-02'
 CHECK = ('2026-12-19', '2026-12-12')              # 先抓兩天和自己的存檔重疊的，用來核對
 NDAY, NPREV, CHUNK = 15, 7, 14
 DAY_MAX, RUN_MAX, RATE = 8000, 2600, 560          # 每日、每輪、每分鐘的呼叫額度
-ENS_KEEP = 1600                                   # 每日留給系集的額度：系集錯過就永遠補不回來，歷史預報晚一天沒關係
+ENS_KEEP = 1850                                   # 每日留給系集的額度：系集錯過就永遠補不回來，歷史預報晚一天沒關係
 TPE = timezone(timedelta(hours=8))
 
 
@@ -305,19 +306,19 @@ def key(x):
 
 
 def todo(skip=(), today=None):
-    """還沒抓的：先兩天核對用，再今年 4–10 月（最接近現在的模式版本），接著風場與水氣，
-    之後歷次預報以 5–10 月（梅雨、颱風季）優先。"""
+    """還沒抓的：先兩天核對用；風場與水氣很便宜（一兩個晚上抓完三年），排第二；再今年 4–10 月（最接近現在的模式版本）；
+    最後歷次預報，5–10 月（梅雨、颱風季）優先。"""
     today = today or now().strftime('%Y-%m-%d')
     out = [('s', d, d) for d in CHECK]
-    d = S_LAST
-    while d >= S_FIRST:
-        out.append(('s', d, d)); d = add(d, -1)
     d = add(today, -1)                            # 昨天的報次一定已經齊了
     while d >= S_FIRST:
         out.append(('w', d, d)); d = add(d, -1)
     m = add(today[:8] + '01', -1)                 # 上個月月底往回，一次一個月
     while m >= P_FIRST:
         out.append(('a', m[:8] + '01', m)); m = add(m[:8] + '01', -1)
+    d = S_LAST
+    while d >= S_FIRST:
+        out.append(('s', d, d)); d = add(d, -1)
     P, d = [], P_LAST
     while d >= P_FIRST:
         P.append(('p', max(P_FIRST, add(d, 1 - CHUNK)), d)); d = add(d, -CHUNK)

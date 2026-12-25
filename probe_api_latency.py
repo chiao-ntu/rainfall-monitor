@@ -345,63 +345,87 @@ def self_test():
     return 1 if fails else 0
 
 
-def ncdr_slow():
-    """夜間順便慢慢補 NCDR 測站日雨量（ncdr_obs.js）。放在這裡是因為這支排程不影響預報更新。
+# ══════════════════════════════════════════════════════════
+#  順便慢慢補歷史資料。放在這裡是因為這支排程不影響預報更新。
+# ══════════════════════════════════════════════════════════
+#  這些事各連不同的主機，多半在等待，所以同時進行；彼此獨立，任何一件失敗都不影響其他件，也不影響延遲量測。
+#  ★ 會連外部網站的程式只給必要的環境變數，拿不到氣象署授權碼與 GitHub 權杖。
+#  ★ 各自的停用檔：ncdr_stop、hist_stop、codis_stop、reforecast_stop
+HERE = os.path.dirname(os.path.abspath(__file__))
+BASE_ENV = ('PATH', 'HOME', 'LANG', 'TMPDIR', 'LD_LIBRARY_PATH')
 
-    ★ 任何失敗都不影響延遲量測；沒有 ncdr_obs.js 或有 ncdr_stop 就不做。"""
-    import shutil
+
+def _sub(cmd, timeout, extra=(), **env):
+    """執行並收集輸出（同時進行時才不會混在一起）。"""
     import subprocess
+    e = {k: v for k, v in os.environ.items() if k in BASE_ENV or any(k.startswith(x) for x in extra)}
+    r = subprocess.run(cmd, cwd=HERE, timeout=timeout, env={**e, **env}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return r.stdout or ''
+
+
+def ncdr_slow():
+    """NCDR 測站日雨量（ncdr_obs.js）：只在 22 時至隔日 5 時。"""
+    import shutil
     import tempfile
-    here = os.path.dirname(os.path.abspath(__file__))
-    if (os.environ.get('GITHUB_ACTIONS') != 'true' or not os.path.exists(os.path.join(here, 'ncdr_obs.js'))
-            or os.path.exists(os.path.join(here, 'ncdr_stop')) or 5 < _now().hour < 22 or not shutil.which('node')):
-        return
-    try:
-        lib = os.path.join(tempfile.gettempdir(), 'ncdr_lib')      # 裝在儲存庫外，不會被提交
-        #  會開外部網頁的程式只給必要的環境變數，拿不到氣象署授權碼與 GitHub 權杖；套件固定版本、不執行安裝腳本
-        env = {k: v for k, v in os.environ.items() if k in ('PATH', 'HOME', 'LANG', 'TMPDIR') or k.startswith(('NCDR_', 'PUPPETEER_', 'npm_config_', 'NODE_EXTRA', 'HTTPS_PROXY'))}
-        subprocess.run(['npm', 'install', '--silent', '--no-audit', '--no-fund', '--ignore-scripts', '--prefix', lib, 'puppeteer-core@24.43.1'], check=True, timeout=180, env=env)
-        subprocess.run(['node', 'ncdr_obs.js'], cwd=here, timeout=1200, env={**env, 'NODE_PATH': os.path.join(lib, 'node_modules')})
-        if os.path.isdir(os.path.join(here, 'archive', 'ncdr')):
-            subprocess.run([sys.executable, 'ncdr_obs.py', '--check'], cwd=here, timeout=180)
-            subprocess.run(['git', 'add', '-A', 'archive/ncdr'], cwd=here, timeout=60)     # 由 workflow 的回寫步驟一起提交
-    except Exception as e:
-        print(f'NCDR 測站日雨量略過：{e}')
+    if not os.path.exists(os.path.join(HERE, 'ncdr_obs.js')) or os.path.exists(os.path.join(HERE, 'ncdr_stop')) or 5 < _now().hour < 22 or not shutil.which('node'):
+        return ''
+    lib, X = os.path.join(tempfile.gettempdir(), 'ncdr_lib'), ('NCDR_', 'PUPPETEER_', 'npm_config_', 'NODE_EXTRA', 'HTTPS_PROXY')      # 裝在儲存庫外，不會被提交
+    #  套件固定版本、不執行安裝腳本
+    out = _sub(['npm', 'install', '--silent', '--no-audit', '--no-fund', '--ignore-scripts', '--prefix', lib, 'puppeteer-core@24.43.1'], 180, X)
+    out += _sub(['node', 'ncdr_obs.js'], 1200, X, NODE_PATH=os.path.join(lib, 'node_modules'))
+    return out + (_sub([sys.executable, 'ncdr_obs.py', '--check'], 180) if os.path.isdir(os.path.join(HERE, 'archive', 'ncdr')) else '')
 
 
 def hist_slow():
-    """歷史預報（夜間）與系集成員（每天一份）留存（hist_fc.py）。任何失敗都不影響延遲量測。"""
-    import subprocess
-    here = os.path.dirname(os.path.abspath(__file__))
-    if os.environ.get('GITHUB_ACTIONS') != 'true' or not os.path.exists(os.path.join(here, 'hist_fc.py')):
-        return
-    try:
-        subprocess.run([sys.executable, '-m', 'pip', 'install', '--quiet', '-c', 'requirements.txt', 'numpy', 'requests'], cwd=here, check=True, timeout=180)
-        env = {k: v for k, v in os.environ.items() if k in ('PATH', 'HOME', 'LANG', 'TMPDIR', 'LD_LIBRARY_PATH')}      # 不需要授權碼與權杖，就不給
-        subprocess.run([sys.executable, 'hist_fc.py'], cwd=here, timeout=1200, env=env)
-        for d in ('archive/hist', 'archive/ens'):
-            if os.path.isdir(os.path.join(here, d)):
-                subprocess.run(['git', 'add', '-A', d], cwd=here, timeout=60)          # 由 workflow 的回寫步驟一起提交
-    except Exception as e:
-        print(f'歷史預報略過：{e}')
+    """歷史預報（夜間）與系集成員（每天一份）留存（hist_fc.py）。"""
+    return _sub([sys.executable, 'hist_fc.py'], 1200)
 
 
 def codis_slow():
-    """夜間慢慢補氣象署 CODiS 官方逐站日雨量（codis_obs.py）。任何失敗都不影響延遲量測。"""
-    import subprocess
-    here = os.path.dirname(os.path.abspath(__file__))
-    if os.environ.get('GITHUB_ACTIONS') != 'true' or not os.path.exists(os.path.join(here, 'codis_obs.py')):
-        return
+    """氣象署 CODiS 官方逐站日雨量（codis_obs.py）：只在 22 時至隔日 5 時。"""
+    old = os.path.join(HERE, 'archive', 'obs', 'cwa_daily.npz')      # 2026-12-25 一度採用的他人整理檔：觀測只用官方直接查詢的，移除
+    if os.path.exists(old):
+        os.remove(old)
+    return _sub([sys.executable, 'codis_obs.py'], 1500)
+
+
+def reforecast_slow():
+    """NOAA 20 年再預報與颱風最佳路徑（reforecast.py）：公開雲端資料，整天都可以抓。"""
+    return _sub([sys.executable, 'reforecast.py'], 1500)
+
+
+def orog_slow():
+    """迎風坡因子的影子驗證（orog.py）：每天 06 時後一次；只比較，不改預報。"""
     try:
-        old = os.path.join(here, 'archive', 'obs', 'cwa_daily.npz')      # 2026-12-25 一度採用的他人整理檔：觀測只用官方直接查詢的，移除
-        if os.path.exists(old):
-            os.remove(old)
-        env = {k: v for k, v in os.environ.items() if k in ('PATH', 'HOME', 'LANG', 'TMPDIR', 'LD_LIBRARY_PATH')}
-        subprocess.run([sys.executable, 'codis_obs.py'], cwd=here, timeout=1500, env=env)
-        if os.path.isdir(os.path.join(here, 'archive', 'obs')):
-            subprocess.run(['git', 'add', '-A', 'archive/obs'], cwd=here, timeout=60)      # 由 workflow 的回寫步驟一起提交
-    except Exception as e:
-        print(f'CODiS 逐站日雨量略過：{e}')
+        with open(os.path.join(HERE, 'archive', 'verify', 'orog.json'), encoding='utf-8') as f:
+            done = json.load(f).get('asof')
+    except Exception:
+        done = None
+    return '' if _now().hour < 6 or done == _now().strftime('%Y-%m-%d') else _sub([sys.executable, 'orog.py'], 900)
+
+
+SLOW = (('歷史預報', hist_slow, 'hist_fc.py', ('archive/hist', 'archive/ens')), ('NCDR 測站日雨量', ncdr_slow, 'ncdr_obs.js', ('archive/ncdr',)),
+        ('CODiS 逐站日雨量', codis_slow, 'codis_obs.py', ('archive/obs',)), ('再預報', reforecast_slow, 'reforecast.py', ()),
+        ('迎風坡因子', orog_slow, 'orog.py', ('archive/verify/orog.json',)))
+
+
+def slow_jobs():
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+    if os.environ.get('GITHUB_ACTIONS') != 'true':
+        return
+    print(_sub([sys.executable, '-m', 'pip', 'install', '--quiet', '-c', 'requirements.txt', 'numpy', 'requests', 'eccodes'], 240).strip())
+    jobs = [x for x in SLOW if os.path.exists(os.path.join(HERE, x[2]))]
+    with ThreadPoolExecutor(len(jobs) or 1) as ex:
+        F = [(x, ex.submit(x[1])) for x in jobs]
+        for (name, _, _, dirs), f in F:
+            try:
+                print(f.result().strip())
+            except Exception as e:
+                print(f'{name}略過：{type(e).__name__} {str(e)[:120]}')
+    for d in sorted({d for x in jobs for d in x[3]}):                  # 全部做完才加入，由 workflow 的回寫步驟一起提交
+        if os.path.exists(os.path.join(HERE, d)):
+            subprocess.run(['git', 'add', '-A', d], cwd=HERE, timeout=120)
 
 
 if __name__ == '__main__':
@@ -410,7 +434,8 @@ if __name__ == '__main__':
     if '--report' in sys.argv:
         sys.exit(report())
     rc = collect()
-    hist_slow()          # 先做：裡面會裝 numpy，NCDR 的核對也要用
-    ncdr_slow()
-    codis_slow()
+    try:
+        slow_jobs()
+    except Exception as e:
+        print(f'歷史資料略過：{e}')
     sys.exit(rc)

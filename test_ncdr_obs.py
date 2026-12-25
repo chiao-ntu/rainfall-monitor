@@ -34,7 +34,16 @@ try:
     t2 = os.path.join(d, 'v'); ks = sorted(T)[:5]
     FL.save_train(t2, ks, {0: [np.ones(5)]}, {0: [('2026-12-20', np.arange(5.))]}); old, FL.VERIFY_DIR = FL.VERIFY_DIR, t2
     check(N.own_obs() == {'2026-12-20': dict(zip(ks, map(float, range(5))))}, '讀得到 FORMOSA 自己記錄的逐日實測'); FL.VERIFY_DIR = old
-    os.environ.pop('GITHUB_ACTIONS', None); check(P.ncdr_slow() is None, '不在 GitHub 排程內：不執行')
+    os.environ.pop('GITHUB_ACTIONS', None); ran = []
+    P.SLOW, keep = tuple((n, (lambda n=n: ran.append(n) or n), f, d) for n, _, f, d in P.SLOW), P.SLOW
+    P.slow_jobs(); check(ran == [], '不在 GitHub 排程內：不執行')
+    P._sub, sub = (lambda *a, **k: ''), P._sub; os.environ['GITHUB_ACTIONS'] = 'true'; P.HERE, here = tempfile.mkdtemp(), P.HERE
+    [open(os.path.join(P.HERE, x[2]), 'w').close() for x in keep]; os.makedirs(os.path.join(P.HERE, 'archive', 'obs'))
+    P.SLOW = tuple((n, (lambda n=n: 1 / 0) if n == '再預報' else f0, f, d) for n, f0, f, d in P.SLOW)
+    P.slow_jobs(); check(sorted(ran) == sorted(x[0] for x in keep if x[0] != '再預報'), '幾件事同時進行，其中一件失敗不影響其他件')
+    P.HERE, P._sub, P.SLOW = here, sub, keep
+    os.environ['CWA_API_KEY'] = 'secret'; os.environ['GITHUB_TOKEN'] = 'secret'
+    check('secret' not in P._sub([sys.executable, '-c', 'import os;print(dict(os.environ))'], 20), '連外部網站的程式拿不到授權碼與權杖'); os.environ.pop('GITHUB_ACTIONS')
     y = open('.github/workflows/probe_latency.yml', encoding='utf-8').read()
     check('python probe_api_latency.py\n' in y and 'git commit -m' in y and 'git commit -a' not in y, '排程檔不必改：量測時順便執行，暫存的檔案隨同提交')
 finally:

@@ -86,7 +86,7 @@ ok(abs(a[5, m.index('jma'), 2, 1] - 24 * (len('jma_seamless') + .25 + 3)) < 1e-6
 
 print('── D 系集 ──')
 f, G, e = H.ensemble(cl(), P)
-ok(f == '2026-12-26' and len(G) == 2 and sum(x.shape[1] for x in e.values()) == 197, '四套 197 個成員，同一格點只抓一次')
+ok(f == '2026-12-26' and len(G) == 2 and sum(x.shape[1] for x in e.values()) == 228, '五套 228 個成員，同一格點只抓一次')
 ok(abs(H.dec(e['wn2'])[0, 63, 2] - 65) < 1.5, '成員與日期的位置正確（編碼誤差在 1 mm 上下）')
 x = np.array([0, .3, 5, 10, 50, 100, 200, 500, 900.]); y = H.dec(H.enc(x))
 ok((abs(y - x) <= .13 * np.sqrt(x) + .02).all() and np.isnan(H.dec(H.enc(np.array([np.nan]))))[0], f'編碼誤差 {np.round(abs(y - x), 1).tolist()}')

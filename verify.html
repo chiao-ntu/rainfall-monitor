@@ -121,6 +121,18 @@ table{border-collapse:collapse;font-size:13px}
     <p class="note" id="cx-note"></p>
   </section>
 
+  <section id="s-etr" style="display:none">
+    <h2>有效累積雨量警戒比校驗（ETR2%）</h2>
+    <p class="what">預報「之後幾天內 ETR2% 最高會到多少」，對照水保署後來公布的實際最高值；只計有土石流警戒值的鄉鎮。</p>
+    <div class="ctl" style="margin-top:8px">
+      <label>校驗指標 <select id="et-met" onchange="renderEtr()"><option value="cov">範圍涵蓋率</option><option value="pod">命中率 POD</option><option value="far">誤報率 FAR</option><option value="mae">平均絕對誤差 MAE</option></select></label>
+      <label id="et-tw">警戒比門檻 <select id="et-thr" onchange="renderEtr()"></select></label>
+      <label>校驗期間 <select id="et-win" onchange="renderEtr()"><option value="0">全部</option><option value="60">近 60 報</option><option value="30">近 30 報</option></select></label>
+    </div>
+    <div id="et-fig"></div>
+    <p class="note" id="et-note"></p>
+  </section>
+
   <section id="s-day">
     <h2>近期逐日校驗</h2>
     <p class="what">以各模式前一日的預報對照實測，反映近期天氣型態下各模式的相對表現。近期誤差明顯偏大的模式，會暫時退出 FORMOSA 融合。</p>
@@ -1484,6 +1496,42 @@ function drawVerifyChart(canvasId){
 }
 
 // ══════════════════════════════════════════════════════════
+//  有效累積雨量警戒比（archive/verify/etr.json，後端 formosa_lead.py etr_update）
+//  每筆：[樣本, Σ誤差, Σ絕對誤差, 低於範圍, 高於範圍, 範圍樣本, 各門檻的 命中、誤報、發生]
+// ══════════════════════════════════════════════════════════
+let ET = null;
+const ET_W = {'24h': '24 小時內', '48h': '48 小時內', '72h': '72 小時內', '7d': '7 天內'};
+const ET_M = {
+  cov: {f: r => r[5] ? 1 - (r[3] + r[4]) / r[5] : null, n: r => r[5], pct: 1, ref: .8, rn: '設計值 80%', t: '實際最高值落在預報範圍內的比例。範圍依「10 次約有 8 次落在其中」設計，越接近虛線越好：明顯低於 80% 代表範圍太窄，接近 100% 代表範圍太寬。'},
+  pod: {f: (r, i) => r[i + 2] ? r[i] / r[i + 2] : null, n: (r, i) => r[i + 2], pct: 1, t: '實際達到門檻的鄉鎮之中，預報也達到的比例。越高代表漏報越少；須與誤報率一起看。'},
+  far: {f: (r, i) => r[i] + r[i + 1] ? r[i + 1] / (r[i] + r[i + 1]) : null, n: (r, i) => r[i] + r[i + 1], pct: 1, t: '預報達到門檻的鄉鎮之中，實際沒有達到的比例。越低代表空報越少。'},
+  mae: {f: r => r[0] ? r[2] / r[0] : null, n: r => r[0], u: ' 個百分點', t: '預報最高值與實際最高值平均相差幾個百分點，越低越好；兩者都不到 5% 的鄉鎮不列入。'}
+};
+function renderEtr(){
+  if(!ET) return;
+  const k = val('et-met'), M = ET_M[k], i = 6 + 3 * +val('et-thr'), n = +val('et-win'), days = Object.keys(ET.d).sort().slice(-n || undefined);
+  $('et-tw').style.display = k === 'pod' || k === 'far' ? '' : 'none';
+  const rows = Object.keys(ET_W).map(w=>{ const r = days.map(d=>ET.d[d][w]).filter(Boolean).reduce(plus, null); return {w, v: r && M.f(r, i), c: r ? M.n(r, i) : 0}; });
+  const el = $('et-fig'), few = rows.every(r=>r.v == null || r.c < 10);
+  $('et-note').textContent = M.t;
+  if(few){ el.innerHTML = '<p class="note">所選期間達到這個門檻的鄉鎮不到 10 個，還不足以評定，請降低門檻或放寬期間。</p>'; return; }
+  const W = Math.max(320, el.clientWidth || 900), L = W < 620 ? 84 : 110, R = W < 620 ? 96 : 190, rh = 32, H = rows.length * rh + 26;
+  const mx = M.pct ? 1 : Math.max(...rows.map(r=>r.v || 0)) * 1.05, x = v => L + (W - L - R) * v / mx;
+  let g = '';
+  rows.forEach((o, j)=>{ const y = j * rh + 6, ok = o.v != null && o.c >= 10;
+    g += `<text class="ttl" x="${L-9}" y="${y+15}" text-anchor="end">${ET_W[o.w]}</text>` + (ok ? `<rect x="${L}" y="${y+2}" width="${Math.max(1, x(o.v)-L)}" height="17" rx="2" fill="#1fae6e"/><text class="ttl" x="${x(Math.max(o.v, M.ref || 0))+8}" y="${y+15}">${M.pct ? Math.round(o.v * 100) + '%' : o.v.toFixed(1) + M.u}<tspan fill="#7494ae">　${o.c.toLocaleString()} 筆</tspan></text>`
+      : `<text x="${L+4}" y="${y+15}">樣本不足 10 筆</text>`); });
+  if(M.ref) g += `<line x1="${x(M.ref)}" x2="${x(M.ref)}" y1="0" y2="${rows.length*rh}" stroke="#7f98ac" stroke-dasharray="4 4"/><text x="${x(M.ref)}" y="${H-7}" text-anchor="middle">${M.rn}</text>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(rows.map(o=>ET_W[o.w] + ' ' + (o.v == null ? '—' : M.pct ? Math.round(o.v * 100) + '%' : o.v.toFixed(1))).join('、'))}">${g}</svg>`;
+}
+function bootEtr(x){
+  if(!Object.keys(x.d || {}).length) return;
+  ET = x; $('s-etr').style.display = '';
+  $('et-thr').innerHTML = x.thr.map((t, i)=>`<option value="${i}">≥${t}%</option>`).join('');
+  renderEtr();
+}
+
+// ══════════════════════════════════════════════════════════
 //  載入
 // ══════════════════════════════════════════════════════════
 async function boot(){
@@ -1499,10 +1547,11 @@ async function boot(){
   if(b.status === 'fulfilled'){ window.VERIFY_DATA = b.value; const ks = Object.keys(b.value.days || {}).sort(), lo = ((b.value.archived || [])[0] || '') && b.value.archived[0] + '-01'; ['vf-from', 'vf-to'].forEach(id=>{ $(id).min = lo || ks[0] || ''; $(id).max = ks[ks.length - 1] || ''; }); _vfShow(); }
   else console.warn('verify.json 讀取失敗', b.reason || '');
   renderVerify();
+  get('archive/verify/etr.json').then(bootEtr).catch(()=>{});
   window.VERIFY_READY = true;
 }
 let _rz = 0;
-addEventListener('resize', ()=>{ clearTimeout(_rz); _rz = setTimeout(()=>{ renderLead(); try{ drawVerifyChart(); }catch(e){} }, 150); });
+addEventListener('resize', ()=>{ clearTimeout(_rz); _rz = setTimeout(()=>{ renderLead(); renderEtr(); try{ drawVerifyChart(); }catch(e){} }, 150); });
 boot();
 </script>
 </body>

@@ -8,3 +8,10 @@ certifi==2026.11.20
 charset-normalizer==3.5.3
 idna==3.22
 urllib3==2.8.1
+eccodes==2.51.0
+eccodeslib==2.50.2.38
+eckitlib==2.5.1.38
+findlibs==0.1.5
+cffi==2.1.1
+pycparser==3.0
+attrs==26.1.0

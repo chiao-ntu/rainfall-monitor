@@ -75,6 +75,12 @@ RNG_Q, RNG_MIN_DAYS = 0.10, 8
 RNG_C = np.array([.5, 1.6, 2.7, 4.3, 6.5])       # 預報量的級距中心（√mm，約 0.3、2.5、7、18、42 mm）
 RNG_E = np.append(np.arange(-34, 31) / 10, 3 * 1.15 ** np.arange(1, 14))      # 誤差分布的格線
 
+#  有效累積雨量警戒比（ETR2%）：從現在的 6 小時段往後幾段的最高值
+ETR_W = {'24h': 4, '48h': 8, '72h': 12, '7d': 28}
+ETR_KEEP = .7 ** .25                             # 每 6 小時折減（官方日折減 0.7）
+ETR_C = np.array([.5, 2, 4, 7, 11.])             # 之後增加量的級距中心（√mm）
+ETR_THR = (30, 50, 70, 100)                      # 校驗門檻：占警戒值的百分比
+
 THR = (10, 30, 50, 80, 200)           # 日雨量門檻（mm）
 ACC = {'w1': (0, 6), 'mid': (4, 7), 'w2': (7, 13), 'w12': (0, 13)}   # 第 1 週、D+4–7、第 2 週、兩週合計
 ACC_THR = (50, 100, 200, 350, 500)    # 累積雨量門檻（mm）
@@ -778,10 +784,7 @@ def _rng_unit(rf):
 def rng_hist(f, o, main):
     """一天、一個時距：各預報量級距的誤差分布（5 × 格數）。"""
     k = main & np.isfinite(f) & np.isfinite(o)
-    rf = np.sqrt(np.maximum(f[k], 0))
-    r = np.clip((np.sqrt(o[k]) - rf) / _rng_unit(rf), RNG_E[0], RNG_E[-1] - 1e-6)
-    ix = np.searchsorted(RNG_E, r, 'right') - 1
-    return np.stack([np.bincount(ix, np.exp(-.5 * ((rf - c) / (.35 + .18 * c)) ** 2), len(RNG_E) - 1) for c in RNG_C])
+    return _err_hist(f[k], o[k], RNG_C, .35, .18)
 
 
 def rng_table(H, lo, hi):
@@ -827,6 +830,116 @@ def rng_segs(mean, hi0, lo0, tab):
         H[k, s] = np.maximum(shape / shape.sum(1, keepdims=True) * hi[k, d][:, None], m)
         L[k, s] = m * np.where(D[k, d] > 0, lo[k, d] / np.maximum(D[k, d], 1e-9), 0)[:, None]
     return _round1(H), _round1(L)
+
+
+# ══════════════════════════════════════════════════════════
+#  有效累積雨量警戒比（ETR2%）：直接以「幾天內最高到幾成警戒值」為預報對象
+# ══════════════════════════════════════════════════════════
+# ★ 水保署的警戒看的是連續多日的有效累積雨量，不是單日雨量。把每天的「強降雨」相加會高估（每天都偏強的機率很低），
+#   各日誤差又會互相抵銷或累加，所以不能由單日範圍推；這裡直接拿「當時推估的最高值」和「後來官方公布的最高值」比，
+#   學出誤差有多大，再給範圍。已經落在地上的雨照公式折減就知道，誤差只算在之後增加的那一部分。
+#   滾動驗證（2026-10-26 至 12-24，只用發報前的資料）：四個時段落在範圍內 84–87%。
+def _err_hist(f, o, C, w0, w1):
+    rf = np.sqrt(np.maximum(f, 0))
+    r = np.clip((np.sqrt(np.maximum(o, 0)) - rf) / _rng_unit(rf), RNG_E[0], RNG_E[-1] - 1e-6)
+    ix = np.searchsorted(RNG_E, r, 'right') - 1
+    return np.stack([np.bincount(ix, np.exp(-.5 * ((rf - c) / (w0 + w1 * c)) ** 2), len(RNG_E) - 1) for c in C])
+
+
+def etr_peak(e0, q, ns, n):
+    """現在在第 ns 段、有效累積雨量 e0（mm），往後 n 段的最高值；q 為 None 表示之後完全不下雨。"""
+    e, top = np.asarray(e0, float), None
+    for s in range(ns + 1, ns + n + 1):
+        e = e * ETR_KEEP + (0 if q is None else q[:, s])
+        top = e if top is None else np.maximum(top, e)
+    return top
+
+
+def etr_den(t):
+    return t.get('etr2_alert') or t.get('alert_val') or np.nan
+
+
+def etr_table(R, w, before):
+    """before 那天發報時已經知道結果的紀錄 → {'n': 天數, 'q': 第 10、50、90 百分位的誤差}。"""
+    lag, lo = ETR_W[w] // 4 + 1, shift(before, -LEAD_WIN_DAYS - 8)
+    x = [np.array(r[w], float) for i, r in R.items() if w in r and lo <= i and shift(i, lag) <= before]
+    if len(x) < RNG_MIN_DAYS:
+        return None
+    c = np.cumsum(np.sum(x, 0), 1)
+    if (c[:, -1] <= 0).any():
+        return None
+    return {'n': len(x), 'q': [[round(float(np.interp(p * r[-1], np.append(0, r), RNG_E)), 3) for r in c] for p in (RNG_Q, .5, 1 - RNG_Q)]}
+
+
+def etr_bounds(b, f, tab):
+    """b：之後不下雨的最高值；f：預報的最高值。回傳 (低, 中, 高)，mm。"""
+    rf = np.sqrt(np.maximum(f - b, 0))
+    return [b + np.maximum(rf + np.interp(rf, ETR_C, q) * _rng_unit(rf), 0) ** 2 for q in tab['q']]
+
+
+def etr_obs(snap, issue, n):
+    """issue 那天第 1 段起 n 段的官方有效累積雨量最高值；缺超過兩成就不算。"""
+    H = np.full((len(snap.keys), n), np.nan)
+    for j in range(1, n // 4 + 3):
+        s = snap.get(shift(issue, j))
+        if s is None:
+            continue
+        for k in range(1, n + 1):
+            i = 32 - 4 * j + k
+            if 0 <= i < 32:                                 # 第 32 段是當時還沒走完的那一段，不用
+                H[:, k - 1] = np.where(np.isfinite(H[:, k - 1]), H[:, k - 1], s['etr']['h'][:, i])
+    ok = np.isfinite(H).mean(1) >= .8
+    return np.where(ok, np.max(np.where(np.isfinite(H), H, -1), 1), np.nan)
+
+
+def etr_update(X, snap, segs64, today):
+    """補上結果已經揭曉的發報日。X['d']：誤差分布；X['s']：校驗統計（永久保留，供校驗頁）。回傳新增幾筆。
+
+    統計欄位：樣本數、Σ誤差、Σ|誤差|、低於範圍、高於範圍、有範圍的樣本數，再來是各門檻的（命中、誤報、實際發生）。單位：警戒值的百分比。"""
+    n_new, last = 0, max(snap.dates)
+    for i in snap.dates:
+        todo = [w for w, n in ETR_W.items() if w not in X['s'].get(i, {}) and shift(i, n // 4 + 1) <= last]
+        if not todo or i < shift(today, -LEAD_WIN_DAYS - 8):
+            continue
+        q, s = segs64(i), snap.get(i)
+        for w in todo:
+            rec = [0] * (6 + 3 * len(ETR_THR))
+            if q is not None and s is not None:
+                e0, a, n = s['etr']['e0'], s['etr']['a'], ETR_W[w]
+                b, f, o = etr_peak(e0, None, 0, n), etr_peak(e0, q, 0, n), etr_obs(snap, i, n)
+                k = np.isfinite(f) & np.isfinite(o) & np.isfinite(a)
+                if k.sum() >= 50:
+                    b, f, o, a = b[k], f[k], np.maximum(o[k], b[k]), a[k]
+                    X['d'].setdefault(i, {})[w] = np.round(_err_hist(f - b, o - b, ETR_C, .5, .2) * 10).astype(int).tolist()
+                    tab, F, O = etr_table(X['d'], w, i), f / a * 100, o / a * 100
+                    m = (F >= 5) | (O >= 5)                  # 兩邊都很低的不計，免得成績被沒下雨的日子灌水
+                    rec[:3] = [int(m.sum()), round(float((F - O)[m].sum()), 1), round(float(abs(F - O)[m].sum()), 1)]
+                    if tab:
+                        lo, _, hi = (x / a * 100 for x in etr_bounds(b, f, tab))
+                        m = F >= 5
+                        rec[3:6] = [int((O < lo - .1)[m].sum()), int((O > hi + .1)[m].sum()), int(m.sum())]
+                    rec[6:] = [int(v) for t in ETR_THR for v in (((F >= t) & (O >= t)).sum(), ((F >= t) & (O < t)).sum(), (O >= t).sum())]
+            X['s'].setdefault(i, {})[w] = rec; n_new += 1
+    for i in [i for i in X['d'] if i < shift(today, -LEAD_WIN_DAYS - 8)]:
+        del X['d'][i]
+    return n_new
+
+
+def etr_range(towns, mean, ns, tab):
+    """每個有警戒值的鄉鎮：etr_rng = {時段: [低, 中, 高]}，單位為警戒值的百分比。"""
+    e0 = np.array([np.nan if t.get('etr2') is None else t['etr2'] for t in towns], float)
+    a, out = np.array([etr_den(t) for t in towns], float), [{} for _ in towns]
+    v = np.zeros((len(towns), 3))
+    for w, n in ETR_W.items():
+        if (tab or {}).get(w):
+            b, f = etr_peak(e0, None, ns, n), etr_peak(e0, mean, ns, n)
+            v = np.maximum(v, np.stack(etr_bounds(b, f, tab[w]), 1) / a[:, None] * 100)      # 時段愈長，最高值只會更高
+            for i in np.where(np.isfinite(v).all(1))[0]:
+                out[i][w] = [round(float(x), 1) for x in v[i]]
+    for t, r in zip(towns, out):
+        t.pop('etr_rng', None)
+        if r:
+            t['etr_rng'] = r
 
 
 def rng_update(R, snap, formosa, today, through):
@@ -875,6 +988,7 @@ def finalize(data, zones, now, hourly=None, radar=None):
     out = _shares(data, segs, Z, skip)
     hi, lo = spread(segs, seg_array(towns, 'qpf_cwa_q'), Z, out['members'], seg_array(towns, 'qpf_best'))
     hi, lo = rng_segs(mean, hi, lo, (data.get('blend_lead') or {}).get('rng'))      # 還沒有誤差紀錄時才用各模式的 25–75 百分位
+    etr_range(towns, mean, seg, (data.get('blend_lead') or {}).get('etr'))
     L4 = {'qpf_blend': to_lists(mean), 'qpf_warn': to_lists(warn), 'qpf_hi': to_lists(hi), 'qpf_lo': to_lists(lo)}
     nd, part = LEAD_GROUPS[2][1] + 1, out.pop('part')
     for i, t in enumerate(towns):
@@ -1079,8 +1193,15 @@ class Snapshots:
             ob[j] = np.array([np.nan if (len(t.get('daily_rain') or []) <= j or t['daily_rain'][j] is None
                                          or t.get('obs_src') in ('neighbor', 'qpesums')) else t['daily_rain'][j]
                               for t in T], float)
-        self.mem[date] = {'segs': segs, 'ab': ab, 'obs': ob, 'off': [t.get('official_segs') or [] for t in T],
-                          'formosa': daily(b) if same and np.isfinite(b).any() else None}
+        eh = np.full((len(T), 32), np.nan)                 # 官方有效累積雨量：前 8 天逐 6 小時
+        for i, t in enumerate(T):
+            if t.get('etr2_hist') and t.get('etr2_hist_base') == 32:
+                eh[i] = [np.nan if v is None else v for v in t['etr2_hist'][:32]]
+        etr = {'h': eh, 'a': np.array([etr_den(t) for t in T], float),
+               'e0': np.array([t['etr2'] if t.get('etr2_src') == 'swcb' and t.get('etr2') is not None else np.nan for t in T], float)}
+        have = same and np.isfinite(b).any()
+        self.mem[date] = {'segs': segs, 'ab': ab, 'obs': ob, 'off': [t.get('official_segs') or [] for t in T], 'etr': etr,
+                          'formosa': daily(b) if have else None, 'seg64': b if have else None}
         return self.mem[date]
 
     def obs(self, date):
@@ -1243,7 +1364,7 @@ def blend_params(store, snap, issue, obs=None):
     return {'v': BLEND_V, 'asof': issue, 'models': models, 'pw': BLEND_PW, 'cal': cal, 'info': info, '_train': (F, V)}
 
 
-def replay(store, snap, issue, obs=None):
+def replay(store, snap, issue, obs=None, segs=False):
     """用目前的算法重算某一報的 FORMOSA（逐日）—— 只用那天以前的成績，不偷看答案。"""
     s = snap.get(issue)
     p = blend_params(store, snap, issue, obs)
@@ -1256,7 +1377,8 @@ def replay(store, snap, issue, obs=None):
         tr = {'L': np.array([L for L in sorted(F) for _ in F[L]]), 'f': np.stack([x for L in sorted(F) for x in F[L]]),
               'o': np.stack([o for L in sorted(F) for _, o in V[L]])}
         loc, con, _ = localize(p, tr, daily(raw), snap.Z, snap.reg, snap.main, near_main(snap.nb, snap.main))
-    return np.round(daily(calibrate(raw, snap.Z, p['cal'], s['off'], loc, con)), 1)
+    a = calibrate(raw, snap.Z, p['cal'], s['off'], loc, con)
+    return a if segs else np.round(daily(a), 1)
 
 
 def update(zones, now, verify_dir=VERIFY_DIR, map_dir=MAP_DIR, adaptive=None):
@@ -1336,6 +1458,19 @@ def update(zones, now, verify_dir=VERIFY_DIR, map_dir=MAP_DIR, adaptive=None):
         cur['members'] = {z: sorted({*(v.get('models') or {}), 'wrf'}) for z, v in (adaptive or {}).items()}   # 校驗頁標示哪些模式參與融合
         st._save('blend_lead.json', cur)
         st.save(now)
+    X = st._load('etr_err.json.gz') or {}            # ETR2% 最高值：誤差分布與校驗統計
+    X = {'v': BLEND_V, 'd': X.get('d') or {} if X.get('v') == BLEND_V else {}, 's': (st._load('etr.json') or {}).get('d') or {}}
+
+    def segs64(i):
+        s = snap.get(i)
+        return None if s is None else s['seg64'] if s['seg64'] is not None else replay(st, snap, i, obs, True)
+
+    if etr_update(X, snap, segs64, today) or 'etr' not in cur:
+        cur['etr'] = {w: t for w in ETR_W for t in [etr_table(X['d'], w, today)] if t}
+        st._save('blend_lead.json', cur)
+        st._save('etr_err.json.gz', {'v': BLEND_V, 'd': X['d']})
+        st._save('etr.json', {'cols': ['樣本', 'Σ誤差', 'Σ絕對誤差', '低於範圍', '高於範圍', '範圍樣本'] + [f'{c}{t}' for t in ETR_THR for c in ('命中', '誤報', '發生')],
+                              'thr': ETR_THR, 'w': ETR_W, 'd': X['s']})
     if rng_update(R, snap, formosa, today, st.idx.get('through') or '') or 'rng' not in cur:
         cur['rng'] = rng_table(R['d'], shift(today, -LEAD_WIN_DAYS), today)
         st._save('blend_lead.json', cur)
