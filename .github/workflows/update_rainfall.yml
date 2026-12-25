@@ -15,6 +15,11 @@ on:
     #   O-A0001 氣象站 中位 40 分／最大 69 分 → :05 與 :25 都拿到上一整點，不變
     #   同時避開整點的 GitHub 排程壅塞。
     - cron: '25 * * * *'
+  # ★ 2026-12-25：上傳新的後端程式後馬上跑一次，不必等到下一個整點 —— 網頁只顯示後端算好的結果，
+  #   程式換版後要先有新格式的 data.json。排程自己的提交不會觸發這條（GitHub 內建權杖的推送不觸發 workflow）。
+  push:
+    branches: [main]
+    paths: ['fetch_rainfall.py', 'formosa_lead.py']
   workflow_dispatch:
 
 concurrency:

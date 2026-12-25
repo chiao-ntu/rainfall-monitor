@@ -94,7 +94,7 @@ jobs:
           #   寧可讓公開版沿用上一輪，也不要推空檔或半截檔 ——
           #   推上去就是全體使用者看到壞資料。
           ok=0; skip=0
-          for f in data.json radar.json rain_hourly.json etr2_now.json \
+          for f in data.json radar.json rain_town.json etr2_now.json formosa_now.json \
                    verify.json typhoon_now.json env_hist.json wind_hist.json \
                    debris_geo.json landslide_geo.json forecast_log.json multity.json; do
             if [ -s "$f" ] && python3 -c "import json,sys;json.load(open(sys.argv[1]))" "$f" 2>/dev/null; then
