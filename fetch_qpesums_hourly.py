@@ -246,6 +246,45 @@ def _stn_key(n):
     return s
 
 
+SAME_PLACE_KM = 2.0      # 同名而且在這個距離內＝同一地點（不同機關各設一站），沿用站名；更遠就是不同的站
+
+
+def split_same_name(rows):
+    """[(站名, 站號, 緯度, 經度, 值)] → {鍵: 值}。
+
+    ★ 2026-12-25 根因修正：原本一律以站名為鍵，全臺有 24 組同名、不同地點的測站（信義：臺北市／南投縣，
+      復興：桃園市／高雄市，梅山：嘉義縣／高雄市……），後面那一站會蓋掉前面那一站，
+      約 90 條潛勢溪流的近 1–3 小時雨量因此可能取到別的縣市。
+      這些站改用兩個鍵各存一份：站號（測站清單對站用）、「站名|緯度,經度」（潛勢溪流依位置取最近的）。"""
+    by = {}
+    for nm, sid, la, lo, v in rows:
+        by.setdefault(nm, []).append((sid, la, lo, v))
+    out = {}
+    for nm, x in by.items():
+        pos = [(a, b) for _, a, b, _ in x if a is not None and b is not None]
+        far = any(((a - c) * 110.8) ** 2 + ((b - d) * 102.0) ** 2 > SAME_PLACE_KM ** 2 for a, b in pos for c, d in pos)
+        if not far:
+            out[nm] = x[-1][3]
+            continue
+        for sid, la, lo, v in x:
+            if sid:
+                out[sid] = v
+            if la is not None and lo is not None:
+                out[f'{_stn_key(nm)}|{la:.3f},{lo:.3f}'] = v
+    return out
+
+
+def _latlng(st):
+    """測站 WGS84 座標；沒有就回 (None, None)。"""
+    for c in ((st.get('GeoInfo') or {}).get('Coordinates') or []):
+        if str(c.get('CoordinateName', '')).upper() == 'WGS84':
+            try:
+                return float(c['StationLatitude']), float(c['StationLongitude'])
+            except (KeyError, TypeError, ValueError):
+                break
+    return None, None
+
+
 def fetch_cwa_hourly():
     """CWA O-A0002：取各站 Past1hr（與 Now/3h/24h 供交叉檢查）。
     回傳 {站名: {'r1':mm,'r3':mm,'r24':mm,'now':mm}}；失敗回 {}。"""
@@ -284,14 +323,16 @@ def fetch_cwa_hourly():
             # CWA 缺值為 -998/-999；'T' 微量等非數值已在上面被跳過
             return None if f < -90 else max(0.0, f)
         return None
-    out = {}
+    out, rows = {}, []
     try:
         for st in doc.get('records', {}).get('Station', []) or []:
             nm = (st.get('StationName') or '').strip()
             if not nm: continue
             el = st.get('RainfallElement', {}) or {}
-            out[nm] = {'r1': gp(el, 'Past1hr'), 'r3': gp(el, 'Past3hr'),
-                       'r24': gp(el, 'Past24hr'), 'now': gp(el, 'Now')}
+            rows.append((nm, (st.get('StationId') or '').strip(), *_latlng(st),
+                         {'r1': gp(el, 'Past1hr'), 'r3': gp(el, 'Past3hr'),
+                          'r24': gp(el, 'Past24hr'), 'now': gp(el, 'Now')}))
+        out = split_same_name(rows)
     except Exception as e:
         print(f"    解析失敗：{e}"); return {}
     n_val = sum(1 for v in out.values() if v['r1'] is not None)

@@ -1,38 +1,7 @@
-FORMOSA 2026-12-25 後端成品版（build 2026-12-25T06:40Z）
-解壓後，把裡面的檔案和 .github、fixtures 資料夾一起拖到 repo 根目錄上傳。
-上傳後主排程會自動先跑一次（約 6 分鐘），跑完之前 FORMOSA 圖層只有實測、沒有預報，其他模式照常。
+FORMOSA 2026-12-25 測站修正
+把裡面的檔案拖到 repo 根目錄上傳即可，主排程會自動先跑一次。
 
-修改  formosa_lead.py　— FORMOSA 的融合、校正、警戒軌道、強弱降雨、觀測接管全部在這支算好
-修改  fetch_rainfall.py　— 主排程寫出成品、舊回看快照補上成品；模式雨量的 1 小時錯位修正；共用測站不再顯示 0 mm
-修改  fetch_qpesums_hourly.py　— 每 10 分鐘算觀測接管與逐時實測，寫成兩個小檔
-修改  index.html　— 拿掉網頁自己的融合算法，只顯示後端成品；逐時實測對齊
-修改  trigger_formosa.py　— 儲存庫改名前後都能自動找到目前的名稱
-修改  fetch_opendata.py　— 改名
-修改  extract_town_geo.py　— 改名
-修改  probe_swcb_qpf.py　— 改名
-修改  README.md　— 改名
-修改  build_offline.py　— 離線版改帶新的小檔
-修改  audit_frontend.py　— 稽核項目改看後端
-修改  verify_html.py　— 稽核清單更新
-修改  .github/workflows/update_rainfall.yml　— 上傳新的後端程式後，主排程自動先跑一次
-修改  .github/workflows/update_qpesums.yml　— 安裝 numpy、存回兩個新檔
-修改  .github/workflows/publish_to_public.yml　— 檔案清單更新
-新增  test_formosa_product.py　— 測試：後端成品（含與改版前網頁逐格相同）
-新增  fixtures/blend_golden.json.gz　— 測試：改版前網頁的結果，作為基準
-新增  test_product_only.js　— 測試：網頁只顯示成品
-修改  test_lead_parity.js　— 測試：改由上面兩支守住
-修改  test_synthetic_misfire.js　— 測試：改由上面兩支守住
-修改  test_synthetic_guard.js　— 測試：改由上面兩支守住
-修改  test_evidence_gate.js　— 測試：改由上面兩支守住
-修改  test_nowcast_fix.js　— 測試：改由上面兩支守住
-修改  test_nowcast_flag.js　— 測試：改由上面兩支守住
-修改  test_two_track.js　— 測試：改由上面兩支守住
-修改  test_cwa_band.js　— 測試：配合更新
-修改  test_frontend_jsdom.js　— 測試：配合更新
-修改  test_hourly_paint.js　— 測試：配合更新
-修改  test_replay.js　— 測試：配合更新
-修改  test_time_base.js　— 測試：配合更新
-修改  test_verify_page.js　— 測試：配合更新
-修改  test_lead_stats.py　— 測試：配合更新
-修改  test_trigger_formosa.py　— 測試：配合更新
-修改  test_stn_collision.py　— 測試：配合更新
+修改  fetch_qpesums_hourly.py　— 同名、不同地點的測站各存一份，不再互相覆蓋
+修改  fetch_rainfall.py　— 潛勢溪流與大規模崩塌改取自己那一站的近 1–3 小時雨量；其他 209 個鄉鎮的測站補上雨量、座標、海拔；警戒表截斷的站名對得到
+修改  formosa_lead.py　— 鄉鎮逐時實測認得截斷的站名
+新增  test_same_name.py　— 測試：用真實測站清單逐條檢查 1,750 條潛勢溪流

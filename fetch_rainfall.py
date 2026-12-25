@@ -1643,7 +1643,33 @@ def load_hourly_series():
     return ser, meta
 
 
-def hourly_metrics(ser, meta, station_names):
+HOUR_NEAR_KM = 40.0          # 同名測站取離該鄉鎮最近的一站，最遠到這個距離
+
+
+def _hour_key(row, names, at=None):
+    """逐時雨量某一小時的資料裡，這個代表站是哪個鍵：站號 → 站名 → 正規化站名 → 同名多站時取離 at 最近的。
+
+    ★ 同名、不同縣市的測站存成「站名|緯度,經度」（見 fetch_qpesums_hourly.split_same_name）。
+      沒有位置可以判斷、或都離太遠時回 None —— 寧可標示資料不足，不拿別的縣市的雨量。"""
+    k = next((n for n in names if n in row), None)
+    if k is not None:
+        return k
+    want = {_stn_key2(n) for n in names}
+    near = []
+    for q in row:
+        if '|' in q:
+            nm, _, pos = q.rpartition('|')
+            if at and at[0] is not None and _stn_key2(nm) in want:
+                la, lo = map(float, pos.split(','))
+                km = math.hypot((la - at[0]) * 110.8, (lo - at[1]) * 102.0)
+                if km <= HOUR_NEAR_KM:
+                    near.append((km, q))
+        elif k is None and _stn_key2(q) in want:
+            k = q
+    return min(near)[1] if near else k
+
+
+def hourly_metrics(ser, meta, station_names, at=None):
     """由逐時序列算出技術指引判定所需的量。station_names 為候選代表站名（依序試）。
 
     回傳 dict，欄位語意：
@@ -1672,14 +1698,12 @@ def hourly_metrics(ser, meta, station_names):
     # 對站：精確 → 強化正規化
     keys = [n for n in station_names if n]
     latest = cwa.get(hrs[-1], {}) if hrs else {}
-    stn = next((n for n in keys if n in latest), None)
-    if stn is None:
-        norm = {_stn_key2(k): k for k in latest}
-        stn = next((norm[_stn_key2(n)] for n in keys if _stn_key2(n) in norm), None)
+    stn = _hour_key(latest, keys, at)
     if stn is None:
         out['reason'] = '逐時序列中對不到代表站'
         return out
-    out['station'] = stn
+    out['station'] = (next((n for n in keys if n != stn), stn) if re.fullmatch('[0-9A-Z]{6}', stn)   # 鍵是站號時顯示站名
+                      else stn.split('|')[0])
 
     def val(h):
         v = (cwa.get(h) or {}).get(stn)
@@ -2112,7 +2136,8 @@ def apply_official_etr2(out_towns, now_tpe, history=None):
                     _a = _r2.get('alert')
                     if not _a or _a <= 0: continue
                     _names = [_r2.get('station'), _r2.get('station_norm'),
-                              _stn_key(_r2.get('station') or '')]
+                              _stn_key(_r2.get('station') or ''),
+                              SWCB_UNIT_SID.get((_town, _r2.get('station') or ''))]     # 同名的站只有站號這一個鍵
                     _es, _rn = [], []
                     for _sk in _segkeys:
                         _stv = _by_seg.get(_sk) or {}
@@ -2378,11 +2403,13 @@ def _station_elsewhere(name, all_stations, center):
         _STN_INDEX.clear()
         ix = _STN_INDEX[id(all_stations)] = {}
         for sid, v in (all_stations or {}).items():
-            for k in {(v.get('name') or '').strip(), _stn_key(v.get('name'))}:
+            nm = (v.get('name') or '').strip()
+            for k in {nm, _stn_key(nm), '≈' + nm[:5] if len(nm) > 5 else ''}:
                 if k:
                     ix.setdefault(k, []).append(sid)
     best = None
-    for sid in ix.get(name) or ix.get(_stn_key(name)) or []:
+    #  警戒表的站名最多 5 個字，較長的會被截斷（茶改東部分場 → 茶改東部分）→ 同名找不到時，用前 5 個字找
+    for sid in ix.get(name) or ix.get(_stn_key(name)) or ix.get('≈' + _stn_key(name)) or []:
         v = all_stations[sid]
         if v.get('lat') and v.get('lng'):
             km = math.hypot((v['lat'] - center[0]) * 110.8, (v['lng'] - center[1]) * 102.0)
@@ -2638,7 +2665,8 @@ def agg_obs(stations, alert_table, history, now_tpe, slope_warn=None, swcb_etr2=
                                    'station': nm, 'key': _k, 'sid': best,
                                    'km': round(bestd, 1),
                                    'sid_at': f"{_st.get('county','')}{_st.get('township','')}"})
-        return None
+        # 4 站名在警戒表裡被截斷成 5 個字的
+        return _station_elsewhere(nm, stations, TWN_CENTER.get((_cty_norm(county), _cty_norm(township))))
 
     town={}
     for sid,st in stations.items():
@@ -5563,8 +5591,8 @@ def update_verify(out_towns, zones, now_tpe, hourly_ser=None, prev_weights=None,
         if t.get('obs_src') in ('neighbor', 'qpesums'):     # 推估值不列入校驗
             continue
         # 昨日觀測最大時雨量（供時雨量強度驗證；每個鄉鎮算一次）
-        _stn_names = [st.get('name') for st in (t.get('stations') or [])
-                      if isinstance(st, dict) and st.get('name')]
+        _stn_names = [n for st in (t.get('stations') or []) if isinstance(st, dict)
+                      for n in (st.get('name'), st.get('sid')) if n]
         _obs_mh = _obs_max_hourly_yday(hourly_ser, _stn_names, now_tpe)
         for m in MODELS:
             mv = (_blend_yday(t, zone, prev_weights, prev_skill) if m == 'blend'
@@ -8646,8 +8674,12 @@ def main():
             return round(sum(vv), 1) if vv else None
         daily_ns = [_dsum_ns(qpf_best_ns[d*4:(d+1)*4]) for d in range(16)]
 
-        station_list = [{'name': stations[s]['name'], 'alert_val': None,
-                          'village': f"{at['county']}{at['township']}"}
+        #  ★ 2026-12-25：一併帶站號、座標、海拔與日雨量。原本只有站名，這 209 個沒有警戒值的鄉鎮
+        #    點開測站清單看不到雨量，海拔與雨量、測站排行也都少了這 400 多站。
+        station_list = [{'name': stations[s]['name'], 'sid': s, 'lat': stations[s].get('lat'), 'lng': stations[s].get('lng'),
+                         'elev': stations[s].get('alt') if stations[s].get('alt') is not None else (STATION_ELEV or {}).get(s),
+                         'alert_val': None, 'village': f"{at['county']}{at['township']}", 'etr2': None, 'etr2_pct': None,
+                         'daily_rain': (obs.get('station_daily') or {}).get(s, [])}
                          for s in obs.get('stations', []) if s in stations]
 
         # ★ 2026-10-06 撤回：此處原本也用 debris 逐潛勢溪流填 ETR2，
@@ -8757,6 +8789,12 @@ def main():
     _off_d = official_alerts.get('debris', {})
     _off_l = official_alerts.get('landslide', {})
     _off_ok = official_alerts.get('ok', False)
+    _town_at = {_cty_norm(t['county'] + t['township']): (t.get('lat'), t.get('lng')) for t in out_towns}   # 同名測站依位置判斷用
+
+    def _hour_names(key, stn):
+        """代表站在逐時資料裡可能的鍵：站號（同名的站）、氣象署全名（警戒表截斷成 5 個字的）、站名。"""
+        sid = SWCB_UNIT_SID.get((key, stn or ''))
+        return [sid, (stations.get(sid) or {}).get('name'), stn, _stn_key2(stn or '')]
 
     # ── 土石流（逐潛勢溪流）──────────────────────────
     if debris_alerts:
@@ -8769,7 +8807,7 @@ def main():
             _d['qpf_night'] = _qn
             # 逐時量（近1/2/3h、無減緩、解除、再發布門檻）
             _hm = hourly_metrics(hourly_ser, hourly_meta,
-                                 [_d.get('station'), _stn_key2(_d.get('station') or '')])
+                                 _hour_names(_key, _d.get('station')), _town_at.get(_cty_norm(_key)))
             _d.update({k: _hm[k] for k in
                        ('r1h', 'r2h', 'r3h', 'no_abate', 'rel_2stage', 'rel_1stage',
                         'reissue_th1', 'reissue_th2')})
@@ -8848,8 +8886,8 @@ def main():
             _key = _cty + _twn
             _q24, _qn = _tq.get(_key), _tqn.get(_key)
             _hm = hourly_metrics(hourly_ser, hourly_meta,
-                                 [_stn, _stn_key2(_stn or '')] +
-                                 ([_z.get('station1'), _z.get('station2')] if _z else []))
+                                 _hour_names(_key, _stn) +
+                                 ([_z.get('station1'), _z.get('station2')] if _z else []), _town_at.get(_cty_norm(_key)))
             _adj, _lvl, _dmm = apply_dynamic_adj(_alert, _hm['r3h'], _hm['r2h'])
             _alert_adj = _adj if _lvl else _alert
             _est = slope_est(_etr, _alert_adj, _q24, _qn)

@@ -603,7 +603,7 @@ def town_hours(towns, hourly, keys):
         for n, v in (((hourly or {}).get('cwa') or {}).get(k) or {}).items():
             if v is None:
                 continue
-            for i in name.get(n, norm.get(_stn_norm(n), ())):
+            for i in name.get(n) or norm.get(_stn_norm(n)) or (name.get(n[:5]) if len(n) > 5 else None) or ():   # 警戒表的站名截斷成 5 個字
                 tot[i, h] += v
                 cnt[i, h] += 1
                 mx[i, h] = np.fmax(mx[i, h], v)
