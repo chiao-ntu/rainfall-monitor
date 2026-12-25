@@ -113,7 +113,9 @@ async function main(){
   let pp; for(const m of ['puppeteer-core', 'puppeteer']) try{ pp = require(m); break; }catch(e){}
   if(!pp){ console.log('NCDR 測站日雨量：沒有 puppeteer-core，略過'); return 0; }
   const exe = [process.env.PUPPETEER_EXECUTABLE_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p=>p && fs.existsSync(p));
-  const b = await pp.launch({executablePath: exe, args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-popup-blocking']});
+  //  先用瀏覽器的隔離保護開啟；環境不支援時才退回不隔離
+  const args = ['--disable-dev-shm-usage', '--disable-popup-blocking'];
+  const b = await pp.launch({executablePath: exe, args}).catch(()=>pp.launch({executablePath: exe, args: ['--no-sandbox', ...args]}));
   let n = 0, bad = 0;
   try{
     const page = await b.newPage(); await page.setViewport({width: 1400, height: 1000});

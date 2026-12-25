@@ -1,14 +1,24 @@
-FORMOSA 2026-12-25 第三次更新整合包（build 2026-12-25T03:00Z）
-解壓後覆蓋到 repo 根目錄，再手動執行一次「降雨監測主排程」。
-全部都在根目錄，這次沒有子資料夾，沒有動到 .github/workflows，也沒有刪除任何檔案。
-校驗統計不必上傳：第一輪會自動以目前算法重算（約 20 秒）。
+FORMOSA 2026-12-25 資安更新（build 2026-12-25T03:20Z）
+解壓後，把裡面的檔案和 .github 資料夾一起拖到 repo 根目錄上傳。
+上傳後 Actions 會自動出現「資安檢查」，打勾就完成。
 
-修改  dashboard.html　— 不讓搜尋引擎收錄
-修改  fetch_rainfall.py　— 接上鄰域守恆；逐日校驗滿 120 天改為移到每月一檔永久保存；氣象署原圖改存小檔
-修改  formosa_lead.py　— 鄰域守恆：地形倍率只在 50 公里內重新分配雨量，不改變總雨量；旗津、口湖的鄰域位置更正
-修改  index.html　— 前端同步鄰域守恆；樣本不足的模式不列為「最準」；不讓搜尋引擎收錄
-修改  taiwan_blank_map.html　— 不讓搜尋引擎收錄
-修改  test_lead_parity.js　— 測試
-修改  test_lead_stats.py　— 測試
-修改  test_verify_page.js　— 測試
-修改  verify.html　— 校驗頁兩區都可自訂起訖日期，網址可帶日期；不讓搜尋引擎收錄
+修改  .github/workflows/audit_etr2.yml　— 套件固定版本
+修改  .github/workflows/extract_geo.yml　— 改為只讀；套件固定版本
+修改  .github/workflows/probe_cwa.yml　— 改為只讀；套件固定版本
+修改  .github/workflows/probe_latency.yml　— 套件固定版本
+修改  .github/workflows/probe_qpesums.yml　— 改為只讀；套件固定版本
+修改  .github/workflows/probe_qpf.yml　— 改為只讀；套件固定版本
+修改  .github/workflows/probe_typhoon.yml　— 改為只讀；套件固定版本
+修改  .github/workflows/publish_public.yml　— 套件固定版本
+修改  .github/workflows/update_qpesums.yml　— 只給需要的權限；套件固定版本
+修改  .github/workflows/update_rainfall.yml　— 套件固定版本
+修改  index.html　— 加上內容安全政策：只執行本站自己的程式
+修改  ncdr_obs.js　— 瀏覽器以隔離保護開啟
+修改  probe_api_latency.py　— NCDR 補抓的瀏覽器拿不到授權碼與權杖
+修改  taiwan_blank_map.html　— 同上；地圖元件改用本站檔案，不再向外部網站載入
+修改  verify.html　— 同上
+新增  .github/workflows/security.yml　— 每次上傳與每週自動執行資安檢查
+新增  requirements.txt　— 套件固定版本
+新增  security_check.py　— 資安檢查
+新增  test_csp.js　— 測試
+新增  test_security.py　— 測試

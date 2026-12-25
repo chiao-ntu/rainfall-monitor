@@ -358,8 +358,10 @@ def ncdr_slow():
         return
     try:
         lib = os.path.join(tempfile.gettempdir(), 'ncdr_lib')      # 裝在儲存庫外，不會被提交
-        subprocess.run(['npm', 'install', '--silent', '--no-audit', '--no-fund', '--prefix', lib, 'puppeteer-core@24'], check=True, timeout=180)
-        subprocess.run(['node', 'ncdr_obs.js'], cwd=here, timeout=1200, env={**os.environ, 'NODE_PATH': os.path.join(lib, 'node_modules')})
+        #  會開外部網頁的程式只給必要的環境變數，拿不到氣象署授權碼與 GitHub 權杖；套件固定版本、不執行安裝腳本
+        env = {k: v for k, v in os.environ.items() if k in ('PATH', 'HOME', 'LANG', 'TMPDIR') or k.startswith(('NCDR_', 'PUPPETEER_', 'npm_config_', 'NODE_EXTRA', 'HTTPS_PROXY'))}
+        subprocess.run(['npm', 'install', '--silent', '--no-audit', '--no-fund', '--ignore-scripts', '--prefix', lib, 'puppeteer-core@24.43.1'], check=True, timeout=180, env=env)
+        subprocess.run(['node', 'ncdr_obs.js'], cwd=here, timeout=1200, env={**env, 'NODE_PATH': os.path.join(lib, 'node_modules')})
         if os.path.isdir(os.path.join(here, 'archive', 'ncdr')):
             subprocess.run([sys.executable, 'ncdr_obs.py', '--check'], cwd=here, timeout=180)
             subprocess.run(['git', 'add', '-A', 'archive/ncdr'], cwd=here, timeout=60)     # 由 workflow 的回寫步驟一起提交
