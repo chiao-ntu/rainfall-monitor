@@ -41,7 +41,8 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install requests numpy pillow
+          [ -f requirements.txt ] || touch requirements.txt      # 版本清單漏傳時照常安裝，不讓資料中斷
+          pip install -c requirements.txt requests numpy pillow
           # ★ 2026-11-09 讀官方定量降水預報圖標題的「有效時間」（OCR）；裝不起來時程式改用規則推算，不會中斷
           sudo apt-get install -y -qq tesseract-ocr > /dev/null || echo "::warning::tesseract 安裝失敗，有效時間改用規則推算"
 

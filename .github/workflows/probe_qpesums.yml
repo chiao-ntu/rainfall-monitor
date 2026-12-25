@@ -4,6 +4,10 @@ name: 探測 QPESUMS 觀測雨量網格
 on:
   workflow_dispatch:
 
+# 只讀：這支不需要寫入儲存庫（沒寫明就會沿用儲存庫預設的讀寫權限）
+permissions:
+  contents: read
+
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -17,7 +21,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: pip install requests
+        run: pip install -c requirements.txt requests
 
       # 跑探測，log 直接印在這步驟的執行記錄裡
       - name: Run probe_qpesums.py

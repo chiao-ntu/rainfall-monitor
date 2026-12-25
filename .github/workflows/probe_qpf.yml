@@ -3,6 +3,10 @@ name: Probe QPF
 on:
   workflow_dispatch:
 
+# 只讀：這支不需要寫入儲存庫（沒寫明就會沿用儲存庫預設的讀寫權限）
+permissions:
+  contents: read
+
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -13,7 +17,7 @@ jobs:
         with:
           python-version: '3.11'
 
-      - run: pip install requests
+      - run: pip install -c requirements.txt requests
 
       - name: Run probe
         env:

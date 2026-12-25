@@ -34,7 +34,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: pip install requests
+        run: pip install -c requirements.txt requests
 
       - name: Run audit
         run: python audit_etr2_stations.py

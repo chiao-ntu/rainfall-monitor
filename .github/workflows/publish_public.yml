@@ -64,7 +64,7 @@ jobs:
       - name: 建置公開版（移除註解）
         if: steps.chk.outputs.skip != '1'
         run: |
-          npm install --no-audit --no-fund terser
+          npm install --no-audit --no-fund --ignore-scripts terser@5.36.0
           node build_public.js index.html index.public.html
 
       - name: 驗證「產出物」
@@ -76,7 +76,7 @@ jobs:
       - name: 瀏覽器回歸測試（對產出物）
         if: steps.chk.outputs.skip != '1'
         run: |
-          npm install --no-audit --no-fund puppeteer
+          npm install --no-audit --no-fund puppeteer@24.43.1
           cp index.public.html _local.html
           python3 -m http.server 8899 &
           sleep 3

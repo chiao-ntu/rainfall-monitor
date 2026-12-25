@@ -1,0 +1,29 @@
+name: 資安檢查
+
+# 每次上傳檔案時、每週一次，自動檢查：有沒有明文金鑰、排程權限有沒有給太大、
+# 有沒有載入不明的外部程式。有問題才會失敗，GitHub 會寄信通知。
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '47 19 * * 0'      # 每週一 03:47（臺灣時間）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install --quiet -c requirements.txt pyyaml
+      - run: python check_workflows.py
+      - run: python security_check.py

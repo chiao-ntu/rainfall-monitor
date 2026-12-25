@@ -12,6 +12,10 @@ concurrency:
   group: update-qpesums
   cancel-in-progress: false
 
+# 只給提交資料需要的權限
+permissions:
+  contents: write
+
 jobs:
   accumulate:
     runs-on: ubuntu-latest
@@ -28,7 +32,9 @@ jobs:
       # fetch_qpesums_hourly.py 只用 requests + 標準庫（解析文字型網格，
       # 不讀圖檔），故不需 pillow/numpy。
       - name: Install dependencies
-        run: pip install requests
+        run: |
+          [ -f requirements.txt ] || touch requirements.txt      # 版本清單漏傳時照常安裝，不讓資料中斷
+          pip install -c requirements.txt requests
 
       - name: Run fetch_qpesums_hourly.py
         env:
