@@ -4446,7 +4446,7 @@ TOWN_POLYS_FILE = "town_polys.json"   # 鄉鎮界（供雷達格點聚合，由 
 TERRAIN_FILE = "terrain_zones_official.json"   # 地形分類（山區/淺山/沿海/平地）
 SKILL_FILE = "model_skill.json"
 VERIFY_FILE = "verify.json"      # 逐日校驗（列聯表 + POD/FAR/CSI）
-VERIFY_KEEP_DAYS = 120           # 保留 120 天（只有 verify.html 點開才讀，不影響首頁；更早的可由永久快照重算）
+VERIFY_KEEP_DAYS = 120           # verify.json 放最近 120 天；更早的移到 archive/verify/daily/ 每月一檔永久保存
 
 # ══════════════════════════════════════════════════════════
 #  預報存檔（forecast_log.json）
@@ -5322,6 +5322,41 @@ def cwa_pairs_from_archive(valid_date, archive_dir='archive'):
     return {}
 
 
+def archive_verify_days(vf, cut, out_dir=None):
+    """超過保留天數的逐日校驗移到每月一檔（archive/verify/daily/YYYY-MM.json.gz），永久保存。
+
+    ★ 2026-12-25：原本滿 120 天就刪掉，日後要查某段時間會查不到。
+      寫檔並讀回確認成功，才從 verify.json 移除；失敗就留在原處，下一輪再試。"""
+    import gzip as _gz
+    out_dir = out_dir or os.path.join('archive', 'verify', 'daily')
+    old = {}
+    for d in vf['days']:
+        if d < cut:
+            old.setdefault(d[:7], []).append(d)
+    for m, ds in sorted(old.items()):
+        p = os.path.join(out_dir, m + '.json.gz')
+        try:
+            keep = {}
+            if os.path.exists(p):
+                with _gz.open(p, 'rt', encoding='utf-8') as fp:
+                    keep = json.load(fp).get('days') or {}
+            keep.update({d: vf['days'][d] for d in ds})
+            os.makedirs(out_dir, exist_ok=True)
+            with open(p, 'wb') as fp:
+                fp.write(_gz.compress(json.dumps({'days': keep}, ensure_ascii=False, separators=(',', ':')).encode('utf-8'), 9, mtime=0))
+            with _gz.open(p, 'rt', encoding='utf-8') as fp:
+                back = json.load(fp)['days']
+            if not all(back.get(d) == vf['days'][d] for d in ds):
+                raise ValueError('讀回內容不符')
+        except Exception as e:
+            print(f"    逐日校驗 {m} 移到月檔失敗，先留在 verify.json：{e}")
+            continue
+        for d in ds:
+            del vf['days'][d]
+        vf['archived'] = sorted(set(vf.get('archived') or []) | {m})
+        print(f"    逐日校驗：{len(ds)} 天移到 {p}（永久保存）")
+
+
 def backfill_cwa_verify(vf, zones, archive_dir='archive'):
     """verify.json 中缺 CWA 的日子，用快照回補（只補缺的，不覆寫既有）。回傳補了幾天。"""
     n = 0
@@ -5465,7 +5500,7 @@ def update_verify(out_towns, zones, now_tpe, hourly_ser=None, prev_weights=None,
     except Exception as _e:
         print(f"    CWA 回補略過：{_e}")
     cut = (now_tpe - timedelta(days=VERIFY_KEEP_DAYS)).strftime('%Y-%m-%d')
-    vf['days'] = {k: v for k, v in vf['days'].items() if k >= cut}
+    archive_verify_days(vf, cut)
     vf['updated'] = now_tpe.isoformat()
     vf['threshold'] = RAIN_THRESHOLD
     try:
@@ -5615,7 +5650,7 @@ def _blend_yday(t, zone, weights, prev_skill=None):
         import formosa_lead as FL
         y = float(FL.cal_apply(_np.array([y]), cal[0][0], cal[0][1], cal[1])[0])
         r = ((w.get('_loc') or {}).get(FL.town_key(t)) or [100])[0] / 100
-        y = float(FL.add_loc(y, r, cal[0][1][-1]))
+        y = float(FL.add_loc(y, r, cal[0][1][-1])) * ((w.get('_con') or {}).get(FL.town_key(t)) or [100])[0] / 100
     return round(y, 2)
 
 
@@ -6689,6 +6724,29 @@ def fetch_typhoon_qpf():
 CWA_QPF_SRC_FILE = "cwa_qpf_source.json"
 CWA_QPF_PREV_FILE = "cwa_qpf_prev.json"   # 上一輪採用的定量降水窗（補新報有效起點前的空窗）
 CWA_QPF_SRC_DIR = "cwa_qpf_src"      # 判讀所用官方原圖（w0..w3.png＋index.json，每輪覆蓋）
+
+
+def small_png(raw, colors=192):
+    """存檔用的小檔：改用色盤，尺寸與文字不變。判讀一律用下載到的原圖，不用這份。
+
+    ★ 2026-12-25：四張原圖每報約 1.7MB，每天在版本歷史多出 6.4MB，占儲存庫成長的四成。
+    ★ 色盤直接取圖上最常出現的顏色（不能用一般減色法：圖例裡面積很小的 70–300 mm 色階會被併成同一色）。"""
+    try:
+        import io
+        from PIL import Image
+        import numpy as np
+        px = np.asarray(Image.open(io.BytesIO(raw)).convert('RGB'))
+        uc, inv, n = np.unique(px.reshape(-1, 3), axis=0, return_inverse=True, return_counts=True)
+        pal = uc[np.argsort(-n)[:colors]]
+        near = np.array([((pal.astype(int) - c) ** 2).sum(1).argmin() for c in uc.astype(int)], 'u1')
+        out = Image.fromarray(near[inv.ravel()].reshape(px.shape[:2]))
+        out.putpalette(pal.astype('u1').tobytes())
+        b = io.BytesIO()
+        out.save(b, 'PNG', optimize=True)
+        return b.getvalue() if b.tell() < len(raw) else raw
+    except Exception:
+        return raw
+
 _CWA_SRC_INDEX = []
 QPF_GRID = dict(lon0=117.56, lat0=20.8, dlon=0.0245, dlat=0.0226, nx=260, ny=260)
 # TWD67 → WGS84 近似位移（TWD67 經度較小約0.0083°、緯度較大約0.0019°；2.5km格點取最近點足夠）
@@ -7078,7 +7136,7 @@ def fetch_cwa_routine_qpf(now_tpe):
                         os.makedirs(CWA_QPF_SRC_DIR, exist_ok=True)
                         _pn = f"w{_worder}.png"
                         with open(os.path.join(CWA_QPF_SRC_DIR, _pn), 'wb') as _f:
-                            _f.write(r.content)
+                            _f.write(small_png(r.content))
                         _CWA_SRC_INDEX.append({'file': _pn, 'dataid': did, 'uri_name': fn,
                                                'desc': rdesc, 'sent': _PNG_SENT.get(u) or '',
                                                'issued': _issue.strftime('%Y-%m-%dT%H:%M:%S'),
@@ -8881,7 +8939,7 @@ def main():
                     _c0 = (_bl.get('cal') or {}).get('0-1') or {}
                     for z in _prev_w:
                         _prev_w[z]['_cal'] = ((_c0.get('t') or {}).get(z), _c0.get('s') or 0)
-                        _prev_w[z]['_loc'] = _bl.get('loc') or {}
+                        _prev_w[z]['_loc'], _prev_w[z]['_con'] = _bl.get('loc') or {}, _bl.get('con') or {}
         except Exception:
             _prev_w = {}
         # 上一輪的逐地形誤差表：偏差校正要用「發布當下」的那一組，

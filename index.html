@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
 <title>FORMOSA</title>
 <script>
 // ★★ 2026-12-14 地圖回看（?replay=YYYYMMDDHHMM）
@@ -1389,7 +1390,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-25T01:10Z';
+const FORMOSA_BUILD = '2026-12-25T03:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -4968,7 +4969,8 @@ function _wrfIn(t){
 //   ① 權重全由分時距校驗決定（自適應選用只決定名單），不再逐模式偏差校正
 //   ② 第 4–7 天在開平方後的雨量上平均：雨帶位置錯開時，不會被單一模式的大雨拉走
 //   ③ 雨量分布校正：多模式平均會把雨量攤平，依地形與時距把分布對回實測，大雨的量才回得來
-//   ④ 鄉鎮地形倍率（blend_lead.loc）：相似天氣型態下，該鄉鎮實測與預報的系統性差異
+//   ④ 鄉鎮地形倍率（blend_lead.loc）：相似天氣型態下，該鄉鎮實測與預報的系統性差異；
+//      鄰域守恆（blend_lead.con）：倍率只重新分配 50 公里內的雨量，不讓這一帶的總雨量變少
 //   ⑤ 警戒軌道再看點雨量分布（blend_lead.pt）：同樣的預報雨量，實測落點的第 80 百分位
 //   沒有對應鍵值的舊快照，回看時維持當時的算法。
 function _blendV2(){ return ((window.BLEND_LEAD || {}).v || 0) >= 2; }
@@ -4997,7 +4999,8 @@ function pointQ(y, row){
 function _calibrate(t, arr){
   const cal = (window.BLEND_LEAD || {}).cal || {}, z = _townZone(t) || '平地', off = _cwaRealSegs(t);
   const out = arr.slice(), info = {};
-  const loc = ((window.BLEND_LEAD || {}).loc || {})[(t.county || '') + (t.township || '')] || [], pt = (window.BLEND_LEAD || {}).pt || {};
+  const _k = (t.county || '') + (t.township || ''), con = ((window.BLEND_LEAD || {}).con || {})[_k] || [];
+  const loc = ((window.BLEND_LEAD || {}).loc || {})[_k] || [], pt = (window.BLEND_LEAD || {}).pt || {};
   LEAD_GROUPS.forEach(([a, b])=>{
     const c = cal[a + '-' + b], T = c && c.s && c.t && c.t[z];
     if(!T) return;
@@ -5006,10 +5009,11 @@ function _calibrate(t, arr){
       if(q.some(i=>arr[i] == null || off.has(i))) continue;
       const x = q.reduce((m, i)=>m + arr[i], 0), y0 = calDay(x, T[0], T[1], c.s);
       //  地形倍率只作用在訓練資料看過的雨量範圍內，超出的部分不放大
-      const r = (loc[L] || 100) / 100, y = x >= 0.1 ? y0 + (r - 1) * Math.min(y0, T[1][T[1].length - 1]) : x;
+      //  con＝鄰域守恆：地形倍率只在 50 公里內重新分配雨量，這一帶的總雨量不因此變少（後端算好）
+      const r = (loc[L] || 100) / 100, y = x >= 0.1 ? (y0 + (r - 1) * Math.min(y0, T[1][T[1].length - 1])) * (con[L] || 100) / 100 : x;
       if(x >= 0.1) q.forEach(i=>{ out[i] = arr[i] * y / x; });
       const row = (pt[L] || {})[z];
-      info[L] = [x, y, r, row && y > 0 ? pointQ(y, row) : y];
+      info[L] = [x, y, y0 > 0 ? y / y0 : 1, row && y > 0 ? pointQ(y, row) : y];
     }
   });
   t._calInfo = info;                 // 每日：[多模式平均, 校正後, 地形倍率, 點雨量第 80 百分位]
@@ -5303,9 +5307,11 @@ function _blendOverviewHtml(){
     // 取該地形表現最好（MAE 最小）的模式
     let bestM = null, bestMae = Infinity;
     const parts = [];
+    //  樣本不到最多者一半的模式不列入：只有一兩天資料、又剛好是晴天時，誤差會假性接近 0
+    const nOf = m => ((mm[m].short || mm[m].long || {}).n || 0), nMax = Math.max(0, ...Object.keys(mm).map(nOf));
     Object.keys(mm).forEach(m=>{
       const sp = mm[m].short || mm[m].long;
-      if(!sp) return;
+      if(!sp || nOf(m) < nMax * 0.5) return;
       if(sp.mae < bestMae){ bestMae = sp.mae; bestM = m; }
       parts.push(`${NAMES[m] || m} ${sp.bias.toFixed(2)}`);
     });

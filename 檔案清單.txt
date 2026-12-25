@@ -1,30 +1,14 @@
-FORMOSA 2026-11-09 階段整合包（build 2026-11-09T03:10Z）
-解壓後整包內容依原路徑覆蓋到 repo 根目錄即可（.github/workflows 也在內）。
-本包已包含今天稍早給過的所有檔案，舊的不用再傳。
+FORMOSA 2026-12-25 第三次更新整合包（build 2026-12-25T03:00Z）
+解壓後覆蓋到 repo 根目錄，再手動執行一次「降雨監測主排程」。
+全部都在根目錄，這次沒有子資料夾，沒有動到 .github/workflows，也沒有刪除任何檔案。
+校驗統計不必上傳：第一輪會自動以目前算法重算（約 20 秒）。
 
-修改  .github/workflows/build_offline.yml
-修改  .github/workflows/publish_to_public.yml
-修改  .github/workflows/update_rainfall.yml
-修改  audit_frontend.py
-新增  build_facilities.py
-修改  build_static_layers.py
-新增  facilities.json
-修改  fetch_rainfall.py
-新增  fixtures/qpf_20261109_0530_12.png
-新增  fixtures/qpf_20261109_0530_24.png
-新增  fixtures/qpf_20261109_0530_36.png
-新增  fixtures/qpf_20261109_0530_48.png
-新增  fixtures/towns_20261109.json
-修改  index.html
-新增  merge_mrt_exits.py
-新增  merge_school_roster.py
-新增  qpf_reg_pts.json
-修改  schools.json
-修改  test_blend_yday.py
-新增  test_cwa_pipeline_e2e.py
-修改  test_cwa_reg_mix.py
-修改  test_margin_threshold.js
-修改  test_new_layers.js
-修改  test_past_obs.js
-修改  test_stn_collision.py
-修改  transport.json
+修改  dashboard.html　— 不讓搜尋引擎收錄
+修改  fetch_rainfall.py　— 接上鄰域守恆；逐日校驗滿 120 天改為移到每月一檔永久保存；氣象署原圖改存小檔
+修改  formosa_lead.py　— 鄰域守恆：地形倍率只在 50 公里內重新分配雨量，不改變總雨量；旗津、口湖的鄰域位置更正
+修改  index.html　— 前端同步鄰域守恆；樣本不足的模式不列為「最準」；不讓搜尋引擎收錄
+修改  taiwan_blank_map.html　— 不讓搜尋引擎收錄
+修改  test_lead_parity.js　— 測試
+修改  test_lead_stats.py　— 測試
+修改  test_verify_page.js　— 測試
+修改  verify.html　— 校驗頁兩區都可自訂起訖日期，網址可帶日期；不讓搜尋引擎收錄

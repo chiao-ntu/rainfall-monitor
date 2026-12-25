@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
 <title>FORMOSA 預報校驗</title>
 <link rel="icon" href="data:,">
 <!--
@@ -14,6 +15,8 @@
     verify.json    ＝各模式對「昨天」的回算對照實測（目前這種天氣，誰比較準）
   ★ 同質樣本固定：所有模式在完全相同的日子上比較，由資料的齊全程度決定，和畫面上勾了誰無關，
     所以增減勾選只會多一條、少一條線，不會改變任何數值。
+  ★ 期間可自訂起訖日期；網址帶 ?from=2026-12-09&to=2026-12-13 可直接開到該時段。
+    統計每月一檔永久保存，逐日校驗滿 120 天後移到 archive/verify/daily/，選到才讀。
   ★ 缺資料的取捨：缺就是缺，不補 0、不內插。缺漏較多的模式移出比較（另以虛線、星號呈現，不排名），
     而不是讓所有模式一起少掉那些日子；共同日數以保留六成以上為原則，ECMWF 與 EC-AIFS 固定留在比較內。資料補足後自動回到比較。
 -->
@@ -35,7 +38,9 @@ h2{font-size:16px;margin:0 0 2px}
 .lead{font-size:15px;margin:10px 0 2px}
 .lead b{color:#7ee8a8}
 .ctl{display:flex;gap:8px 10px;flex-wrap:wrap;align-items:center;margin:0 0 8px}
+.ctl .rng{margin-left:-2px}
 .ctl label{display:inline-flex;align-items:center;gap:5px;color:var(--ink3);font-size:13px}
+input[type=date]{color-scheme:dark}
 select,input[type=date]{background:#061220;color:var(--ink);border:1px solid #24506e;border-radius:4px;padding:5px 7px;font:inherit;font-size:13px;max-width:196px}
 .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #24506e;border-radius:14px;padding:2px 10px;font-size:13px;
   color:var(--ink2);cursor:pointer;background:none;font-family:inherit}
@@ -89,6 +94,7 @@ table{border-collapse:collapse;font-size:13px}
       <label>校驗指標 <select id="ld-met" onchange="renderAll()"></select></label>
       <label>地形分區 <select id="ld-zone" onchange="renderAll()"></select></label>
       <label>校驗期間 <select id="ld-win" onchange="setWin()"></select></label>
+      <label class="rng">起 <input type="date" id="ld-from" onchange="setRange()"></label><label class="rng">迄 <input type="date" id="ld-to" onchange="setRange()"></label>
       <label>降雨型態 <select id="ld-wx" onchange="renderAll()"></select></label>
     </div>
     <div class="ctl">
@@ -131,10 +137,10 @@ table{border-collapse:collapse;font-size:13px}
       <select id="vf-view" aria-label="圖的種類" onchange="renderVerify()">
         <option value="trend">逐日趨勢</option><option value="dist">名次分布</option>
         <option value="top3">名次前三次數與占比</option><option value="best">單日最佳次數</option></select>
-      <select id="vf-days" aria-label="期間" onchange="renderVerify()">
+      <select id="vf-days" aria-label="期間" onchange="setVfDays()">
         <option value="7">近 7 日</option><option value="14">近 14 日</option><option value="30" selected>近 30 日</option>
-        <option value="60">近 60 日</option><option value="120">近 120 日</option><option value="1">單日</option></select>
-      <input id="vf-date" type="date" aria-label="單日日期" onchange="document.getElementById('vf-days').value='1';renderVerify()">
+        <option value="60">近 60 日</option><option value="120">近 120 日</option><option value="1">最近一日</option><option value="c">自訂起訖日期</option></select>
+      <label class="rng">起 <input type="date" id="vf-from" onchange="setVfRange()"></label><label class="rng">迄 <input type="date" id="vf-to" onchange="setVfRange()"></label>
     </div>
     <canvas id="cv-verify" role="img" aria-label="逐日校驗圖"></canvas>
     <div id="vf-table"></div>
@@ -218,11 +224,13 @@ function events(){
 }
 function range(){
   const w = val('ld-win'), ks = Object.keys(IX.wx).sort(), last = ks[ks.length - 1];
+  if(w === 'c'){ let a = val('ld-from') || ks[0], b = val('ld-to') || last; return a <= b ? [a, b] : [b, a]; }
   if(w[0] === 'e'){ const [a, b] = w.slice(1).split('_'); return [a, b]; }
   if(w[0] === 'm') return [w.slice(1) + '-01', w.slice(1) + '-31'];
   return w === 'all' ? [ks[0], last] : [addDay(last, 1 - (+w)), last];
 }
-const minDays = () => val('ld-win')[0] === 'e' ? 1 : 5;
+//  期間很短（單場降雨過程、自訂十天以內）時，一天也呈現；期間長時至少 5 天才計分
+const minDays = () => { const w = val('ld-win'); if(w[0] === 'e') return 1; if(w !== 'c') return 5; const [a, b] = range(); return addDay(a, 9) >= b ? 1 : 5; };
 function pick(wx){
   const [a, b] = range(), t = wx == null ? val('ld-wx') : wx;
   return Object.keys(DAYS).filter(d=>d >= a && d <= b && (t === 'all' || (IX.wx[d] || [])[0] === t)).sort();
@@ -396,7 +404,7 @@ function caption(c, days){
 function coverage(c, days){
   const keys = c.s !== 'd' ? [c.s] : c.v === 'lead' ? Array.from({length: NL}, (_, i)=>String(i)) : keysOf(c);
   const N = keys.map(k=>common(days, k)).filter(x=>x.base), rg = a => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? lo : lo + '–' + hi; };
-  if(!N.length) return '';
+  if(!N.length){ const ks = Object.keys(IX.wx).sort(); return `所選期間沒有校驗資料。可查詢範圍：${ks[0]} 至 ${ks[ks.length - 1]}。`; }
   const u = c.s === 'd' ? '日' : '報', out = LD_MODELS.filter(m=>m !== 'formosa').map(m=>{ const k = N.filter(x=>x.cnt[m] > 0 && !x.core.has(m)); return k.length && k.length >= N.filter(x=>x.cnt[m] > 0).length / 2 ? `${LD_LABEL[m]}（有資料 ${rg(k.map(x=>x.cnt[m]))} ${u}）` : null; }).filter(Boolean);
   return `同質樣本：各模式在相同的 ${rg(N.map(x=>x.days.length))} ${u}上比較（所選期間共 ${rg(N.map(x=>x.base))} ${u}）。缺漏的預報不補值。`
     + (out.length ? `缺漏日較多、樣本不同，不列入比較而僅供參考（虛線或 *）：${out.join('、')}。` : '');
@@ -491,7 +499,11 @@ function renderCross(){
     + (V.some(r=>r.v.some(x=>x && x.own)) ? '* 缺漏日較多，與其他模式的樣本不同，不列入比較。' : '');
 }
 function renderAll(){ renderLead(); renderCross(); }
-async function setWin(){ await loadMonths(); renderAll(); }
+//  日期欄永遠顯示目前期間的實際起訖；改動日期欄就變成自訂期間
+function showRange(){ const [a, b] = range(), ks = Object.keys(IX.wx).sort(), lo = ks[0], hi = ks[ks.length - 1]; if(val('ld-win') !== 'c'){ $('ld-from').value = a < lo ? lo : a; $('ld-to').value = b > hi ? hi : b; } }
+async function setWin(){ showRange(); syncUrl(); await loadMonths(); renderAll(); }
+async function setRange(){ $('ld-win').value = 'c'; syncUrl(); await loadMonths(); renderAll(); }
+function syncUrl(){ const u = new URL(location.href); if(val('ld-win') === 'c'){ const [a, b] = range(); u.searchParams.set('from', a); u.searchParams.set('to', b); } else { u.searchParams.delete('from'); u.searchParams.delete('to'); } try{ history.replaceState(null, '', u); }catch(e){} }
 function setScale(){
   const s = val('ld-scale'), o = $('ld-thr'), keep = s === 'd' ? 0 : 0;
   o.innerHTML = thrs(s).map((t, i)=>`<option value="${i}">≥${t} mm</option>`).join(''); o.value = keep; renderAll();
@@ -503,12 +515,15 @@ async function bootLead(ix){
   $('ld-zone').innerHTML = '<option value="all">全臺</option>' + IX.zones.map((z, i)=>`<option value="${i}">${z}</option>`).join('');
   const seen = new Set(Object.values(IX.wx).map(x=>x[0]));
   $('ld-wx').innerHTML = '<option value="all">全部</option>' + Object.entries(IX.wx_name).filter(([k])=>k !== 'dry' && seen.has(k)).map(([k, t])=>`<option value="${k}">${t}</option>`).join('');
-  $('ld-win').innerHTML = '<option value="30">近 30 天</option><option value="60">近 60 天</option><option value="120">近 120 天</option><option value="365">近 1 年</option><option value="all">全部</option>'
+  $('ld-win').innerHTML = '<option value="30">近 30 天</option><option value="60">近 60 天</option><option value="120">近 120 天</option><option value="365">近 1 年</option><option value="all">全部</option><option value="c">自訂起訖日期</option>'
     + `<optgroup label="月份">${IX.months.slice().reverse().map(m=>`<option value="m${m}">${m.replace('-', ' 年 ')} 月</option>`).join('')}</optgroup>`
     + `<optgroup label="降雨過程">${events().slice(0, 60).map(e=>`<option value="e${e.a}_${e.b}">${md(e.a)}${e.b > e.a ? '–' + md(e.b) : ''} ${IX.wx_name[e.t]}（最大 ${e.mx} mm）</option>`).join('')}</optgroup>`;
   $('ld-win').value = '60'; $('ld-thr').innerHTML = IX.thr.map((t, i)=>`<option value="${i}">≥${t} mm</option>`).join('');
   $('through').textContent = `每日 ${IX.issue || '05:30'} 發布之預報，實測資料至 ${IX.through}`;
-  await loadMonths(); renderAll();
+  const ks = Object.keys(IX.wx).sort(), q = new URLSearchParams(location.search), ok = d=>/^\d{4}-\d{2}-\d{2}$/.test(d || '');
+  ['ld-from', 'ld-to'].forEach(id=>{ $(id).min = ks[0]; $(id).max = ks[ks.length - 1]; });
+  if(ok(q.get('from')) || ok(q.get('to'))){ $('ld-win').value = 'c'; $('ld-from').value = ok(q.get('from')) ? q.get('from') : ks[0]; $('ld-to').value = ok(q.get('to')) ? q.get('to') : ks[ks.length - 1]; }
+  showRange(); await loadMonths(); renderAll();
 }
 
 // ══════════════════════════════════════════════════════════
@@ -644,18 +659,34 @@ function _vfScores(c){
           n: h + m + f};
 }
 // 取所選範圍的逐日資料 → [{date, scores:{model:{...}}}]
+//  目前期間的起訖日
+function _vfRange(){
+  const V = window.VERIFY_DATA, ks = Object.keys((V && V.days) || {}).sort(), w = $('vf-days').value, hi = ks[ks.length - 1] || '';
+  if(w === 'c'){ const a = $('vf-from').value || ks[0] || '', b = $('vf-to').value || hi; return a <= b ? [a, b] : [b, a]; }
+  return [ks.slice(-(+w || 30))[0] || '', hi];
+}
+//  日期欄永遠顯示目前期間的實際起訖；改動日期欄就變成自訂期間
+function _vfShow(){ if($('vf-days').value !== 'c'){ const [a, b] = _vfRange(); $('vf-from').value = a; $('vf-to').value = b; } }
+function setVfDays(){ _vfShow(); setVfRange.load(); }
+function setVfRange(){ $('vf-days').value = 'c'; setVfRange.load(); }
+//  超過 120 天的紀錄每月一檔（archive/verify/daily/），選到那個月才讀
+setVfRange.done = new Set();
+setVfRange.load = async ()=>{
+  const V = window.VERIFY_DATA, [a, b] = _vfRange();
+  await Promise.all(((V && V.archived) || []).filter(m=>m >= a.slice(0, 7) && m <= b.slice(0, 7) && !setVfRange.done.has(m)).map(async m=>{
+    try{
+      const r = await fetch(`archive/verify/daily/${m}.json.gz`); if(!r.ok) return;
+      const q = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
+      V.days = Object.assign({}, q.days, V.days); setVfRange.done.add(m);
+    }catch(e){ console.warn('逐日校驗歷史月檔讀取失敗', m, e); }
+  }));
+  renderVerify();
+};
 function _vfSeries(){
   const V = window.VERIFY_DATA;
   if(!V || !V.days) return [];
   const scope = (document.getElementById('vf-scope') || {}).value || '全臺';
-  const nDays = parseInt((document.getElementById('vf-days') || {}).value) || 7;
-  const pick = (document.getElementById('vf-date') || {}).value || '';
-  let keys = Object.keys(V.days).sort();
-  if(nDays === 1){
-    keys = pick ? keys.filter(k=>k === pick) : keys.slice(-1);
-  } else {
-    keys = keys.slice(-nDays);
-  }
+  const [a, b] = _vfRange(), keys = Object.keys(V.days).sort().filter(k=>k >= a && k <= b);
   return keys.map(k=>{
     const day = (V.days[k] || {})[scope] || {};
     const sc = {};
@@ -1463,7 +1494,7 @@ async function boot(){
     try{ await bootLead(a.value); ok = true; }catch(e){ console.warn('分時距校驗讀取失敗', e); }
   }
   if(!ok) ['s-lead', 's-cross'].forEach(id=>{ $(id).style.display = 'none'; });
-  if(b.status === 'fulfilled'){ window.VERIFY_DATA = b.value; }
+  if(b.status === 'fulfilled'){ window.VERIFY_DATA = b.value; const ks = Object.keys(b.value.days || {}).sort(), lo = ((b.value.archived || [])[0] || '') && b.value.archived[0] + '-01'; ['vf-from', 'vf-to'].forEach(id=>{ $(id).min = lo || ks[0] || ''; $(id).max = ks[ks.length - 1] || ''; }); _vfShow(); }
   else console.warn('verify.json 讀取失敗', b.reason || '');
   renderVerify();
   window.VERIFY_READY = true;

@@ -8,6 +8,8 @@
   ③ 融合之後做三層校正（都只用過去 60 天、當時已有實測的日子）：
        a. 雨量分布：多模式平均會把雨量攤平，依「地形 × 時距」把分布對回實測 → blend_lead.cal
        b. 鄉鎮地形：同樣的天氣型態下，哪些鄉鎮的實測總是比預報多／少 → blend_lead.loc
+          倍率只在 50 公里內重新分配雨量：該帶總雨量若因此變少，全數補回；變多則只收回一半
+          （少了這一步，第 4–7 天達 30 mm 的雨區會縮到實測的一半，大範圍豪雨日也會報得太小）→ blend_lead.con
        c. 點雨量分布（只用在警戒軌道）：同樣的預報雨量，實測落點的第 80 百分位 → blend_lead.pt
      b、c 依「這次預報的雨區型態」與過去各次預報的相似度加權（類比法），概念同 ECMWF 的 ecPoint：
      網格平均的預報，要依當時的天氣條件換算成地面一個點實際會量到的雨。
@@ -47,7 +49,7 @@ AI = ('aifs', 'aigfs', 'gc', 'graphcast')
 CWA_BLEND_W = 1.5                     # 與前端 CWA_BLEND_W 一致
 
 # ── 融合與校正的設定 ──
-BLEND_V = 3                           # 演算法代號：改了算法就加 1，歷史成績會自動用新算法重算
+BLEND_V = 4                           # 演算法代號：改了算法就加 1，歷史成績會自動用新算法重算
 LEAD_GROUPS = ((0, 1), (2, 3), (4, 7), (8, 14))
 LEAD_WIN_DAYS = 60                    # 用最近幾天的校驗成績
 #   每一組：成績比的次方、收縮樣本數、倍率上限、EC-AIFS 起始倍率、雨量還原強度
@@ -61,6 +63,7 @@ WRF_PRIOR = (2.0, 2.0, 1.0, 1.0)      # 氣象署 WRF 3 公里的起始倍率（
 WRF_DROP = (0.3, 20)                  # 成績倍率低於 0.3、且已有 20 筆以上 → 權重歸零
 SIM_H = 1.5                           # 天氣型態相似度的寬度（標準化距離）
 LOC_K, LOC_CAP = 60.0, 3.0            # 鄉鎮地形倍率：收縮量（mm）、上下限倍數
+CON_KM, CON_MM, CON_DOWN = 50.0, 5.0, 0.5   # 鄰域守恆：半徑（km）、收縮量（mm）、「變多時」收回的比例
 PT_Q, PT_A, PT_MAX = 0.8, (8, 15, 25, 40), 60.0   # 警戒軌道：百分位、預報雨量級距、最多對前 60 mm 作用
 
 THR = (10, 30, 50, 80, 200)           # 日雨量門檻（mm）
@@ -70,6 +73,7 @@ FSS_KM = 50.0
 #  2026-12-25 以前：旗津區的座標落在東沙、口湖鄉落在外海；旗津區與中正區的雨量混入遠方離島測站
 GEO_BAD_FC = ('高雄市旗津區', '雲林縣口湖鄉')
 GEO_BAD_OB = ('高雄市旗津區', '基隆市中正區')
+GEO_FIX = {'高雄市旗津區': (22.5823, 120.2891), '雲林縣口湖鄉': (23.5726, 120.1716)}   # 舊快照的座標改用更正後的位置
 MIN_OBS = 150                         # 有效鄉鎮數少於此不計
 MIN_COVER = 0.9                       # 模式要涵蓋九成以上有實測的鄉鎮才計分
 COLS = ('n', 'ae', 'se', 'fc', 'ob')  # 之後每個門檻接 命中、漏報、誤報、FSS 分子、FSS 分母
@@ -289,8 +293,18 @@ def add_loc(y, r, top):
     return y + (r - 1) * np.minimum(y, top)
 
 
-def calibrate(raw, Z, cal, official=None, loc=None):
-    """逐日校正雨量：一天四段用同一個倍率。有官方真值段的那一天不動。loc：(鄉鎮, 16) 的地形倍率。"""
+def conserve(y0, y1, near):
+    """鄰域守恆倍率：y0＝地形倍率之前、y1＝之後的日雨量（最後一維是鄉鎮）；near：50 公里內的本島鄉鎮 (N, N)。
+
+    地形倍率代表的是「同一帶之內，哪裡比較多、哪裡比較少」，不應該改變這一帶總共下多少雨。"""
+    a, b = (np.where(np.isfinite(v), v, 0) @ near.T for v in (y0, y1))
+    q = np.clip((a + CON_MM) / (b + CON_MM), .5, 2.0)
+    q = np.where(q < 1, q ** CON_DOWN, q)
+    return np.where(near.any(1), q, 1.0)               # 離島不調整
+
+
+def calibrate(raw, Z, cal, official=None, loc=None, con=None):
+    """逐日校正雨量：一天四段用同一個倍率。有官方真值段的那一天不動。loc、con：(鄉鎮, 16) 的地形倍率、鄰域守恆倍率。"""
     out = raw.copy()
     if not cal:
         return out
@@ -315,6 +329,8 @@ def calibrate(raw, Z, cal, official=None, loc=None):
                 y = cal_apply(x, X, Y, c['s'])
                 if loc is not None:
                     y = add_loc(y, loc[ix, L], Y[-1])
+                if con is not None:
+                    y = y * con[ix, L]
                 k = np.where(ok, y / x, 1.0)
                 out[ix, 4 * L:4 * L + 4] *= k[:, None]
     return out
@@ -341,13 +357,15 @@ def wquantile(v, w, q):
     return float(np.interp(q, (np.cumsum(w) - .5 * w) / w.sum(), v))
 
 
-def localize(p, tr, D, Z, reg, main):
-    """這一報的鄉鎮地形倍率與點雨量分布。
+def localize(p, tr, D, Z, reg, main, near):
+    """這一報的鄉鎮地形倍率、鄰域守恆倍率與點雨量分布。
 
     p：blend_params 的結果；tr：訓練樣本 {'f': (樣本, 鄉鎮) 融合日雨量, 'o': 對應實測, 'L': 時距}；
-    D：這一報融合後、校正前的日雨量 (鄉鎮, 16)。回傳 (loc (鄉鎮, 16), pt {時距: {地形: 倍率}})。
+    D：這一報融合後、校正前的日雨量 (鄉鎮, 16)；near：50 公里內的本島鄉鎮。
+    回傳 (loc (鄉鎮, 16), con (鄉鎮, 16), pt {時距: {地形: 倍率}})。
     ★ 相似的過去樣本才有份量：總和不夠時倍率往 1 收縮，天氣型態沒出現過就等於不校正。"""
-    loc, pt = np.ones((len(Z), NLEAD)), {}
+    loc, con, pt = np.ones((len(Z), NLEAD)), np.ones((len(Z), NLEAD)), {}
+    near = near.astype(float)
     for g0, g1 in LEAD_GROUPS:
         c = (p.get('cal') or {}).get(f'{g0}-{g1}')
         k = (tr['L'] >= g0) & (tr['L'] <= g1)
@@ -373,7 +391,13 @@ def localize(p, tr, D, Z, reg, main):
             W = w[:, None] * ok
             r = ((W * np.where(ok, o, 0)).sum(0) + LOC_K) / ((W * np.where(ok, C, 0)).sum(0) + LOC_K)
             loc[:, L] = r = np.round(np.clip(r, 1 / LOC_CAP, LOC_CAP), 2)
+            y0 = np.full(len(Z), np.nan)
+            for z, (X, Y) in c['t'].items():
+                i = Z == z
+                y0[i] = cal_apply(D[i, L], X, Y, c['s'])
+            con[:, L] = np.round(conserve(y0, add_loc(y0, r, top), near), 2)
             CC = add_loc(C, r, top)
+            CC = CC * conserve(C, CC, near)
             for z in c['t']:
                 i = (Z == z) & main
                 a, b, ww = CC[:, i].ravel(), o[:, i].ravel(), np.repeat(w, i.sum())
@@ -384,7 +408,7 @@ def localize(p, tr, D, Z, reg, main):
                     kw = ww * np.exp(-.5 * (np.log(a / u) / .35) ** 2)
                     row.append(round(max(1.0, wquantile(b / a, kw, PT_Q)), 2) if kw.sum() > 15 else 1.0)
                 pt.setdefault(str(L), {})[z] = row
-    return loc, pt
+    return loc, con, pt
 
 
 def point_q(y, row):
@@ -393,8 +417,8 @@ def point_q(y, row):
     return y + (m - 1) * np.minimum(y, PT_MAX)
 
 
-def _loc_table(bl, towns):
-    x = bl.get('loc')
+def _loc_table(bl, towns, key='loc'):
+    x = bl.get(key)
     if not x:
         return None
     out = np.ones((len(towns), NLEAD))
@@ -416,9 +440,9 @@ def _blend_input(data, zones):
 
 
 def prepare(data, zones, verify_dir=VERIFY_DIR):
-    """依這一輪的預報算鄉鎮地形倍率與點雨量分布，寫進 data['blend_lead']（loc、pt）。回傳說明文字。"""
+    """依這一輪的預報算鄉鎮地形倍率、鄰域守恆倍率與點雨量分布，寫進 data['blend_lead']（loc、con、pt）。回傳說明文字。"""
     bl = data.get('blend_lead') or {}
-    if (bl.get('v') or 0) < 3:
+    if (bl.get('v') or 0) != BLEND_V:
         return '略過（沒有可用的分時距權重）'
     tr = load_train(verify_dir, [town_key(t) for t in data.get('townships') or []])
     if tr is None:
@@ -426,9 +450,10 @@ def prepare(data, zones, verify_dir=VERIFY_DIR):
     raw, Z, towns, _ = _blend_input(data, zones)
     reg = np.array([REGION.get(t.get('county') or '', '-') for t in towns])
     main = np.array([(t.get('county') or '') not in ISLANDS for t in towns])
-    loc, pt = localize(bl, tr, daily(raw), Z, reg, main)
+    loc, con, pt = localize(bl, tr, daily(raw), Z, reg, main, near_main(_neigh(towns), main))
     n = LEAD_GROUPS[2][1] + 1
-    bl['loc'] = {town_key(t): [int(round(v * 100)) for v in loc[i, :n]] for i, t in enumerate(towns) if (loc[i, :n] != 1).any()}
+    for k, a in (('loc', loc), ('con', con)):
+        bl[k] = {town_key(t): [int(round(v * 100)) for v in a[i, :n]] for i, t in enumerate(towns) if (a[i, :n] != 1).any()}
     bl['pt'] = pt
     return f"{len(bl['loc'])} 個鄉鎮有倍率，第 1 天中位數 {np.median(loc[:, 0]):.2f}、範圍 {loc[:, 0].min():.2f}–{loc[:, 0].max():.2f}"
 
@@ -442,7 +467,7 @@ def save_train(d, keys, F, V):
     if not L:
         return
     os.makedirs(d, exist_ok=True)
-    np.savez_compressed(os.path.join(d, 'train.npz'), keys=np.array(keys), L=np.array(L, 'u1'),
+    np.savez_compressed(os.path.join(d, 'train.npz'), keys=np.array(keys), days=np.array(days), L=np.array(L, 'u1'),
                         day=np.array([days.index(v) for k in sorted(F) for v, _ in V[k]], '<u2'),
                         f=q(np.stack([x for k in sorted(F) for x in F[k]])), o=q(np.stack([ob[v] for v in days])))
 
@@ -468,7 +493,7 @@ def formosa_blend(data, zones):
         return _blend_v1(data, zones)
     raw, Z, towns, bl = _blend_input(data, zones)
     off = [t.get('official_segs') or [] for t in towns]
-    out = calibrate(raw, Z, bl.get('cal'), off, _loc_table(bl, towns))
+    out = calibrate(raw, Z, bl.get('cal'), off, _loc_table(bl, towns), _loc_table(bl, towns, 'con'))
     cwa_raw = seg_array(towns, 'qpf_cwa')
     for i, s in enumerate(off):                            # 官方真值段直接採用
         for k in s:
@@ -485,11 +510,16 @@ def to_lists(a):
 #  校驗統計
 # ══════════════════════════════════════════════════════════
 def _neigh(towns):
-    lat = np.array([t.get('lat') or np.nan for t in towns], float)
-    lng = np.array([t.get('lng') or np.nan for t in towns], float)
+    pos = [GEO_FIX.get(town_key(t)) or (t.get('lat') or np.nan, t.get('lng') or np.nan) for t in towns]
+    lat, lng = np.array(pos, float).T
     dx = (lng[:, None] - lng[None]) * 111.32 * np.cos(np.radians(23.7))
     dy = (lat[:, None] - lat[None]) * 110.8
     return np.hypot(dx, dy) <= FSS_KM
+
+
+def near_main(nb, main):
+    """50 公里內的本島鄉鎮（離島不參與，也不受影響）。"""
+    return nb & main[None, :] & main[:, None]
 
 
 def _trim(r):
@@ -793,12 +823,12 @@ def replay(store, snap, issue, obs=None):
     if raw is None:
         return None
     F, V = p['_train']
-    loc = None
+    loc = con = None
     if F:
         tr = {'L': np.array([L for L in sorted(F) for _ in F[L]]), 'f': np.stack([x for L in sorted(F) for x in F[L]]),
               'o': np.stack([o for L in sorted(F) for _, o in V[L]])}
-        loc = localize(p, tr, daily(raw), snap.Z, snap.reg, snap.main)[0]
-    return np.round(daily(calibrate(raw, snap.Z, p['cal'], s['off'], loc)), 1)
+        loc, con, _ = localize(p, tr, daily(raw), snap.Z, snap.reg, snap.main, near_main(snap.nb, snap.main))
+    return np.round(daily(calibrate(raw, snap.Z, p['cal'], s['off'], loc, con)), 1)
 
 
 def update(zones, now, verify_dir=VERIFY_DIR, map_dir=MAP_DIR, adaptive=None):

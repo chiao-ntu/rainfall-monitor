@@ -198,9 +198,16 @@ F = field('N', 60); true = np.ones(N); true[:20] = 2.2; true[20:40] = .5
 Ob = F * true * rg.lognormal(0, .25, F.shape); L0 = np.zeros(60, int)
 pp = {'cal': {'0-1': {'s': 0.8, 'n': 60, 't': FL.cal_fit(F, Ob, Zq, main)}}}; tr = {'L': L0, 'f': F, 'o': Ob}
 Dn = np.repeat(field('N', 1).T, 16, 1); Ds = np.repeat(field('S', 1).T, 16, 1)
-ln, pt = FL.localize(pp, tr, Dn, Zq, reg, main); ls_, pts = FL.localize(pp, tr, Ds, Zq, reg, main)
+near = reg[:, None] == reg[None]
+ln, cn, pt = FL.localize(pp, tr, Dn, Zq, reg, main, near); ls_, cs, pts = FL.localize(pp, tr, Ds, Zq, reg, main, near)
 check(np.median(ln[:20, 0]) > 1.4 and np.median(ln[20:40, 0]) < .75 and .8 < np.median(ln[40:75, 0]) < 1.25, f'同型態：迎風鄉鎮放大（×{np.median(ln[:20, 0]):.2f}）、背風縮小（×{np.median(ln[20:40, 0]):.2f}）、其餘約 1')
 check(np.abs(ls_[:, 0] - 1).max() < .15 and all(v == 1.0 for r in pts.get('0', {}).values() for v in r), f'天氣型態沒出現過（雨區在南部）→ 倍率回到 1（最大偏離 {np.abs(ls_[:, 0] - 1).max():.2f}）、點雨量不放大')
+y0 = np.full(N, 10.0); up, dn = np.where(np.arange(N) % 2 == 0, 1.4, 1.0), np.where(np.arange(N) % 2 == 0, .4, 1.0)
+qd, qu = FL.conserve(y0, y0 * dn, near), FL.conserve(y0, y0 * up, near)
+check(np.allclose((y0 * dn * qd).sum() / y0.sum(), 1, atol=.01) and (y0 * dn * qd)[0] < (y0 * dn * qd)[1], '鄰域守恆：這一帶總雨量變少時全數補回，且仍保留哪裡多哪裡少')
+check(1.05 < (y0 * up * qu).sum() / y0.sum() < 1.2, f'變多時只收回一半（1.20 → {(y0 * up * qu).sum() / y0.sum():.2f}）：保留局部大雨')
+iso = near.copy(); iso[0] = False; iso[:, 0] = False
+check(FL.conserve(y0, y0 * dn, iso)[0] == 1 and (cs[:, 0] == 1).all(), '離島、沒有倍率的情況不調整')
 check((ln[:, 8:] == 1).all() and ln.max() <= FL.LOC_CAP and ln.min() >= round(1 / FL.LOC_CAP, 2), '第 8 天以後不做、上下限內')
 check(FL.add_loc(np.array([400.0]), 3.0, 60.0)[0] == 520 and FL.add_loc(np.array([20.0]), 3.0, 60.0)[0] == 60, '400 mm 只對看過的 60 mm 範圍作用（520，不是 1200）')
 row = [1.2, 1.4, 1.6, 1.9]; yy = np.linspace(0, 300, 400); qq = FL.point_q(yy, row)

@@ -38,11 +38,19 @@ for i, t in enumerate(d['townships']):
 for i, t in enumerate(d['townships']):                   # WRF 3 公里只有前 4 天；沒有這個欄位的資料就造一份
     if not any(v is not None for v in t.get('qpf_wrf') or []): t['qpf_wrf'] = [None if t['qpf_gfs'][k:k+1] in ([], [None]) else round(t['qpf_gfs'][k] * .8 + i % 3, 1) for k in range(14)]
     if i % 40 in (7, 15): t['qpf_wrf'] = []
-d['blend_lead'] = json.load(open('archive/verify/blend_lead.json', encoding='utf-8')) if sys.argv[2] == '2' else {'v': 1, 'models': {'ecmwf': [2.0] * 4 + [1.0] * 12}}
+VD = 'archive/verify'
+if sys.argv[2] == '2':
+    bl = json.load(open(VD + '/blend_lead.json', encoding='utf-8'))
+    if bl.get('v') != FL.BLEND_V:                      # 剛換算法、統計還沒重算：先在暫存目錄算一份
+        from datetime import datetime
+        VD = sys.argv[1] + '/verify'; bl = FL.update(z, datetime.fromisoformat(d['generated_at']), VD, 'archive/maps', d.get('adaptive_blend'))
+    d['blend_lead'] = {k: x for k, x in bl.items() if k != 'info'}
+else:
+    d['blend_lead'] = {'v': 1, 'models': {'ecmwf': [2.0] * 4 + [1.0] * 12}}
 d['om_v'] = 2
 if sys.argv[2] == '2':
-    d['blend_lead']['models']['wrf'][8:12] = [0.0] * 4      # 成績過低歸零的時距，兩邊都要不採用
-    print('   ' + FL.prepare(d, z))
+    d['blend_lead'].pop('members', None); d['blend_lead']['models']['wrf'][8:12] = [0.0] * 4      # 成績過低歸零的時距，兩邊都要不採用
+    print('   ' + FL.prepare(d, z, VD))
 row = [1.3, 1.52, 1.8, 2.05]; ys = [0.3, 2, 5.5, 8, 20, 33.3, 60, 150]
 json.dump({'row': row, 'y': ys, 'q': [float(FL.point_q(y, row)) for y in ys]}, open(sys.argv[1] + '/pq.json', 'w'))
 json.dump(d, open(sys.argv[1] + '/data.json', 'w', encoding='utf-8'), ensure_ascii=False)
@@ -96,6 +104,8 @@ const make = v=>{ execFileSync('python3', ['-c', PY, tmp, v], {stdio: 'inherit'}
   ok(V === '1' ? got.cal === 0 : got.cal > 0, V === '1' ? '退路不做雨量校正' : `有校正雨量（${got.cal} 個鄉鎮日上修超過 1mm）`);
   ok(got.ver.length === 0, '首頁沒有下載 verify.json／archive/verify');
   ok(got.link, '首頁有「預報校驗」連結');
+  const top = await pg.evaluate(()=>{ MODEL_SKILL['平地'].aigfs = {short: {n: 3, mae: 0, bias: 1}}; return _blendOverviewHtml().replace(/<[^>]+>/g, ''); });
+  ok(!/最準：NCEP-AIGFS/.test(top) && /最準：/.test(top), '樣本不足的模式不會列為「最準」');
   await pg.close();
   }
   ok(errs.length === 0, `無執行期錯誤 ${errs.join(' | ')}`);

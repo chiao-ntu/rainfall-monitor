@@ -345,7 +345,33 @@ def self_test():
     return 1 if fails else 0
 
 
+def ncdr_slow():
+    """夜間順便慢慢補 NCDR 測站日雨量（ncdr_obs.js）。放在這裡是因為這支排程不影響預報更新。
+
+    ★ 任何失敗都不影響延遲量測；沒有 ncdr_obs.js 或有 ncdr_stop 就不做。"""
+    import shutil
+    import subprocess
+    import tempfile
+    here = os.path.dirname(os.path.abspath(__file__))
+    if (os.environ.get('GITHUB_ACTIONS') != 'true' or not os.path.exists(os.path.join(here, 'ncdr_obs.js'))
+            or os.path.exists(os.path.join(here, 'ncdr_stop')) or 5 < _now().hour < 22 or not shutil.which('node')):
+        return
+    try:
+        lib = os.path.join(tempfile.gettempdir(), 'ncdr_lib')      # 裝在儲存庫外，不會被提交
+        subprocess.run(['npm', 'install', '--silent', '--no-audit', '--no-fund', '--prefix', lib, 'puppeteer-core@24'], check=True, timeout=180)
+        subprocess.run(['node', 'ncdr_obs.js'], cwd=here, timeout=1200, env={**os.environ, 'NODE_PATH': os.path.join(lib, 'node_modules')})
+        if os.path.isdir(os.path.join(here, 'archive', 'ncdr')):
+            subprocess.run([sys.executable, 'ncdr_obs.py', '--check'], cwd=here, timeout=180)
+            subprocess.run(['git', 'add', '-A', 'archive/ncdr'], cwd=here, timeout=60)     # 由 workflow 的回寫步驟一起提交
+    except Exception as e:
+        print(f'NCDR 測站日雨量略過：{e}')
+
+
 if __name__ == '__main__':
     if '--self-test' in sys.argv:
         sys.exit(self_test())
-    sys.exit(report() if '--report' in sys.argv else collect())
+    if '--report' in sys.argv:
+        sys.exit(report())
+    rc = collect()
+    ncdr_slow()
+    sys.exit(rc)
