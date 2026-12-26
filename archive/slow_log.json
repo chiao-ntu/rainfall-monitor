@@ -1,32 +1,50 @@
 {
- "at": "2026-12-26 16:23",
+ "at": "2026-12-26 17:23",
  "歷史預報": [
   "歷史預報：本輪 0 天，用額度 0（今日累計 7255），尚餘 543 批"
  ],
  "NCDR 測站日雨量": [],
  "CODiS 逐站日雨量": [
-  "2018-01-01～2018-12-31：624 站，存檔",
-  "CODiS 逐站日雨量：本輪查詢 322 次，尚餘 22 段（下一段 2017-01-01～2017-12-31）"
+  "CODiS 逐站日雨量：本輪查詢 334 次，尚餘 22 段（下一段 2017-01-01～2017-12-31）"
  ],
  "再預報": [
-  "2007082：10 報，100% 完整，71 KB",
-  "  2007083：11 報，100% 完整，71 KB",
-  "  2007071：10 報，100% 完整，55 KB",
-  "  2007072：10 報，100% 完整，49 KB",
-  "  2007073：11 報，100% 完整，65 KB",
-  "  2007091：10 報，100% 完整，64 KB",
-  "  2007092：10 報，100% 完整，65 KB",
-  "  2007093：10 報，100% 完整，62 KB",
-  "再預報：本輪 8 旬，下載 13.3 GB，852 秒，尚餘 495 旬"
+  "2007061：10 報，100% 完整，74 KB",
+  "  2007062：10 報，100% 完整，60 KB",
+  "  2007063：10 報，100% 完整，59 KB",
+  "  2007051：10 報，100% 完整，47 KB",
+  "  2007052：10 報，100% 完整，65 KB",
+  "  2007053：11 報，100% 完整，73 KB",
+  "  2007101：10 報，100% 完整，66 KB",
+  "  2007102：10 報，100% 完整，49 KB",
+  "再預報：本輪 8 旬，下載 13.4 GB，849 秒，尚餘 487 旬"
  ],
  "迎風坡因子": [
   "迎風坡因子：風場資料 0 天，累積到 500 天才開始比較"
  ],
  "官方基礎資料": [
-  "ConnectTimeout，重試",
+  "影響範圍：df 1710、la 94、lp 94、ws 1753",
+  "  ReadTimeout，重試",
   "  ConnectTimeout，重試",
   "  ConnectTimeout，重試",
-  "影響範圍略過：RuntimeError 取用失敗：https://data.moa.gov.tw/OpenData/GetOpenDataFile.aspx?id=J73&FileType=",
-  "官方基礎資料：無改版"
+  "  ConnectTimeout，重試",
+  "  ConnectionError，重試",
+  "  ConnectTimeout，重試",
+  "官方基礎資料：收容所 5864 處（另 629 處座標待確認）、坡地災害村里 702 個、人口 11511",
+  "  siren：369 筆",
+  "  nurse 略過：RuntimeError ConnectTimeout：nhplatform.mohw.gov.tw",
+  "  iso：174 筆",
+  "  tribe：731 筆",
+  "  water：484 筆",
+  "  fuel：1961 筆",
+  "  社福機構座標檔略過：ConnectTimeout：www.opendata.mohw.gov.tw",
+  "  care 略過：RuntimeError 缺座標檔",
+  "  disab 略過：RuntimeError 缺座標檔",
+  "  child 略過：RuntimeError 缺座標檔",
+  "  mon 略過：RuntimeError ConnectionError：bobe168.tw",
+  "    疾管署 161301 略過：RuntimeError",
+  "    疾管署 42783 略過：RuntimeError",
+  "  osm：217953 筆",
+  "  聯外道路分析完成",
+  "重要設施：fire 764、eoc 23、camp 1721、gw 927、lsw 58、lsst 41、bm 9、siren 369、hosp 316、iso 174、tribe 731、water 484、fuel 1961、police 1632、heli 235、power 651"
  ]
 }
