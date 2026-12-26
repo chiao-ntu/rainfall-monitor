@@ -41,7 +41,8 @@ if(_EXEC) _LAUNCH.executablePath=_EXEC;
   const pts=[];
   const fakeCtx={beginPath(){}, stroke(){},
     moveTo(x,y){pts.push(['M',Math.round(x),Math.round(y)]);},
-    lineTo(x,y){pts.push(['L',Math.round(x),Math.round(y)]);}};
+    lineTo(x,y){pts.push(['L',Math.round(x),Math.round(y)]);},
+    bezierCurveTo(a,b,c,d,x,y){pts.push(['L',Math.round(x),Math.round(y)]);}};
   const arr=[10,20,null,null,40,50];
   _strokeNullableSeries(fakeCtx, arr, i=>i*10, v=>100-v);
   ok(pts.length===4, `①六格含兩個 null → 畫 4 個點（實得 ${pts.length}）`);

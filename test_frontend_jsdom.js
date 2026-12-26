@@ -2041,7 +2041,7 @@ if (need('getAccum') && need('_windOf')) {
 
 // ════════ 37. 風力折線圖（逐日／逐時內插）════════
 console.log('\n=== 風力折線圖 ===');
-if (need('_windSeries') && need('_smoothSeries') && need('drawWindDayChart')) {
+if (need('_windSeries') && need('_curvePts') && need('drawWindDayChart')) {
   const base = Date.now();
   const mk = (hOffset, ws, bf) => ({
     start: new Date(base + hOffset*3600e3).toISOString(),
@@ -2061,7 +2061,7 @@ if (need('_windSeries') && need('_smoothSeries') && need('drawWindDayChart')) {
   chk('依時間排序', ser[0].bf, 3);
 
   // ★ 內插：官方點必須保留且標記為 key
-  const sm = G._smoothSeries(ser, 2);
+  const sm = G._curvePts(G._hourlyPts(ser), 3);
   const keys = sm.filter(p=>p.key);
   console.log(`   內插後 ${sm.length} 點，其中官方錨點 ${keys.length} 點`);
   chk('★官方錨點全數保留', keys.length, ser.length);
@@ -2438,9 +2438,9 @@ if (need('_tempSeries') && need('_waveSeries') && need('drawTempDayChart')) {
   chk('依時間排序', ts[0].bf, 26);
 
   // 逐日取最大
-  const td = G._dayMax(ts);
+  const td = G._dayPts(ts);
   console.log(`   逐日氣溫 ${td.length} 日：${td.map(p=>p.bf).join('、')}`);
-  chk('逐日取各日最大', td[0].bf, 26);
+  chk('逐日取各日最高（有官方最高溫就用最高溫）', td[0].bf, 29);
 
   // 內陸鄉鎮無浪高
   const inland = getLex("TMAP['南投縣仁愛鄉']");
@@ -3052,7 +3052,7 @@ if (need('_envHistPts') && need('_tempSeries') && need('_waveSeries')) {
   chk('★浪高圖含過去段', wPast, 3);
   chk('浪高圖含預報段', wFut, 2);
   chk('依時間排序', ts.every((p,i)=>i===0 || p.ms >= ts[i-1].ms), true);
-  chk('歷史點有標記', ts[0].hist, true);
+  chk('歷史點有標記', ts[0].past, true);
   // 無歷史時不應出錯
   setLex("window.ENV_HIST = {};");
   chk('無歷史時只剩預報段', G._tempSeries(t).length, 2);
@@ -3708,13 +3708,12 @@ console.log('\n=== 本輪修正（三）===');
 console.log('\n=== 逐時圖時間軸修正 ===');
 {
   const src = fs.readFileSync('index.html', 'utf8');
-  chk('★X 軸改用固定時間範圍', /X 軸改用固定時間範圍（預設 -48h ~ \+72h）/.test(src), true);
-  chk('說明比例失真成因', /過去段點少、未來段點多時比例會失真/.test(src), true);
+  chk('★X 軸邊界跟著資料走', /X 軸：逐時圖＝過去 48 小時到資料最後一點；逐日圖＝第一天 00 時到最後一天 24 時/.test(src), true);
   chk('★標籤改為時間等距', /標籤改為「時間等距」而非「每 N 個資料點」/.test(src), true);
   chk('★日期時間分兩行', /ctx\.fillText\(`\$\{d\.getMonth\(\)\+1\}\/\$\{d\.getDate\(\)\}`, x, y1\)/.test(src), true);
   chk('時間在第二行', /padStart\(2,'0'\)\}時`, x, y2\)/.test(src), true);
-  chk('逐時圖 -48h~+72h', (src.match(/hoursBack:48, hoursFwd:72/g)||[]).length >= 3, true);
-  chk('逐日圖 -48h~+168h', (src.match(/hoursBack:48, hoursFwd:168/g)||[]).length >= 2, true);
+  chk('逐時圖三張都只取未來 3 天', (src.match(/_drawWindChart\([^\n]*_hourlyPts\(/g)||[]).length, 3);
+  chk('逐日圖三張都一天一點', (src.match(/const pts = _dayPts\(/g)||[]).length, 3);
 
   // 固定範圍的實際效果
   const now = Date.now();

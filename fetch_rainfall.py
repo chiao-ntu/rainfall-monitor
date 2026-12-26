@@ -3222,8 +3222,14 @@ def _extract_pop_wind(raw, county, is_3day):
                 _td_ = {}
                 for x in tsegs:
                     k = x['start']
-                    if k not in _td_ or (_td_[k].get('t') is None and x.get('t') is not None):
+                    if k not in _td_:
                         _td_[k] = x
+                        continue
+                    #  ★ 逐欄補齊，不可整筆取代：週預報的平均、最高、最低溫是三個元素、同一個 start，
+                    #    先前只留平均溫度那一筆，第 4 天以後的最高、最低溫全部遺失（和風速、風向同一類問題）
+                    for f in ('t', 'tmax', 'tmin'):
+                        if _td_[k].get(f) is None:
+                            _td_[k][f] = x.get(f)
                 # ★ 不可直接指定：72hr 與 Weekday 會互相覆蓋（見 _merge_res_series）
                 _merge_res_series(TEMP_FCST, county, name, list(_td_.values()), is_3day)
 

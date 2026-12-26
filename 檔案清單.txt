@@ -1,20 +1,21 @@
-FORMOSA 2026-12-25 ETR2% 範圍與 20 年歷史資料
+FORMOSA 2026-12-26 折線圖、歷史資料抓取修正
 解壓縮後，把所有檔案一起拖到 repo 根目錄上傳。不需要動 .github。
 
-修改  formosa_lead.py　— 直接預報「24、48、72 小時與 7 天內 ETR2% 最高會到多少」，範圍由過去實際誤差決定
-修改  index.html　— 鄉鎮資訊面板加上 ETR2% 最高值範圍（FORMOSA 模式）
-修改  verify.html　— 新增「有效累積雨量警戒比校驗（ETR2%）」
-新增  reforecast.py　— NOAA 20 年再預報（2000–2019 年汛期）與日本氣象廳颱風最佳路徑
-新增  orog.py　— 迎風坡因子：資料夠了自動和現在的 FORMOSA 比，只比較、不改預報
-修改  codis_obs.py　— 官方逐日雨量往前補到 2000 年
-修改  hist_fc.py　— 風場與水氣排到最前面抓；系集多留一套 GEFS（和再預報同一個模式）
-修改  probe_api_latency.py　— 各項歷史資料同時進行，互不影響
-修改  requirements.txt　— 新增 GRIB2 解碼套件的固定版本
-新增  test_etr_range.py　— 測試
-新增  test_reforecast.py　— 測試
-新增  test_orog.py　— 測試
-修改  test_codis_obs.py　— 測試
+修改  index.html　— 風力、氣溫、浪高：逐時圖給未來 3 天，逐日圖有多長畫多長、一天一點；所有折線改為平滑曲線
+修改  verify.html　— 折線改為平滑曲線；頁面最下方可點開「歷史資料蒐集進度」
+修改  fetch_rainfall.py　— 第 4 天以後的最高溫、最低溫原本會遺失，已修正
+修改  hist_fc.py　— 來源逾時或限流時會重試，或先抓其他來源，不再整輪中止
+修改  codis_obs.py　— 週六、週日改為整天抓取（平日仍為 22 時至隔日 5 時）
+修改  reforecast.py　— 汛期補完後，接著補 11 月至隔年 4 月
+修改  probe_api_latency.py　— 每小時更新蒐集進度，並留存最近一輪各項目的執行訊息
+新增  progress.py　— 統計歷史資料蒐集進度
+新增  test_progress.py　— 測試
+新增  test_wind_charts.js　— 測試
+修改  test_chart_integrity.js　— 測試
+修改  test_etr_nullgap.js　— 測試
+修改  test_frontend_jsdom.js　— 測試
 修改  test_hist_fc.py　— 測試
-修改  test_ncdr_obs.py　— 測試
+修改  test_codis_obs.py　— 測試
+修改  test_reforecast.py　— 測試
 
 停用個別項目：在根目錄放 codis_stop、hist_stop、ncdr_stop 或 reforecast_stop。

@@ -108,7 +108,7 @@ ok(tipDecl > fnStart && src.slice(fnStart, tipDecl).indexOf('tip.style.display')
     'function ceilTo10(v){ return Math.ceil((v||0)/10)*10; }',
     'const AGG_COV_MIN = 0.8;',
     pick('_niceUnit'), pick('_niceAxisMax'), pick('_axisMaxOfNullable'),
-    pick('_gateByCoverage'), pick('_strokeNullableSeries'), pick('_drawAxisTitles'),
+    pick('_gateByCoverage'), pick('_monoTangents'), pick('_curvePath'), pick('_strokeNullableSeries'), pick('_drawAxisTitles'),
     pick('_geomIndexAt'),
   ].join('\n');
   await page.evaluate(bundle);
@@ -152,7 +152,7 @@ ok(tipDecl > fnStart && src.slice(fnStart, tipDecl).indexOf('tip.style.display')
     const pts = [];
     const ctx = {
       beginPath(){ pts.push(['begin']); }, stroke(){ pts.push(['stroke']); },
-      moveTo(x, y){ pts.push(['move', x, y]); }, lineTo(x, y){ pts.push(['line', x, y]); },
+      moveTo(x, y){ pts.push(['move', x, y]); }, lineTo(x, y){ pts.push(['line', x, y]); }, bezierCurveTo(a, b, c, d, x, y){ pts.push(['line', x, y]); },
     };
     _strokeNullableSeries(ctx, [10, 20, null, null, 30, 40],
       i => i * 10, v => 100 - v);

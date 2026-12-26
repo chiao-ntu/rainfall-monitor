@@ -10,7 +10,7 @@
   之後每 30 天把今年的重抓一次（官方會訂正）。
 
 ★ 原則：不造成對方負擔、對方不同意就停
-  ・一次只有一個查詢，兩次之間停 3 秒；每輪最多 20 分鐘，只在 22 時至隔日 5 時執行
+  ・一次只有一個查詢，兩次之間停 3 秒；每輪最多 20 分鐘；平日只在 22 時至隔日 5 時，週六、週日整天
   ・氣象署發布警報、特報期間不執行
   ・回 401、403、429 → 立刻停止並寫入 blocked，不再自動執行，由人決定
   ・連不上就結束這一輪；連續 3 輪都連不上，停 3 天再試（期間由 NCDR 檔提供觀測，見 obs_official.py）
@@ -151,8 +151,8 @@ def why(state, t, here=None):
         return f"上次抓到的資料核對不通過（{state['bad']}），待人工確認；確認後刪除 state.json 即可繼續"
     if state.get('until', '') > t.strftime('%Y-%m-%d'):
         return f"連續連不上，{state['until']} 再試"
-    if 5 < t.hour < 22:
-        return '只在 22 時至隔日 5 時執行'
+    if 5 < t.hour < 22 and t.weekday() < 5:
+        return '只在 22 時至隔日 5 時，以及週六、週日執行'
     w = _read(os.path.join(here, 'data.json'), {})
     for x in w.get('typhoon_warn') or []:                # 這個清單會留著已解除的警報，要看有效時間
         try:

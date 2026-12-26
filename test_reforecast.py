@@ -86,7 +86,7 @@ ok(G.best_track(net, now) and len(G.parse_track(gzip.open(G.BST, 'rt').read())) 
 
 print('── C 分旬、斷點續抓 ──')
 m = G.months()
-ok(m[:4] == ['2019081', '2019082', '2019083', '2019071'] and len(m) == 360 and [len(G.dekad(k)) for k in ('2019081', '2019082', '2019083', '2009063')] == [10, 10, 11, 10], '先 2019 年 8 月，共 360 旬')
+ok(m[:4] == ['2019081', '2019082', '2019083', '2019071'] and len(m) == len(set(m)) == 720 and all(4 < int(k[4:6]) < 11 for k in m[:360]) and [len(G.dekad(k)) for k in ('2019081', '2019082', '2019083', '2009063')] == [10, 10, 11, 10], '先 2019 年 8 月；20 個汛期 360 旬補完，再補東北季風季 360 旬')
 G.dekad = lambda k, f=G.dekad: f(k)[:2]; G.RUN_SEC = 0
 G.main((), lambda *a, **k: web(*a, gone=('20190802', ), **k) if '20190802' not in a[0] or 'p03' in a[0] else web(*a, **k), now)
 z = np.load(G.path('2019081')); q = H.dec(z['r'])

@@ -137,6 +137,27 @@ real, H.todo = H.todo, lambda skip=(), today=None: [q for q in [('w', '2026-12-2
 run(night); H.todo = real
 z = np.load(H.w_path('2026-12-25'))
 ok(z['v'].tolist() == list(H.WX_COLS) and z['x'].dtype == np.float16 and os.path.exists(H.a_path('2026-11-01')), '風場存檔格式')
+print('── H 上游不穩 ──')
+seq = []
+class T(R):
+    text = ''
+def flaky(url, params, timeout):
+    x = seq.pop(0) if seq else 200
+    if x == 'x': raise ConnectionError('timed out')
+    if x == 200: return fake(url, params, timeout)
+    q = T(None, x); q.text = 'Minutely API request limit exceeded' if x == 429 else 'Daily API request limit exceeded' if x == 4290 else ''; q.status_code = 429 if x == 4290 else x; return q
+C = lambda: H.Client({}, flaky, quiet, lambda: clk[0])
+seq[:] = ['x', 502, 429]; a = clk[0]; ok(H.wx_single(C(), '2026-07-10') is not None and clk[0] - a >= 100, '逾時、5xx、每分鐘限流：等一下再試，最後抓到')
+seq[:] = [4290]
+try: H.wx_single(C(), '2026-07-10'); ok(False, '')
+except H.Quota: ok(not seq, '每日限流：立刻停，不重試')
+real, H.todo = H.todo, lambda skip=(), today=None: [q for q in [('w', '2026-12-24', '2026-12-24'), ('w', '2026-12-23', '2026-12-23'), ('a', '2026-10-01', '2026-10-31')] if H.key(q) not in skip and not os.path.exists(H.PATH[q[0]](q[1]))]
+CALLS.clear()
+def half(url, params, timeout):
+    if url == H.SINGLE: CALLS.append((url, params)); raise ConnectionError('x')
+    return fake(url, params, timeout)
+H.RUN_MAX = 2600; H.main((), half, quiet, night, lambda: clk[0]); H.todo = real
+ok(sum(c[0] == H.SINGLE for c in CALLS) == 4 and os.path.exists(H.a_path('2026-10-01')) and not json.load(open(os.path.join(H.HIST, 'state.json'))).get('skip', {}).get('w2026-12-24'), '一個來源連不上（試 4 次）→ 改抓別的來源，也不會被記成「沒有資料」')
 open(os.path.join(tmp, 'hist_stop'), 'w').close(); H.HERE = tmp; CALLS.clear(); run(night)
 ok(not CALLS, '放 hist_stop → 停用')
 print('\n' + ('全過' if not fails else f'FAIL {len(fails)}：{fails}'))

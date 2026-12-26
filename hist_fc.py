@@ -77,6 +77,10 @@ class Quota(Exception):
     pass
 
 
+class Down(Exception):
+    """這個來源現在連不上（重試過了）。"""
+
+
 class Client:
     """打 Open-Meteo：記帳、控速；被限流或拒絕就丟 Quota，不硬撞。"""
 
@@ -103,7 +107,20 @@ class Client:
                 break
             self.sleep(max(1.0, 61 - (t - self.log[0][0])))
         self.log.append((self.clock(), c)); self.run += c; self.s['spent'] = round(self.s['spent'] + c)
-        r = self.http(url, params=params, timeout=180)
+        #  ★ 2026-12-26 根因修正：上游偶爾連線逾時或回 5xx，原本一遇到就整輪放棄，一個晚上只抓到 24 天風場。
+        #    改為隔 10、30、60 秒再試；每分鐘的限流等一分鐘再試；每小時、每日的限流才停。
+        for k, wait in enumerate((10, 30, 60, 0)):
+            try:
+                r = self.http(url, params=params, timeout=90)
+                if r.status_code < 500 and not (r.status_code == 429 and 'inutely' in r.text and wait):
+                    break
+                why = f'HTTP {r.status_code}'
+                wait = 65 if r.status_code == 429 else wait
+            except OSError as e:                                 # requests 的連線與逾時錯誤都屬於這一類
+                why = type(e).__name__
+            if k == 3:
+                raise Down(why)
+            self.sleep(wait)
         if r.status_code == 429:
             raise Quota('上游限流：' + r.text[:80])
         if r.status_code in (401, 403):
@@ -374,16 +391,20 @@ def main(argv=(), get=None, sleep=time.sleep, t=None, clock=time.time):
             else:
                 print('系集成員：這一輪資料不完整，下一小時再試')
         skip = S.setdefault('skip', {})
-        while t.hour >= 22 or t.hour < 5:
-            q = todo([k for k, v in skip.items() if v >= 3], today)
+        HOST, down, t0 = {'s': SINGLE, 'w': SINGLE, 'p': PREV, 'a': PAST}, set(), clock()
+        while (t.hour >= 22 or t.hour < 5) and clock() - t0 < 800:
+            q = [x for x in todo([k for k, v in skip.items() if v >= 3], today) if HOST[x[0]] not in down]
             if not q:
-                print('歷史預報：已全部取得'); break
+                print('歷史預報：沒有可抓的了'); break
             kind, a, b = q[0]
             need = {'s': cost(len(pts), len(MODELS), 16), 'p': cost(len(pts), NPREV * len(PREV_MODELS), CHUNK + 1)}.get(
                 kind, cost(len(WX_PTS), len(WX_RAW) * len(WX_MODELS), 32))
             if need > cl.left() or S['spent'] + need > DAY_MAX - ENS_KEEP:      # 不夠抓完整一批就不開始，免得白花
                 break
-            r = single(cl, pts, a) if kind == 's' else previous(cl, pts, a, b) if kind == 'p' else wx_single(cl, a) if kind == 'w' else wx_month(cl, a, b)
+            try:
+                r = single(cl, pts, a) if kind == 's' else previous(cl, pts, a, b) if kind == 'p' else wx_single(cl, a) if kind == 'w' else wx_month(cl, a, b)
+            except Down as e:                              # 這個來源先放著，改抓別的來源；下一輪再回來
+                down.add(HOST[kind]); print(f'  {HOST[kind].split("/")[2]} 連不上（{e}），這一輪改抓其他來源'); continue
             K = key(q[0])
             if r is None:
                 skip[K] = skip.get(K, 0) + 1           # 連續 3 次拿不到就跳過，不卡住後面的

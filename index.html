@@ -1025,7 +1025,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
     </div>
     <div class="sec" id="sec-windday">
       <div class="sec-h" onclick="toggleSec('windday')">
-        <span>逐日風力預測（7天）</span><span class="sec-arrow" id="arrow-windday">▸</span>
+        <span id="hd-windday">逐日風力預測</span><span class="sec-arrow" id="arrow-windday">▸</span>
       </div>
       <div class="sec-body" id="body-windday" style="display:none">
         <div style="font-size:10px;color:#9fc8e8;margin:2px 0 1px">平均風</div>
@@ -1081,7 +1081,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
         <span>氣溫預測</span><span class="sec-arrow" id="arrow-temp">▸</span>
       </div>
       <div class="sec-body" id="body-temp" style="display:none">
-        <div style="font-size:10px;color:#9fc8e8;margin:2px 0 1px">逐日（各日最高/最低）</div>
+        <div style="font-size:10px;color:#9fc8e8;margin:2px 0 1px">逐日（各日最高）</div>
         <canvas id="cv-temp-day" style="width:100%;height:150px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-temp-day', event)"
           onmousemove="showChartTooltip(event,'cv-temp-day')" onmouseleave="hideChartTooltip()"></canvas>
@@ -1369,7 +1369,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-25T13:30Z';
+const FORMOSA_BUILD = '2026-12-26T00:30Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -10068,6 +10068,49 @@ function townMetrics(t, seg){
 // 便捷取值：今日整日（seg 3）
 function townToday(t){ return townMetrics(t, 3); }
 
+// ── 平滑曲線（全站折線圖共用）──────────────────────────────────
+//   單調三次曲線（Fritsch–Carlson）：一定通過每個資料點，兩點之間不會高過較大的那點、
+//   也不會低過較小的那點 —— 不會畫出資料裡沒有的尖峰，雨量也不會畫成負的。
+//   一般的平滑曲線（Catmull-Rom）會衝過頭，不可用。
+function _monoTangents(xs, ys){
+  const n = xs.length, d = [], m = new Array(n).fill(0);
+  for(let i = 0; i < n - 1; i++) d.push((ys[i+1] - ys[i]) / Math.max(1e-9, xs[i+1] - xs[i]));
+  if(n < 2) return m;
+  m[0] = d[0]; m[n-1] = d[n-2];
+  for(let i = 1; i < n - 1; i++) m[i] = d[i-1] * d[i] <= 0 ? 0 : (d[i-1] + d[i]) / 2;
+  for(let i = 0; i < n - 1; i++){
+    if(d[i] === 0){ m[i] = m[i+1] = 0; continue; }
+    const a = m[i] / d[i], b = m[i+1] / d[i], h = Math.hypot(a, b);
+    if(h > 3){ m[i] = 3 * a / h * d[i]; m[i+1] = 3 * b / h * d[i]; }
+  }
+  return m;
+}
+// 把 [[x,y],…] 畫成一條平滑曲線（不含 beginPath／stroke）
+function _curvePath(ctx, P){
+  if(!P.length) return;
+  const m = _monoTangents(P.map(p=>p[0]), P.map(p=>p[1]));
+  ctx.moveTo(P[0][0], P[0][1]);
+  for(let i = 0; i < P.length - 1; i++){
+    const [x0, y0] = P[i], [x1, y1] = P[i+1], h = (x1 - x0) / 3;
+    ctx.bezierCurveTo(x0 + h, y0 + m[i] * h, x1 - h, y1 - m[i+1] * h, x1, y1);
+  }
+}
+// 把資料點加密成曲線上的點（要逐段上色時用）
+function _curvePts(pts, sub){
+  if(pts.length < 3) return pts.slice();
+  const m = _monoTangents(pts.map(p=>p.ms), pts.map(p=>p.bf)), out = [];
+  for(let i = 0; i < pts.length - 1; i++){
+    const a = pts[i], b = pts[i+1], h = b.ms - a.ms;
+    out.push(a);
+    for(let k = 1; k < sub; k++){
+      const u = k / sub, v = 1 - u;
+      out.push({ms: a.ms + h * u, bf: a.bf * (1 + 2*u) * v*v + m[i] * h * u * v*v + b.bf * u*u * (3 - 2*u) - m[i+1] * h * u*u * v, key: false});
+    }
+  }
+  out.push(pts[pts.length-1]);
+  return out;
+}
+
 // 逐時 ETR2 序列（hFrom..hTo，h=距今天00的小時數，可負）——前綴和優化+觀測錨定+權重連續內插
 // ★★ 2026-10-09：可含 null 的折線畫法，三張逐時圖共用。
 //   為什麼必須共用：null 在 Math.min(null, max) 會被算成 0，於是
@@ -10077,13 +10120,13 @@ function townToday(t){ return townMetrics(t, 3); }
 function _strokeNullableSeries(ctx, arr, xOf, yOf){
   if(!Array.isArray(arr) || !arr.length) return;
   ctx.beginPath();
-  let pen = false;
+  let run = [];
   for(let i = 0; i < arr.length; i++){
     const v = arr[i];
-    if(v == null || !isFinite(v)){ pen = false; continue; }   // 斷開，不連線
-    const x = xOf(i), y = yOf(v);
-    if(!pen){ ctx.moveTo(x, y); pen = true; } else ctx.lineTo(x, y);
+    if(v == null || !isFinite(v)){ _curvePath(ctx, run); run = []; continue; }   // 斷開，不連線
+    run.push([xOf(i), yOf(v)]);
   }
+  _curvePath(ctx, run);
   ctx.stroke();
 }
 function _axisMaxOfNullable(arr, floorV, nDiv){
@@ -14176,12 +14219,11 @@ function _windAtMs(){
 // ══════════════════════════════════════════════════════════
 //  風力折線圖（逐日／逐時）
 //  ★ 官方 F-D0047 最細為逐 3 小時，**沒有逐小時資料**。
-//    逐時圖的作法：官方 3 小時值為錨點（畫實心圓點），其間以
-//    Catmull-Rom 平滑內插補點，僅供視覺化呈現風力變化趨勢，
-//    內插值不是官方預報值——圖下方已明確標示。
+//    逐時圖的作法：官方 3 小時值畫實心圓點，其間以平滑曲線連接，
+//    僅供看出變化趨勢；曲線上的值不是官方預報值。
 // ══════════════════════════════════════════════════════════
 // 取某鄉鎮的完整風力序列（依目前 windKind），回 [{ms, bf, ws}]
-function _windSeries(t, kind){
+function _windSeries(t, kind, fromMs){
   if(!t) return [];
   const K = kind || windKind;
   const segs = ((window.WIND_FCST || {})[t.county] || {})[t.township] || [];
@@ -14189,7 +14231,7 @@ function _windSeries(t, kind){
   // ── 過去 48h：由 wind_hist.json 取回（CWA 無過去預報，需自行累積）──
   const hist = window.WIND_HIST || {};
   const key = (t.county||'') + (t.township||'');
-  const cut = Date.now() - 48*3600e3;
+  const cut = fromMs != null ? fromMs : Date.now() - 48*3600e3;
   Object.keys(hist).sort().forEach(hk=>{
     const rec = hist[hk] && hist[hk][key];
     if(!rec) return;
@@ -14223,29 +14265,48 @@ function _windSeries(t, kind){
       ws = gws;
     }
     if(bf == null) return;
-      out.push({ms, wd: (sg.wd != null ? sg.wd : null), bf, ws});
+      out.push({ms, wd: (sg.wd != null ? sg.wd : null), bf, ws, res: sg.res});
   });
   return out.sort((a,b)=>a.ms - b.ms);
 }
-// Catmull-Rom 平滑內插：在官方點之間補 n 個點
-function _smoothSeries(pts, n){
-  if(pts.length < 2) return pts.slice();
-  const out = [];
-  const at = i => pts[Math.max(0, Math.min(pts.length-1, i))];
-  for(let i=0; i<pts.length-1; i++){
-    const p0=at(i-1), p1=at(i), p2=at(i+1), p3=at(i+2);
-    out.push({ms:p1.ms, bf:p1.bf, ws:p1.ws, key:true});
-    for(let k=1; k<=n; k++){
-      const u = k/(n+1), u2=u*u, u3=u2*u;
-      const bf = 0.5*((2*p1.bf) + (-p0.bf+p2.bf)*u +
-                 (2*p0.bf-5*p1.bf+4*p2.bf-p3.bf)*u2 + (-p0.bf+3*p1.bf-3*p2.bf+p3.bf)*u3);
-      out.push({ms: p1.ms + (p2.ms-p1.ms)*u, bf: Math.max(0, bf), key:false});
-    }
-  }
-  const last = pts[pts.length-1];
-  out.push({ms:last.ms, bf:last.bf, ws:last.ws, key:true});
-  return out;
+// 風速 → 帶小數的風級，畫線用：整數部分就是官方風級，小數看風速落在該級的哪個位置。
+//   只畫整數風級會變成一階一階的，看不出風是在增強還是減弱。
+const BF_MS = [0, .3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7, 37, 41.5, 46.2, 51, 56.1, 61.3];
+function _bfFine(p){
+  if(p.ws == null || p.bf == null) return p;
+  const k = Math.round(p.bf), a = BF_MS[k], b = BF_MS[k+1];
+  if(a == null || b == null) return p;
+  return Object.assign({}, p, {bf: k + Math.min(.95, Math.max(0, (p.ws - a) / (b - a)))});
 }
+// 逐時圖用的點：過去的逐時紀錄＋未來 3 天的官方逐 3 小時預報。
+//   ★ 3 天以後官方只有逐 12 小時的週預報，不放進逐時圖（那是逐日圖的事）。
+function _hourlyPts(pts){
+  const lim = Date.now() + 72 * 3600e3;
+  //  過去的紀錄每小時一筆，但來源是逐 3 小時的值，同一個值會連續重複好幾筆，直接連會變成一階一階。
+  //  連續相同的一段只留中間（6 小時以上留頭尾兩點），線就會順，數值不變。
+  const past = pts.filter(p=>p.past), P = [];
+  for(let i = 0, j; i < past.length; i = j){
+    for(j = i + 1; j < past.length && past[j].bf === past[i].bf && past[j].ms - past[j-1].ms <= 3 * 3600e3; j++);
+    const a = past[i].ms, b = past[j-1].ms, at = ms => Object.assign({}, past[i], {ms, key: false});
+    if(i === 0) P.push(at(a));
+    if(b - a >= 6 * 3600e3) P.push(at(a + 3600e3), at(b - 3600e3)); else if(i > 0 && j < past.length) P.push(at((a + b) / 2));
+    if(j === past.length) P.push(at(b));
+  }
+  return P.concat(pts.filter(p=>!p.past && p.res !== 12 && p.ms <= lim).map(p=>Object.assign({}, p, {key: true})))
+          .sort((a, b)=>a.ms - b.ms).filter((p, i, A)=>!i || p.ms > A[i-1].ms);
+}
+// 逐日圖用的點：每天一點（當天最大），放在當天中午；過去 2 天，未來有多長畫多長。
+function _dayPts(pts){
+  const byDay = {};
+  pts.forEach(p=>{
+    const d = new Date(p.ms); d.setHours(12,0,0,0);
+    const k = d.getTime(), v = p.hi != null ? Math.max(p.bf, p.hi) : p.bf;      // hi：官方的當段最高值（氣溫）
+    if(!byDay[k] || v > byDay[k].bf) byDay[k] = {ms:k, bf:v, ws:p.ws, key:true};
+  });
+  return Object.values(byDay).sort((a,b)=>a.ms-b.ms);
+}
+const _day0 = ()=>{ const d = new Date(); d.setHours(0,0,0,0); return d.getTime(); };
+const _dayAhead = pts => pts.filter(p=>p.ms >= _day0()).length;      // 含今天共幾天
 // 共用繪圖：以蒲福風級為 Y 軸的折線圖
 //   格式比照逐日雨量圖：放大時加標題、字級隨之放大、含圖例與分署色。
 function _drawWindChart(cvId, pts, opt){
@@ -14271,7 +14332,7 @@ function _drawWindChart(cvId, pts, opt){
   // ★ 放大版底部需容納「X軸標籤 + 圖例」兩列，原本 202 太窄導致兩者重疊。
   //   比照雨量圖：xLabelH 78 + legendH 88 + 間距 36 = 202，但風力圖的圖例
   //   有色塊與圓點（較高），故再加 40。
-  const pT = isZoom ? 170 : 22, pB = isZoom ? 242 : 42;
+  const pT = isZoom ? 180 : 26, pB = isZoom ? 242 : 38;
   const iw = W-pL-pR, ih = H-pT-pB;
   if(isZoom && o.title){
     // ★ 標題置於最上緣獨立一列（原本 pT-48 會與「蒲福風級」「現在」擠在一起）
@@ -14297,18 +14358,13 @@ function _drawWindChart(cvId, pts, opt){
   const minBf = o.allowNeg
     ? Math.floor((vMin - pad) / aStep) * aStep
     : 0;
-  // ★ X 軸改用固定時間範圍（預設 -48h ~ +72h）。
-  //   原本取「資料點首末」，過去段點少、未來段點多時比例會失真：
-  //   看起來過去被壓縮、未來又不滿 72 小時。固定範圍才是等時距。
-  // ★ 未來側以「資料實際極限再加 10%」為邊界，不再固定 72h：
-  //   固定範圍會在資料較短時留下大片空白（浪高只有 3 天卻畫到 7 天）。
-  //   過去側維持 48h，讓各圖的歷史區間一致、便於橫向比較。
+  // ★ X 軸：逐時圖＝過去 48 小時到資料最後一點；逐日圖＝第一天 00 時到最後一天 24 時。
+  //   邊界跟著資料走，不留大片空白，也不會把標題寫的天數畫錯。
   const axisNow = (o.nowMs == null) ? Date.now() : o.nowMs;
-  const spanBack = (o.hoursBack != null ? o.hoursBack : 48) * 3600e3;
   const dMin = Math.min(...pts.map(p=>p.ms)), dMax = Math.max(...pts.map(p=>p.ms));
-  const t0 = Math.min(axisNow - spanBack, dMin);
-  const fwdSpan = Math.max(6 * 3600e3, dMax - axisNow);   // 至少留 6 小時
-  const t1 = axisNow + fwdSpan * 1.1;
+  const HALF = 12 * 3600e3;                       // 逐日的點放在中午，前後各留半天
+  const t0 = o.daily ? dMin - HALF : Math.min(axisNow - 48 * 3600e3, dMin);
+  const t1 = o.daily ? dMax + HALF : axisNow + Math.max(6 * 3600e3, dMax - axisNow) * 1.02;
   const X = ms => pL + iw * ((ms - t0) / Math.max(1, t1 - t0));
   const Y = bf => pT + ih * (1 - (bf - minBf) / Math.max(1, maxBf - minBf));
   // 風級色帶背景（與地圖同一組色，一眼對應）
@@ -14340,7 +14396,7 @@ function _drawWindChart(cvId, pts, opt){
   ctx.textAlign='left'; ctx.fillStyle='#7aa8c8';
   ctx.font=`${fs}px sans-serif`;
   // 軸標題緊貼繪圖區左上角，與上方標題保持一行距離
-  ctx.fillText(o.axisTitle || '蒲福風級', pL-(isZoom?150:44), pT-(isZoom?16:4));
+  ctx.fillText(o.axisTitle || '蒲福風級', pL-(isZoom?150:44), pT-(isZoom?36:11));
 
   // 現在時刻分隔線（過去／未來）
   if(o.nowMs != null && o.nowMs > t0 && o.nowMs < t1){
@@ -14389,8 +14445,9 @@ function _drawWindChart(cvId, pts, opt){
   const nowMs = (o.nowMs == null) ? -Infinity : o.nowMs;
   // ★ 在「現在」處插入內插點，讓過去段與未來段共用同一個端點。
   //   否則資料點鮮少剛好落在 nowMs 上，兩段之間會留下缺口（線條斷開）。
-  let pastPts = pts.filter(p=>p.ms <= nowMs);
-  let futPts  = pts.filter(p=>p.ms >= nowMs);
+  const line = _curvePts(pts, Math.min(40, Math.max(2, Math.ceil(iw / pts.length / (isZoom ? 6 : 2)))));
+  let pastPts = line.filter(p=>p.ms <= nowMs);
+  let futPts  = line.filter(p=>p.ms >= nowMs);
   if(isFinite(nowMs) && pastPts.length && futPts.length &&
      pastPts[pastPts.length-1].ms !== nowMs && futPts[0].ms !== nowMs){
     const a = pastPts[pastPts.length-1], b = futPts[0];
@@ -14412,8 +14469,11 @@ function _drawWindChart(cvId, pts, opt){
   // 官方時間點：實心圓（與內插段區分）
   if(o.markKey){
     ctx.fillStyle='#ffffff';
+    let lastDot = -1e9;
     pts.filter(p=>p.key).forEach(p=>{
-      ctx.beginPath(); ctx.arc(X(p.ms), Y(p.bf), isZoom?5:2.2, 0, Math.PI*2); ctx.fill();
+      const x = X(p.ms); if(x - lastDot < (isZoom ? 14 : 5)) return;      // 太密就隔點畫，線仍通過每一點
+      lastDot = x;
+      ctx.beginPath(); ctx.arc(x, Y(p.bf), isZoom?6:2.2, 0, Math.PI*2); ctx.fill();
     });
   }
   // X 軸標籤
@@ -14424,7 +14484,7 @@ function _drawWindChart(cvId, pts, opt){
   // ★ 間隔要用「兩行中較寬者」量測並留足間隙，否則相鄰標籤仍會疊在一起
   //   （實測 9/1 與 00時 兩行都會重疊）。乘 2.0 是安全的最小間距。
   const _lw = Math.max(ctx.measureText('12/31').width,
-                       ctx.measureText('00時').width) * 2.4;
+                       ctx.measureText('00時').width) * 1.35;
   const _maxLabels = Math.max(2, Math.floor(iw / Math.max(1, _lw)));
   const _hrsTotal = (t1 - t0) / 3600e3;
   // 從候選間隔中挑「標籤數不超過上限」的最小者
@@ -14437,15 +14497,27 @@ function _drawWindChart(cvId, pts, opt){
   //   量測值與實際排版可能有落差（放大版 canvas 會再被 CSS 縮放），
   //   單靠間隔估算仍會重疊，故在繪製迴圈中直接擋掉太近的標籤。
   let _lastX = -1e9;
+  if(o.daily){                                     // 逐日圖：每個點的正下方標日期、星期
+    const y1 = H - pB + (isZoom ? 44 : 13), y2 = y1 + Math.round(xFs * 1.6), need = ctx.measureText('12/31').width * 1.25;
+    const every = Math.max(1, Math.ceil(need / (iw * 24 * 3600e3 / (t1 - t0))));
+    pts.forEach((p, i)=>{
+      if((pts.length - 1 - i) % every) return;
+      const d = new Date(p.ms), x = X(p.ms);
+      ctx.fillStyle = '#9fc8e8'; ctx.fillText(`${d.getMonth()+1}/${d.getDate()}`, x, y1);
+      ctx.fillStyle = '#6a8aa5'; ctx.fillText('日一二三四五六'[d.getDay()], x, y2);
+      ctx.strokeStyle = '#16324a'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, pT + ih); ctx.lineTo(x, pT + ih + 3); ctx.stroke();
+    });
+  }
   const _d0 = new Date(t0);
   _d0.setMinutes(0, 0, 0);
-  _d0.setHours(Math.ceil(_d0.getHours() / _stepH) * _stepH);
+  _d0.setHours(_stepH >= 24 ? 24 : Math.ceil(_d0.getHours() / _stepH) * _stepH);      // 一天以上的間隔一律從下一個 00 時起算
   // ★ 兩行基線間距 = 字高 × 1.6，確保上下不重疊（先前固定 22/12px，
   //   放大時字級 18 但間距只有 22，字身就疊在一起）。
   const _lh = Math.round(xFs * 1.6);
   const y1 = H - pB + (isZoom ? 44 : 13);
   const y2 = y1 + _lh;
-  for(let ms = _d0.getTime(); ms <= t1; ms += _stepH * 3600e3){
+  for(let ms = _d0.getTime(); !o.daily && ms <= t1; ms += _stepH * 3600e3){
     const d = new Date(ms);
     const x = X(ms);
     if(x < pL - 2 || x > pL + iw + 2) continue;
@@ -14460,7 +14532,8 @@ function _drawWindChart(cvId, pts, opt){
     ctx.strokeStyle = '#16324a'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(x, pT + ih); ctx.lineTo(x, pT + ih + 3); ctx.stroke();
   }
-  // 圖例（比照雨量圖置於底部）
+  // 圖例（比照雨量圖置於底部）。小圖放不下，會蓋住日期，只在放大圖顯示
+  if(!isZoom) return;
   ctx.textAlign='left'; ctx.font=`${fs}px sans-serif`;
   let lx = pL, ly = H-(isZoom?40:10);   // 圖例置於最底，與X軸標籤保持距離
   const item=(col,label,isDot)=>{
@@ -14476,15 +14549,6 @@ function _drawWindChart(cvId, pts, opt){
   if(o.markKey) item('#ffffff', o.dotLabel || '官方時間點', true);
 }
 const WIND_KIND_NAME = {mean:'平均風', gust:'陣風', gust_est:'陣風推估'};
-function _windDayPts(t, kind){
-  const byDay = {};
-  _windSeries(t, kind).forEach(p=>{
-    const d = new Date(p.ms); d.setHours(0,0,0,0);
-    const k = d.getTime();
-    if(!byDay[k] || p.bf > byDay[k].bf) byDay[k] = {ms:k, bf:p.bf, ws:p.ws, key:true};
-  });
-  return Object.values(byDay).sort((a,b)=>a.ms-b.ms);
-}
 // 三種來源各一張圖：canvas id 後綴決定 kind
 const WIND_CANVAS_KIND = {
   'cv-wind-day':'mean', 'cv-wind-day-gust':'gust', 'cv-wind-day-est':'gust_est',
@@ -14493,17 +14557,17 @@ const WIND_CANVAS_KIND = {
 function drawWindDayChart(t, canvasId, kind){
   const cid = canvasId || 'cv-wind-day';
   const K = kind || WIND_CANVAS_KIND[cid] || 'mean';
-  _drawWindChart(cid, _windDayPts(t, K), {
-    markKey:true, nowMs:Date.now(), county:t.county, dotLabel:'各日最大',
-    title:`${t.county}${t.township} 逐日風力預測（${WIND_KIND_NAME[K]||''}，過去2天＋未來7天）`, hoursBack:48, hoursFwd:168});
+  const pts = _dayPts(_windSeries(t, K, _day0() - 48*3600e3).map(_bfFine));
+  _drawWindChart(cid, pts, {
+    markKey:true, daily:true, nowMs:Date.now(), county:t.county, dotLabel:'各日最大',
+    title:`${t.county}${t.township} 逐日風力預測（${WIND_KIND_NAME[K]||''}，過去2天＋未來${_dayAhead(pts)}天）`});
 }
 function drawWindHourChart(t, canvasId, kind){
   const cid = canvasId || 'cv-wind-hr';
   const K = kind || WIND_CANVAS_KIND[cid] || 'mean';
-  // 逐時：官方 3h 點為錨，其間內插 2 點（＝約每小時一點）
-  _drawWindChart(cid, _smoothSeries(_windSeries(t, K), 2), {
+  _drawWindChart(cid, _hourlyPts(_windSeries(t, K).map(_bfFine)), {
     markKey:true, nowMs:Date.now(), county:t.county, dotLabel:'官方時間點',
-    title:`${t.county}${t.township} 逐時風力預測（${WIND_KIND_NAME[K]||''}，過去2天＋未來3天）`, hoursBack:48, hoursFwd:72});
+    title:`${t.county}${t.township} 逐時風力預測（${WIND_KIND_NAME[K]||''}，過去2天＋未來3天）`});
 }
 // 一次繪製六張（兩區塊 × 三來源）
 // ══════════════════════════════════════════════════════════
@@ -14514,38 +14578,38 @@ function drawWindHourChart(t, canvasId, kind){
 // ══════════════════════════════════════════════════════════
 // 由 env_hist.json 取回過去 48h 的逐時快照
 //   ★ 與 _windSeries 同一模式：CWA 無過去預報，故由本系統累積。
-function _envHistPts(t, field){
+function _envHistPts(t, field, fromMs){
   const hist = window.ENV_HIST || {};
   const key = (t.county||'') + (t.township||'');
-  const cut = Date.now() - 48*3600e3;
+  const cut = fromMs != null ? fromMs : Date.now() - 48*3600e3;
   const out = [];
   Object.keys(hist).sort().forEach(hk=>{
     const rec = (hist[hk] || {})[key];
     if(!rec || rec[field] == null) return;
     const ms = Date.parse(hk + ':00:00+08:00');
     if(!isFinite(ms) || ms < cut) return;
-    out.push({ms, bf: rec[field], ws: rec[field], hist: true,
+    out.push({ms, bf: rec[field], ws: rec[field], past: true,
               dir: rec.dir, period: rec.period});
   });
   return out;
 }
-function _tempSeries(t){
+function _tempSeries(t, fromMs){
   const segs = ((window.TEMP_FCST || {})[t.county] || {})[t.township] || [];
-  const past = _envHistPts(t, 't');
+  const past = _envHistPts(t, 't', fromMs);
   const fut = segs.map(x=>{
     const v = (x.t != null) ? x.t
             : (x.tmax != null && x.tmin != null) ? (x.tmax + x.tmin) / 2 : null;
     const ms = Date.parse(x.start || '');
-    return (v == null || !isFinite(ms)) ? null : {ms, bf:v, ws:v, tmax:x.tmax, tmin:x.tmin};
+    return (v == null || !isFinite(ms)) ? null : {ms, bf:v, ws:v, hi:x.tmax, res:x.res};
   }).filter(Boolean);
   // 歷史在前、預報在後；同一時刻以預報為準（去重）
   const seen = new Set(fut.map(p=>p.ms));
   return past.filter(p=>!seen.has(p.ms)).concat(fut).sort((a,b)=>a.ms-b.ms);
 }
-function _waveSeries(t){
+function _waveSeries(t, fromMs){
   const idx = _buildWaveIndex();
   const segs = idx[(t.county||'') + (t.township||'')] || [];
-  const past = _envHistPts(t, 'wave');
+  const past = _envHistPts(t, 'wave', fromMs);
   const fut = segs.map(x=>{
     const ms = Date.parse(x.start || '');
     return (x.wave == null || !isFinite(ms)) ? null
@@ -14554,41 +14618,37 @@ function _waveSeries(t){
   const seen = new Set(fut.map(p=>p.ms));
   return past.filter(p=>!seen.has(p.ms)).concat(fut).sort((a,b)=>a.ms-b.ms);
 }
-function _dayMax(pts){
-  const byDay = {};
-  pts.forEach(p=>{
-    const d = new Date(p.ms); d.setHours(0,0,0,0);
-    const k = d.getTime();
-    if(!byDay[k] || p.bf > byDay[k].bf) byDay[k] = {ms:k, bf:p.bf, ws:p.ws, key:true};
-  });
-  return Object.values(byDay).sort((a,b)=>a.ms-b.ms);
-}
 function drawTempDayChart(t, canvasId){
-  _drawWindChart(canvasId || 'cv-temp-day', _dayMax(_tempSeries(t)), {
-    markKey:true, nowMs:Date.now(), county:t.county, dotLabel:'各日最高',
+  const pts = _dayPts(_tempSeries(t, _day0() - 48*3600e3));
+  _drawWindChart(canvasId || 'cv-temp-day', pts, {
+    markKey:true, daily:true, nowMs:Date.now(), county:t.county, dotLabel:'各日最高',
     bands:TEMP_BANDS, axisTitle:'氣溫(°C)', lineColor:'#ff9a4a', allowNeg:true,
-    title:`${t.county}${t.township} 逐日氣溫預測（過去2天＋未來7天）`, bandLine:true, axisStep:5, padMin:3, hoursBack:48, hoursFwd:168});
+    title:`${t.county}${t.township} 逐日氣溫預測（過去2天＋未來${_dayAhead(pts)}天）`, bandLine:true, axisStep:5, padMin:3});
 }
 function drawTempHourChart(t, canvasId){
-  _drawWindChart(canvasId || 'cv-temp-hr', _smoothSeries(_tempSeries(t), 2), {
+  _drawWindChart(canvasId || 'cv-temp-hr', _hourlyPts(_tempSeries(t)), {
     markKey:true, nowMs:Date.now(), county:t.county, dotLabel:'官方時間點',
     bands:TEMP_BANDS, axisTitle:'氣溫(°C)', lineColor:'#ff9a4a', allowNeg:true,
-    title:`${t.county}${t.township} 逐時氣溫預測（過去2天＋未來3天）`, bandLine:true, axisStep:5, padMin:3, hoursBack:48, hoursFwd:72});
+    title:`${t.county}${t.township} 逐時氣溫預測（過去2天＋未來3天）`, bandLine:true, axisStep:5, padMin:3});
 }
 function drawWaveDayChart(t, canvasId){
-  _drawWindChart(canvasId || 'cv-wave-day', _dayMax(_waveSeries(t)), {
-    markKey:true, nowMs:Date.now(), county:t.county, dotLabel:'各日最大',
+  const pts = _dayPts(_waveSeries(t, _day0() - 48*3600e3));
+  _drawWindChart(canvasId || 'cv-wave-day', pts, {
+    markKey:true, daily:true, nowMs:Date.now(), county:t.county, dotLabel:'各日最大',
     bands:WAVE_BANDS, axisTitle:'浪高(m)', lineColor:'#5aa8ff',
-    title:`${t.county}${t.township} 逐日浪高預測`, bandLine:true, axisStep:1, padMin:0.5, hoursBack:48, hoursFwd:168});
+    title:`${t.county}${t.township} 逐日浪高預測（過去2天＋未來${_dayAhead(pts)}天）`, bandLine:true, axisStep:1, padMin:0.5});
 }
 function drawWaveHourChart(t, canvasId){
-  _drawWindChart(canvasId || 'cv-wave-hr', _smoothSeries(_waveSeries(t), 2), {
+  _drawWindChart(canvasId || 'cv-wave-hr', _hourlyPts(_waveSeries(t)), {
     markKey:true, nowMs:Date.now(), county:t.county, dotLabel:'官方時間點',
     bands:WAVE_BANDS, axisTitle:'浪高(m)', lineColor:'#5aa8ff',
-    title:`${t.county}${t.township} 逐時浪高預測`, bandLine:true, axisStep:1, padMin:0.5, hoursBack:48, hoursFwd:72});
+    title:`${t.county}${t.township} 逐時浪高預測（過去2天＋未來3天）`, bandLine:true, axisStep:1, padMin:0.5});
 }
 
 function drawAllWindCharts(t){
+  // 標題的天數跟著資料走，不寫死
+  const hd = document.getElementById('hd-windday');
+  if(hd) hd.textContent = `逐日風力預測（${_dayAhead(_dayPts(_windSeries(t)))}天）`;
   ['cv-wind-day','cv-wind-day-gust','cv-wind-day-est']
     .forEach(id=>{ try{ drawWindDayChart(t, id); }catch(e){ console.warn(id, e); } });
   ['cv-wind-hr','cv-wind-hr-gust','cv-wind-hr-est']

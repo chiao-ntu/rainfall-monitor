@@ -56,6 +56,10 @@ select,input[type=date]{background:#061220;color:var(--ink);border:1px solid #24
 svg{display:block;width:100%;height:auto}
 svg text{font-family:inherit;fill:var(--ink3);font-size:12px;font-variant-numeric:tabular-nums}
 svg .ttl{fill:var(--ink)}
+#s-prog{padding:4px 16px 12px}#s-prog summary{cursor:pointer;color:var(--ink2);font-size:14px;padding:6px 0}
+.pg{display:grid;grid-template-columns:minmax(12em,1.1fr) 2fr 9em;gap:2px 14px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.pg small{display:block;color:var(--ink3);font-size:12.5px}.pg i{display:block;height:9px;border-radius:5px;background:var(--line);overflow:hidden}.pg i b{display:block;height:100%;background:#1fae6e;border-radius:5px}.pg em{grid-column:3;font-style:normal;text-align:right;color:var(--ink2);font-variant-numeric:tabular-nums}
+@media(max-width:620px){.pg{grid-template-columns:1fr auto}.pg i{grid-column:1/-1;grid-row:2}.pg em{grid-column:2}}
 .note{color:var(--ink3);font-size:13px;margin:6px 0 0;max-width:66em}
 table{border-collapse:collapse;font-size:13px}
 .scroll{overflow-x:auto}
@@ -159,6 +163,12 @@ table{border-collapse:collapse;font-size:13px}
     <canvas id="cv-verify" role="img" aria-label="逐日校驗圖"></canvas>
     <div id="vf-table"></div>
   </section>
+
+  <details id="s-prog" style="display:none">
+    <summary>歷史資料蒐集進度</summary>
+    <div id="pg-fig"></div>
+    <p class="note" id="pg-note"></p>
+  </details>
 </main>
 <div id="tip" role="status"></div>
 <script>
@@ -183,6 +193,20 @@ const GREY = '#8aa3b8';
 const colorOf = m => COLOR[m] || GREY;
 const VF_MODELS = ['blend', 'cwa', 'ecmwf', 'gfs', 'jma', 'aifs', 'aigfs',
                    'gem', 'ukmo', 'mf', 'icon', 'cma', 'kma', 'bom', 'graphcast'];
+// 平滑曲線：單調三次（Fritsch–Carlson），一定通過每個資料點，兩點之間不會高過或低過這兩點，不會畫出資料裡沒有的尖峰。
+//   back：從最後一點畫回第一點（範圍帶的下緣）
+function curveD(P, back){
+  const n = P.length; if(!n) return '';
+  const s = [], m = new Array(n).fill(0), f = v=>v.toFixed(1);
+  for(let i = 0; i < n - 1; i++) s.push((P[i+1][1] - P[i][1]) / Math.max(1e-9, P[i+1][0] - P[i][0]));
+  if(n > 1){ m[0] = s[0]; m[n-1] = s[n-2]; }
+  for(let i = 1; i < n - 1; i++) m[i] = s[i-1] * s[i] <= 0 ? 0 : (s[i-1] + s[i]) / 2;
+  for(let i = 0; i < n - 1; i++){ if(s[i] === 0){ m[i] = m[i+1] = 0; continue; } const a = m[i] / s[i], b = m[i+1] / s[i], h = Math.hypot(a, b); if(h > 3){ m[i] = 3 * a / h * s[i]; m[i+1] = 3 * b / h * s[i]; } }
+  const seg = (a, b)=>{ const h = (P[b][0] - P[a][0]) / 3; return `C${f(P[a][0] + h)} ${f(P[a][1] + m[a] * h)} ${f(P[b][0] - h)} ${f(P[b][1] - m[b] * h)} ${f(P[b][0])} ${f(P[b][1])}`; };
+  let d = (back ? 'L' : 'M') + f(P[back ? n-1 : 0][0]) + ' ' + f(P[back ? n-1 : 0][1]);
+  for(let i = 0; i < n - 1; i++) d += back ? seg(n - 1 - i, n - 2 - i) : seg(i, i + 1);
+  return d;
+}
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -342,7 +366,7 @@ function chart(el, S, opt){
   const every = Math.max(1, Math.ceil(n / (nar ? 7 : opt.x.length > 20 ? 12 : 15)));
   opt.x.forEach((t, i)=>{ if(i % every === 0 && (i <= n - 1 - every / 2 || i === n - 1)) g += `<text x="${x(i)}" y="${H-B+18+strip}" text-anchor="middle">${t}</text>`; });
   g += `<text x="${(L+W-R)/2}" y="${H-4}" text-anchor="middle">${opt.xn}</text>`;
-  const path = pts => { let d = '', on = false; pts.forEach((v, i)=>{ if(v == null || !isFinite(v)){ on = false; return; } d += (on ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); on = true; }); return d; };
+  const path = pts => { let d = '', run = []; const end = ()=>{ d += curveD(run); run = []; }; pts.forEach((v, i)=>{ if(v == null || !isFinite(v)) end(); else run.push([x(i), y(v)]); }); end(); return d; };
   if(MET[k].better === 0) g += `<line x1="${L}" x2="${W-R}" y1="${y(1)}" y2="${y(1)}" stroke="#7f98ac" stroke-dasharray="4 4"/>`;
   if(opt.base){ g += `<path d="${path(opt.base)}" fill="none" stroke="#7f98ac" stroke-dasharray="4 4"/>`;
     const i = opt.base.reduce((a, v, j)=>v != null ? j : a, -1); if(i >= 0) g += `<text x="${x(i)}" y="${y(opt.base[i])-7}" text-anchor="end">可用技術門檻</text>`; }
@@ -1424,20 +1448,15 @@ function drawVerifyChart(canvasId){
   // ── 成員範圍帶（14 條線收成一條帶，仍看得出整體水準與離散度）──
   const bandPts = rows.map((r,i)=>({i, lo:r.lo, hi:r.hi})).filter(p=>p.lo != null);
   if(bandPts.length >= 2){
-    ctx.beginPath();
-    bandPts.forEach((p,k)=> k ? ctx.lineTo(X(p.i), Y(p.hi)) : ctx.moveTo(X(p.i), Y(p.hi)));
-    for(let k = bandPts.length - 1; k >= 0; k--) ctx.lineTo(X(bandPts[k].i), Y(bandPts[k].lo));
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(110,150,185,0.18)'; ctx.fill();
+    const up = curveD(bandPts.map(p=>[X(p.i), Y(p.hi)])), dn = curveD(bandPts.map(p=>[X(p.i), Y(p.lo)]), true);
+    ctx.fillStyle = 'rgba(110,150,185,0.18)'; ctx.fill(new Path2D(up + dn + 'Z'));
   }
   const line = (key, color, width, dash)=>{
     const pts = rows.map((r,i)=>({i, v:r[key]})).filter(p=>p.v != null && isFinite(p.v));
     if(pts.length < 2) return;
     ctx.strokeStyle = color; ctx.lineWidth = width;
     if(dash) ctx.setLineDash(dash);
-    ctx.beginPath();
-    pts.forEach((p,k)=> k ? ctx.lineTo(X(p.i), Y(p.v)) : ctx.moveTo(X(p.i), Y(p.v)));
-    ctx.stroke(); ctx.setLineDash([]);
+    ctx.stroke(new Path2D(curveD(pts.map(p=>[X(p.i), Y(p.v)])))); ctx.setLineDash([]);
     pts.forEach(p=>{
       ctx.beginPath(); ctx.arc(X(p.i), Y(p.v), key === 'blend' ? 2.4 : 1.7, 0, Math.PI*2);
       ctx.fillStyle = color; ctx.fill();
@@ -1548,6 +1567,14 @@ async function boot(){
   else console.warn('verify.json 讀取失敗', b.reason || '');
   renderVerify();
   get('archive/verify/etr.json').then(bootEtr).catch(()=>{});
+  //  歷史資料蒐集進度（progress.py，每小時更新）：[名稱, 用途, 已完成, 全部, 單位, 最近更新, 停止原因]
+  get('archive/progress.json').then(p=>{
+    $('pg-fig').innerHTML = p.rows.map(([n, u, d, all, un, at, stop])=>`<div class="pg"><span>${esc(n)}<small>${esc(u)}</small></span>`
+      + (all ? `<i><b style="width:${Math.min(100, d / all * 100).toFixed(1)}%"></b></i>` : '')
+      + `<em>${all ? d.toLocaleString() + ' / ' + all.toLocaleString() : '已累積 ' + d.toLocaleString()} ${esc(un)}${stop ? `<small>${esc(stop)}</small>` : ''}</em></div>`).join('');
+    $('pg-note').textContent = `更新時間 ${p.at}。蒐集完成並通過校驗的資料，才會用於預報。`;
+    $('s-prog').style.display = '';
+  }).catch(()=>{});
   window.VERIFY_READY = true;
 }
 let _rz = 0;

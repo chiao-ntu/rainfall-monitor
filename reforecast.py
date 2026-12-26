@@ -7,7 +7,7 @@
   重跑了 2000–2019 年每天一報、5 個成員，配上氣象署同期的逐日雨量（codis_obs.py），就有 20 個汛期、數十個侵臺颱風。
 
 抓什麼（只留臺灣附近，其餘不存）
-  archive/hist/g/YYYYMMx.npz（x＝1、2、3 為上、中、下旬）：5–10 月，每天 00Z 那一報（＝臺灣 08 時）
+  archive/hist/g/YYYYMMx.npz（x＝1、2、3 為上、中、下旬）：每天 00Z 那一報（＝臺灣 08 時），先 5–10 月、再 11–4 月
     r：報×5 成員×9 天×緯×經，日雨量（臺灣 00–24 時），開平方編碼（同 hist_fc.enc）；第 1 天是發報次日
     w：報×9 天×10 點×3，850 hPa 東西風、南北風與整層可降水量（控制成員，08、20 時平均）；點位同 hist_fc.WX_PTS
   archive/obs/bst_jma.txt.gz：日本氣象廳（西北太平洋區域專責氣象中心）颱風最佳路徑，2000 年起，每 30 天更新
@@ -39,13 +39,14 @@ S3 = 'https://noaa-gefs-retrospective.s3.amazonaws.com/GEFSv12/reforecast'
 JMA = 'https://www.jma.go.jp/jma/jma-eng/jma-center/rsmc-hp-pub-eg/Besttracks/bst_all.zip'
 MEM = ('c00', 'p01', 'p02', 'p03', 'p04')
 LAT, LON = np.arange(21.75, 25.51, .25), np.arange(119.5, 122.51, .25)      # 臺灣本島，0.25°
-YEARS, MONTHS, NDAY = range(2019, 1999, -1), (8, 7, 9, 6, 5, 10), 9         # 先近年、先颱風季
+YEARS, NDAY = range(2019, 1999, -1), 9
+MONTHS = ((8, 7, 9, 6, 5, 10), (11, 12, 1, 2, 3, 4))      # 先補完 20 個汛期，再補東北季風季
 RUN_SEC, WORKERS = 15 * 60, 4
 TPE = timezone(timedelta(hours=8))
 
 
 def months():
-    return [f'{y}{m:02d}{x}' for y in YEARS for m in MONTHS for x in (1, 2, 3)]
+    return [f'{y}{m:02d}{x}' for M in MONTHS for y in YEARS for m in M for x in (1, 2, 3)]
 
 
 def path(ym):

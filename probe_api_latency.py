@@ -378,11 +378,11 @@ def ncdr_slow():
 
 def hist_slow():
     """歷史預報（夜間）與系集成員（每天一份）留存（hist_fc.py）。"""
-    return _sub([sys.executable, 'hist_fc.py'], 1200)
+    return _sub([sys.executable, 'hist_fc.py'], 1500)
 
 
 def codis_slow():
-    """氣象署 CODiS 官方逐站日雨量（codis_obs.py）：只在 22 時至隔日 5 時。"""
+    """氣象署 CODiS 官方逐站日雨量（codis_obs.py）：平日 22 時至隔日 5 時，週六、週日整天。"""
     old = os.path.join(HERE, 'archive', 'obs', 'cwa_daily.npz')      # 2026-12-25 一度採用的他人整理檔：觀測只用官方直接查詢的，移除
     if os.path.exists(old):
         os.remove(old)
@@ -417,13 +417,21 @@ def slow_jobs():
     print(_sub([sys.executable, '-m', 'pip', 'install', '--quiet', '-c', 'requirements.txt', 'numpy', 'requests', 'eccodes'], 240).strip())
     jobs = [x for x in SLOW if os.path.exists(os.path.join(HERE, x[2]))]
     with ThreadPoolExecutor(len(jobs) or 1) as ex:
-        F = [(x, ex.submit(x[1])) for x in jobs]
+        F, log = [(x, ex.submit(x[1])) for x in jobs], {'at': _now().strftime('%Y-%m-%d %H:%M')}
         for (name, _, _, dirs), f in F:
             try:
-                print(f.result().strip())
+                msg = f.result().strip()
             except Exception as e:
-                print(f'{name}略過：{type(e).__name__} {str(e)[:120]}')
-    for d in sorted({d for x in jobs for d in x[3]}):                  # 全部做完才加入，由 workflow 的回寫步驟一起提交
+                msg = f'{name}略過：{type(e).__name__} {str(e)[:120]}'
+            print(msg)
+            log[name] = msg.splitlines()[-12:]
+    #  這一輪各項的最後幾行訊息（只留最近一輪）：抓取變慢或失敗時，不必翻 Actions 記錄就查得到原因
+    os.makedirs(os.path.join(HERE, 'archive'), exist_ok=True)
+    with open(os.path.join(HERE, 'archive', 'slow_log.json'), 'w', encoding='utf-8') as f:
+        json.dump(log, f, ensure_ascii=False, indent=1)
+    if os.path.exists(os.path.join(HERE, 'progress.py')):                                           # 蒐集進度（校驗頁最下方）
+        print(_sub([sys.executable, 'progress.py'], 60))
+    for d in sorted({d for x in jobs for d in x[3]} | {'archive/slow_log.json', 'archive/progress.json'}):                  # 全部做完才加入，由 workflow 的回寫步驟一起提交
         if os.path.exists(os.path.join(HERE, d)):
             subprocess.run(['git', 'add', '-A', d], cwd=HERE, timeout=120)
 
