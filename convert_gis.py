@@ -23,24 +23,9 @@ def to_wgs(pts):
     return [[round(a, 6), round(b, 6)] for a, b in zip(lngs, lats)]
 
 def simplify(pts, tol=0.00012):
-    """Douglas-Peucker 簡化（tol≈13m）：大幅縮檔且視覺無感。"""
-    if len(pts) <= 2: return pts
-    def dp(p, s, e):
-        dmax, idx = 0, 0
-        x1, y1 = p[s]; x2, y2 = p[e]
-        dx, dy = x2-x1, y2-y1
-        den = (dx*dx + dy*dy) ** 0.5 or 1e-12
-        for i in range(s+1, e):
-            x0, y0 = p[i]
-            d = abs(dy*x0 - dx*y0 + x2*y1 - y2*x1) / den
-            if d > dmax: dmax, idx = d, i
-        if dmax > tol:
-            return dp(p, s, idx)[:-1] + dp(p, idx, e)
-        return [p[s], p[e]]
-    try:
-        return dp(pts, 0, len(pts)-1)
-    except RecursionError:
-        return pts[::max(1, len(pts)//200)]
+    """Douglas-Peucker 簡化（tol≈13m）。封閉環要先切成兩段：起點等於終點時直接簡化，整個多邊形會縮成一個點（2026-12-26 修正）。"""
+    from base_data import simplify as dp
+    return [list(p) for p in dp([tuple(p) for p in pts], tol)]
 
 def rings(shape, simp=True):
     """shapefile 幾何 → GeoJSON 座標（處理多部分 parts）"""

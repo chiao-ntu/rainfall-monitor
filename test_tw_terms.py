@@ -35,9 +35,9 @@ def code(p):
 
 
 bad = []
-F = [p for p in glob.glob(os.path.join(HERE, '*.html')) + glob.glob(os.path.join(HERE, '*.py')) if not re.search(r'backup|index\.public|/(test|probe|audit)_', p)]
+F = [p for p in glob.glob(os.path.join(HERE, '*.html')) + [os.path.join(HERE, x) for x in ('ask.js', 'line/webhook.js')] + glob.glob(os.path.join(HERE, '*.py')) if not re.search(r'backup|index\.public|/(test|probe|audit)_', p)]
 for p in F:
-    for i, x in (page if p.endswith('.html') else code)(p):
+    for i, x in (code if p.endswith('.py') else page)(p):
         x = SKIP.sub('', x)
         for w, tw in BAD.items():
             if w in x:

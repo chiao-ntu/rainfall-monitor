@@ -9361,6 +9361,12 @@ def main():
 
     with open(OUTPUT_FILE,'w',encoding='utf-8') as f:
         json.dump(output,f,ensure_ascii=False,separators=(',',':'))
+    try:                                                   # 查詢助理（網頁、LINE）共用的摘要
+        import brief
+        _b = brief.write(output)
+        print(f"  查詢摘要：{len(_b['t'])} 個鄉鎮市區")
+    except Exception as _e:
+        print(f"  查詢摘要略過：{type(_e).__name__} {_e}")
     # ★ 欄位自我檢查：列出本版應有的欄位與其筆數，讓「程式已更新但沒部署」
     #   或「某支 API 全數失敗」能從 log 一眼看出，不必等前端回報。
     _chk = [('wind_fcst', WIND_FCST), ('temp_fcst', TEMP_FCST),

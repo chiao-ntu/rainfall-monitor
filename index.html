@@ -83,6 +83,20 @@ body.panel-full canvas{ max-width:1100px }
   padding:5px 8px;min-width:170px;max-width:320px;max-height:70vh;overflow-y:auto;font-size:11px;color:#cfe4f5;
   box-shadow:0 4px 14px rgba(0,0,0,.5)}
 .dd-menu a{color:#8ac8e8}
+#ask{display:none;position:fixed;z-index:6000;top:46px;right:12px;width:min(380px,calc(100vw - 24px));height:min(600px,calc(100vh - 70px));
+  flex-direction:column;background:#071524;border:1px solid #2a6a8a;border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.6);font-size:13px;color:#dcebf7}
+#ask.on{display:flex}
+.ask-h{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid #1a4060;color:#7ee8a8}
+.ask-h button{background:none;border:0;color:#8aa8c0;font-size:15px;cursor:pointer;padding:2px 6px}
+#ask-log{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+#ask-log p{margin:0;max-width:92%;padding:7px 10px;border-radius:8px;white-space:pre-line;line-height:1.55;background:#0d2438;align-self:flex-start;overflow-wrap:anywhere}
+#ask-log p.me{background:#1d5a7a;align-self:flex-end}
+#ask-log div{display:flex;flex-wrap:wrap;gap:5px}
+#ask-log div button{background:#0a1c2e;border:1px solid #2a6a8a;color:#8ad0f0;border-radius:12px;padding:3px 10px;font-size:12px;cursor:pointer}
+#ask-log div button:hover{background:#0d2a44}
+#ask form{display:flex;gap:6px;padding:8px 10px;border-top:1px solid #1a4060}
+#ask-in{flex:1;min-width:0;background:#061220;border:1px solid #1a4060;border-radius:4px;color:#dcebf7;font-size:14px;padding:7px 9px}
+#ask form button{background:#1d6a4a;border:0;border-radius:4px;color:#fff;font-size:13px;padding:0 14px;cursor:pointer}
 .dd-it{display:flex;align-items:center;gap:5px;padding:2px 2px;cursor:pointer;white-space:nowrap}
 .dd-it:hover{background:#0d2a44}
 .dd-h{color:#7ee8a8;font-weight:700;margin:4px 0 2px}
@@ -178,6 +192,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
   border:1px solid #1a4060;border-radius:3px;text-decoration:none;cursor:pointer}
 .ext-btn:hover{background:#0d2030;color:#c8e8ff}
 .interp-crisp{image-rendering:auto;}
+#map.haz-risk .interp-crisp,#map.haz-risk #colorbar,#map.haz-risk ~ #colorbar,#map.haz-tip-on .town-tip{visibility:hidden}
 </style>
 </head>
 <body>
@@ -203,7 +218,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       onmouseout="this.style.textDecoration='none'">周貝珊</a></span></div>
   </div>
   <span class="tag time" id="base-tag"></span>
+  <button class="b" id="bAsk" onclick="askToggle()" style="margin-left:auto;border-color:#3a8a5a;color:#7ee8a8;font-size:12px;padding:4px 12px">💬 問 FORMOSA</button>
 </div>
+<section id="ask" aria-label="問 FORMOSA">
+  <div class="ask-h"><b>問 FORMOSA</b><button onclick="askToggle()" aria-label="關閉">✕</button></div>
+  <div id="ask-log" aria-live="polite"></div>
+  <form onsubmit="askSend(); return false"><input id="ask-in" autocomplete="off" maxlength="60" placeholder="例：南澳明天會下多少雨"><button>送出</button></form>
+</section>
 <div id="ctrl">
     <!-- 外援連結 -->
   <div class="ctrl-row" style="flex-wrap:wrap;gap:3px;padding:3px 0">
@@ -274,8 +295,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       <button class="b"    id="bLandslide" onclick="toggleLandslideLayer()"
         style="border-color:#7a4a2a;color:#d09060">▲ 大規模崩塌</button>
       <button class="b dd-btn" id="bAr6" onclick="openAr6Menu(this)"
-        title="NCDR AR6 氣候變遷情境下的淹水／坡地危害度（四種升溫情境）"
-        style="border-color:#2a6a8a;color:#8ad0f0">🌊 氣候潛勢 ▾</button>
+        title="坡地與淹水潛勢範圍、村里風險疊加、氣候變遷情境"
+        style="border-color:#2a6a8a;color:#8ad0f0">🌊 災害潛勢 ▾</button>
      </div>
      <div class="bg" id="layer-row2">
       <button class="b"    id="bHimawari" onclick="toggleHimawari()"
@@ -1369,7 +1390,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-26T03:00Z';
+const FORMOSA_BUILD = '2026-12-26T06:30Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -2338,7 +2359,7 @@ let _roadOn = false, _roadData = null, _roadLayer = null, _roadLoading = false;
 let _roadIndex = null;          // 給 tooltip 用的網格索引
 let _roadDetail2 = null, _roadDetailLoading = false;  // 次要／集散道路（另檔）
 let _shelterOn = false, _shelterData = null, _shelterLayer = null, _shelterLoading = false;
-let _shelterDrawn = 0;   // 目前視野內實際畫出的點數（全國 5,907 處需裁切）
+let _shelterDrawn = 0;   // 目前視野內實際畫出的點數（全國近六千處需裁切）
 let _shelterBounds = null;  // 上次繪製所涵蓋的範圍（避免平移時無謂重建）
 
 function _ensureRoadPane(){
@@ -2662,7 +2683,7 @@ function _ar6MenuHtml(){
   const sc = AR6_SC.map(([k, v])=>
     `<label class="dd-it"><input type="radio" name="ar6sc" ${_ar6.sc === k ? 'checked' : ''}
       onchange="_ar6Scen('${k}')">${v}</label>`).join('');
-  return `<div class="dd-h">類別</div>${hz}<div class="dd-h">升溫情境</div>${sc}`;
+  return _hazMenuHtml() + `<div class="dd-h">氣候變遷情境下的危害度（NCDR）</div>${hz}<div style="color:#8a9aaa;margin:3px 0 1px">升溫情境</div>${sc}`;
 }
 function openAr6Menu(btn){ _ddMenu('ddAr6', _ar6MenuHtml()); _ddToggle('ddAr6', btn); }
 async function _ar6Set(k, v){ _ar6.on[k] = v; await renderAr6Layer(); }
@@ -2673,7 +2694,7 @@ async function renderAr6Layer(){
   _ar6.layers = [];
   const any = Object.values(_ar6.on).some(Boolean);
   const b = document.getElementById('bAr6');
-  if(b) b.classList.toggle('on', any);
+  if(b) b.classList.toggle('on', any || _hazAny());
   if(!any){ _renderOverlayLegend(); return; }
   if(!_ar6.idx){
     try{ _ar6.idx = await _loadJsonOnce('ar6/index.json', 'AR6 危害度'); }
@@ -2766,6 +2787,165 @@ function _ar6LegendHtml(){
     return `<div style="font-weight:700;margin-bottom:2px">${v.label}（${sc}）</div>`
       + `<div>${sw}<span style="margin-left:4px">第1→5級（愈高愈危害）</span></div>`;
   }).join('<div style="height:5px"></div>');
+}
+
+// ══════════════════════════════════════════════════════════
+//  ①之二 災害潛勢範圍與村里風險（2026-12-26）
+//   影響範圍：水保署 115 年公開資料（impact_geo.json，base_data.py 由官方 SHP 轉檔）
+//   坡地地質：地質調查及礦業管理中心山崩雲圖磚；淹水潛勢：水利署第三代淹水潛勢圖 WMS。兩者都直接取用官方服務，不另存
+//   村里風險：risk_vill.json（暴露度、脆弱度）× 後端算好的 ETR2% 範圍（t.etr_rng）；計算在 ask.js 的 score()，與查詢助理同一支
+// ══════════════════════════════════════════════════════════
+const HAZ_POLY = {df:['土石流影響範圍', '#ff8a3c', .42], la:['大規模崩塌影響範圍', '#ff4d6d', .4], lp:['大規模崩塌潛勢區', '#c9803a', .28], ws:['土石流潛勢溪流集水區', '#d8b46a', .16]};
+const HAZ_TILE = {sens:['山崩與地滑地質敏感區', 'SensitiveArea', '#ff0000'], dip:['順向坡', 'cgs_Dislope', '#63d13e'], roc:['岩體滑動潛勢', 'EGMS_06', '#ff0000'],
+  fal:['落石潛勢', 'EGMS_07', ''], deb:['岩屑崩滑潛勢', 'EGMS_08', '']};
+const HAZ_FLOOD = ['200', '350', '500', '650'];
+const HAZ_RISK = [['0', '平時（暴露度 × 脆弱度）'], ['24h', '未來 24 小時'], ['72h', '未來 72 小時'], ['7d', '未來 7 天']];
+const RISK_PAL = ['#fff0b3', '#fdc55a', '#f58a2c', '#dc3c1e', '#8f0f16'];
+let _haz = {on:{}, flood:'', risk:'', geo:null, vill:null, layers:{}, tip:null};
+const _hazAny = ()=>!!(_haz.flood || _haz.risk || Object.values(_haz.on).some(Boolean));
+function _hazMenuHtml(){
+  const ck = (o)=>Object.entries(o).map(([k, v])=>`<label class="dd-it"><input type="checkbox" ${_haz.on[k] ? 'checked' : ''} onchange="_hazSet('${k}', this.checked)">${v[0]}</label>`).join('');
+  const rd = (n, cur, list)=>[['', '不顯示'], ...list].map(([k, v])=>`<label class="dd-it"><input type="radio" name="${n}" ${cur === k ? 'checked' : ''} onchange="_hazPick('${n}', '${k}')">${v}</label>`).join('');
+  return `<div class="dd-h">坡地災害影響範圍（水保署）</div>${ck(HAZ_POLY)}<div class="dd-h">坡地地質潛勢（地礦中心）</div>${ck(HAZ_TILE)}`
+    + `<div class="dd-h">淹水潛勢（水利署，24 小時雨量）</div>${rd('flood', _haz.flood, HAZ_FLOOD.map(v=>[v, v + ' 毫米']))}`
+    + `<div class="dd-h">村里坡地災害風險</div>${rd('risk', _haz.risk, HAZ_RISK)}`;
+}
+const _hazSet = (k, v)=>{ _haz.on[k] = v; return renderHazLayer(); };
+const _hazPick = (n, k)=>{
+  const was = !!_haz.risk; _haz[n] = k;
+  if(was !== !!_haz.risk){ document.getElementById('map').classList.toggle('haz-risk', !!_haz.risk); renderLayer(); }   // 兩種色階不同時出現
+  return renderHazLayer();
+};
+async function _hazLoad(slot, file, label){
+  if(!_haz[slot]) _haz[slot] = await _loadJsonOnce(file, label);
+  return _haz[slot];
+}
+//  村里風險分數（0–10）：危害用後端 ETR2% 範圍的中間值
+let _riskBrief = null;
+function _riskScore(v, h){
+  if(!_riskBrief || _riskBrief.at !== window._dataGenAt){
+    _riskBrief = {at:window._dataGenAt, t:{}};
+    TOWNSHIPS.forEach(t=>{ _riskBrief.t[t.county + t.township] = [null, null, t.etr2_pct, t.etr_rng || {}]; });
+  }
+  return AskFormosa.score(v, _riskBrief, h === '0' ? '' : h);
+}
+const _riskCls = x=>Math.min(4, Math.floor(x / 2));
+async function renderHazLayer(){
+  const gen = (_haz.gen = (_haz.gen || 0) + 1), L0 = _haz.layers;
+  const b = document.getElementById('bAr6');
+  if(b) b.classList.toggle('on', _hazAny() || Object.values(_ar6.on).some(Boolean));
+  if(!map.getPane('hazPane')){
+    map.createPane('hazPane'); map.getPane('hazPane').style.pointerEvents = 'none';
+  }
+  map.getPane('hazPane').style.zIndex = _haz.risk ? 394 : 397;     // 平常在鄉鎮著色之上；顯示風險時墊在下面，官方警戒的標示才不會被蓋住
+  const want = {};
+  Object.keys(HAZ_TILE).forEach(k=>{ if(_haz.on[k]) want[k] = ()=>_hazTile(L.tileLayer(`https://landslide.geologycloud.tw/jlwmts/jetlink/${HAZ_TILE[k][1]}/GoogleMapsCompatible/{z}/{x}/{y}.png`,
+    {pane:'hazPane', opacity:.6, maxNativeZoom:16, attribution:'地質調查及礦業管理中心'}), '地礦中心'); });
+  if(_haz.flood) want['f' + _haz.flood] = ()=>_hazTile(L.tileLayer.wms('https://maps.wra.gov.tw/arcgis/services/WMS/GIC_WMS/MapServer/WMSServer',
+    {layers:`flood_${_haz.flood}mm_24hr`, format:'image/png', transparent:true, version:'1.1.1', crs:L.CRS.EPSG4326, pane:'hazPane', opacity:.7, attribution:'經濟部水利署'}), '水利署');
+  try{
+    if(Object.keys(HAZ_POLY).some(k=>_haz.on[k])) await _hazLoad('geo', 'impact_geo.json', '影響範圍圖資');
+    if(_haz.risk){ await _askLib(); await _hazLoad('vill', 'risk_vill.json', '村里風險圖資'); }
+    if(Object.keys(HAZ_POLY).some(k=>_haz.on[k])){ await Promise.all([_loadDebrisGeo(), _loadLsGeo()]); }
+  }catch(e){
+    console.warn('災害潛勢圖資載入失敗：', e.message);
+    _setOverlayMsg('圖資準備中，請稍後再開啟');
+    setTimeout(()=>_setOverlayMsg(''), 6000);
+  }
+  if(gen !== _haz.gen) return;
+  if(_haz.geo) Object.keys(HAZ_POLY).forEach(k=>{ if(_haz.on[k]) want[k] = ()=>_hazPoly(Object.entries(_haz.geo[k] || {}).map(([no, R])=>({R, no, k, c:HAZ_POLY[k][1], o:HAZ_POLY[k][2]}))); });
+  if(_haz.risk && _haz.vill) want['r' + _haz.risk] = ()=>_hazPoly(_haz.vill.v.filter(v=>v.hh > 0).map(v=>{ const x = _riskScore(v, _haz.risk); return {R:v.p, v, x, k:'risk', c:RISK_PAL[_riskCls(x)], o:1}; }), true);
+  Object.keys(L0).forEach(k=>{ if(!want[k] || k[0] === 'r'){ try{ map.removeLayer(L0[k]); }catch(e){} delete L0[k]; } });
+  Object.keys(want).forEach(k=>{ if(!L0[k]) L0[k] = want[k]().addTo(map); });
+  if(!_haz.bound){ _haz.bound = true; map.on('mousemove', _hazMove); }
+  _renderOverlayLegend();
+}
+function _hazTile(lyr, who){                       // 官方圖磚服務連不上時，只在圖例說明，恢復後自動消失
+  let bad = 0;
+  lyr.on('tileerror', ()=>{ if(++bad === 4) _setOverlayMsg(`${who}圖資服務目前連不上`); });
+  lyr.on('tileload', ()=>{ if(bad >= 4) _setOverlayMsg(''); bad = 0; });
+  return lyr;
+}
+function _hazPoly(items, land){
+  const rend = _haz.rend || (_haz.rend = L.canvas({pane:'hazPane', padding:.3})), g = L.layerGroup();
+  if(land) TOWN_GEO.features.forEach(f=>{ const G = f.geometry; L.polygon((G.type === 'Polygon' ? [G.coordinates] : G.coordinates).map(p=>[p[0].map(c=>[c[1], c[0]])]), {renderer:rend, pane:'hazPane', interactive:false, stroke:false, fillColor:'#ffffff', fillOpacity:1}).addTo(g); });
+  items.forEach(i=>i.R.forEach(r=>{ L.polygon(r.map(c=>[c[1], c[0]]), {renderer:rend, pane:'hazPane', interactive:false, color:i.k === 'risk' ? '#8a6a4a' : i.c, weight:i.k === 'risk' ? .4 : 1.4, fillColor:i.c, fillOpacity:i.o}).addTo(g); }));
+  g._items = items.map(i=>({...i, b:i.R.reduce((q, r)=>r.reduce((p, c)=>[Math.min(p[0], c[0]), Math.min(p[1], c[1]), Math.max(p[2], c[0]), Math.max(p[3], c[1])], q), [999, 99, -999, -99])}));
+  return g;
+}
+const _inRing = (x, y, r)=>{ let c = false; for(let i = 0, j = r.length - 1; i < r.length; j = i++) if((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+function _hazTipRow(i){
+  if(i.k === 'risk'){
+    const v = i.v, e = (_riskBrief.t[v.c + v.t] || [])[3] || {}, h = _haz.risk;
+    return `<b>${v.c}${v.t}${v.v}</b>　風險 <b>${i.x.toFixed(1)}</b>／10<br>${h !== '0' ? `危害：ETR2% ${e[h] ? `${Math.round(e[h][0])}–${Math.round(e[h][2])}%` : '—'}<br>` : ''}暴露：保全戶至少 ${v.hh} 戶（${[v.df.length ? `土石流 ${v.df.length} 條` : '', v.ll.length ? `大規模崩塌 ${v.ll.length} 處` : ''].filter(Boolean).join('、')}）`
+      + `<br>脆弱：65 歲以上 ${v.e65 ?? '—'}%、單獨生活戶 ${v.one ?? '—'}%、最近可用收容所約 ${v.sd ?? '—'} 公里`;
+  }
+  const f = ((i.k === 'df' || i.k === 'ws') ? ((_debrisGeo && _debrisGeo.streams) || {})[i.no] : (_lsGeo || {})[i.no]) || {}, d = f.i || {}, hh = d.Total_Res ?? d.Dw_count ?? d.TRes_Class;
+  return `<b>${i.no}</b>　${HAZ_POLY[i.k][0]}<br>${(d.County01 || '') + (d.Town01 || '') + (d.Vill01 || '')}${d.Name ? `　${d.Name}` : ''}${hh != null && hh !== '' ? `<br>保全戶 ${/^\d+$/.test(hh) ? hh + ' 戶' : hh}` : ''}`;
+}
+function _hazMove(ev){
+  const x = ev.latlng.lng, y = ev.latlng.lat, rows = [];
+  ['df', 'la', 'lp', 'ws', 'r' + _haz.risk].forEach(k=>{
+    const g = _haz.layers[k]; if(!g || !g._items || rows.length >= 3) return;
+    const i = g._items.find(i=>x >= i.b[0] && x <= i.b[2] && y >= i.b[1] && y <= i.b[3] && i.R.some(r=>_inRing(x, y, r)));
+    if(i) rows.push(_hazTipRow(i));
+  });
+  document.getElementById('map').classList.toggle('haz-tip-on', !!rows.length);       // 一次只出現一個提示框
+  if(!rows.length){ if(_haz.tip){ map.closeTooltip(_haz.tip); _haz.tip = null; } return; }
+  if(!_haz.tip){ _haz.tip = L.tooltip({direction:'top', opacity:.95, offset:[0, -14], className:'road-tip'}); _haz.tip.setContent(rows.join('<br>')).setLatLng(ev.latlng); map.openTooltip(_haz.tip); }
+  else _haz.tip.setContent(rows.join('<br>')).setLatLng(ev.latlng);
+}
+function _hazLegendHtml(){
+  if(!_hazAny()) return '';
+  const sw = (c, o)=>`<span style="display:inline-block;width:16px;height:10px;background:${c};opacity:${o || .8};border:1px solid #6a7a8a;margin-right:6px;vertical-align:-1px"></span>`, H = [];
+  const A = Object.keys(HAZ_POLY).filter(k=>_haz.on[k]).map(k=>`<div>${sw(HAZ_POLY[k][1])}${HAZ_POLY[k][0]}</div>`)
+    .concat(Object.keys(HAZ_TILE).filter(k=>_haz.on[k]).map(k=>`<div>${HAZ_TILE[k][2] ? sw(HAZ_TILE[k][2]) : ''}${HAZ_TILE[k][0]}</div>`));
+  if(A.length) H.push(`<div style="font-weight:700;margin-bottom:2px">坡地災害潛勢</div>${A.join('')}`);
+  if(_haz.flood) H.push(`<div style="font-weight:700;margin-bottom:2px">淹水潛勢</div><div>24 小時降雨 ${_haz.flood} 毫米時的模擬淹水範圍</div>`);
+  if(_haz.risk) H.push(`<div style="font-weight:700;margin-bottom:2px">村里坡地災害風險（${HAZ_RISK.find(x=>x[0] === _haz.risk)[1].replace(/（.*/, '')}）</div>`
+    + `<div>${RISK_PAL.map((c, i)=>`<span title="${i * 2}–${i * 2 + 2}" style="display:inline-block;width:16px;height:10px;background:${c};border:1px solid #6a7a8a;margin-right:1px"></span>`).join('')}<span style="margin-left:4px">0→10，愈高愈要先留意</span></div><div>白色：沒有土石流或大規模崩塌保全戶</div>`);
+  return H.join('<div style="height:5px"></div>');
+}
+
+// ── 問 FORMOSA：解析與回答在 ask.js（與 LINE 共用），這裡只負責畫面 ──
+let _askP = null, _askLast = null, _askBusy = false;
+const _askCache = {};
+function _askLib(){
+  if(!_askP) _askP = new Promise((ok, no)=>{ const e = document.createElement('script'); e.src = 'ask.js?t=' + FORMOSA_BUILD; e.onload = ok; e.onerror = ()=>{ _askP = null; no(new Error('ask.js 載入失敗')); }; document.head.appendChild(e); });
+  return _askP;
+}
+const _askLoad = f=>{                                          // 摘要與目前這一段每 5 分鐘重新取用，其餘整次瀏覽只下載一次
+  const c = _askCache[f];
+  if(!c || /brief|now/.test(f) && Date.now() - c.at > 3e5) _askCache[f] = {at:Date.now(), p:_loadJsonOnce(f, '查詢資料').catch(e=>{ delete _askCache[f]; throw e; })};
+  return _askCache[f].p;
+};
+function askToggle(){
+  const e = document.getElementById('ask'), on = e.classList.toggle('on');
+  document.getElementById('bAsk').classList.toggle('on', on);
+  if(!on) return;
+  if(!document.getElementById('ask-log').children.length) _askSay('雨量、土石流警戒、避難收容所、村里風險、特報與颱風都可以問。', ['哪裡風險最高', '現在哪裡雨最大', '全臺土石流警戒']);
+  document.getElementById('ask-in').focus();
+}
+function _askSay(text, more, me, place){
+  const log = document.getElementById('ask-log'), p = document.createElement('p');
+  p.textContent = text; if(me) p.className = 'me';
+  log.appendChild(p);
+  const B = (more || []).map(m=>[m, ()=>askSend(m)]);
+  if(place && place.t) B.unshift(['在地圖上看', ()=>{ focusTownship(place.c, place.t); if(innerWidth < 700) askToggle(); }]);
+  if(B.length){ const d = document.createElement('div'); B.forEach(([t, f])=>{ const b = document.createElement('button'); b.textContent = t; b.onclick = f; d.appendChild(b); }); log.appendChild(d); }
+  log.scrollTop = me ? log.scrollHeight : Math.min(log.scrollHeight, p.offsetTop - 60);
+}
+async function askSend(q){
+  const i = document.getElementById('ask-in'); q = (q || i.value).trim();
+  if(!q || _askBusy) return;
+  i.value = ''; _askBusy = true; _askSay(q, null, true);
+  try{
+    await _askLib();
+    const r = await AskFormosa.ask(q, _askLoad, _askLast);
+    if(r.place) _askLast = r.place;
+    _askSay(r.text, r.more, false, r.place);
+  }catch(e){ console.warn('查詢失敗：', e); _askSay('目前讀不到查詢資料，請稍後再試。'); }
+  _askBusy = false;
 }
 
 // ══════════════════════════════════════════════════════════
@@ -3405,10 +3585,11 @@ function _renderOverlayLegend(){
     parts.push((parts.length ? '<div style="height:6px"></div>' : '')
       + '<div style="font-weight:700;margin-bottom:3px">避難收容所</div>'
       + `<div>${dot('#5ad88a')}適用水災／土石流</div>`
-      + `<div>${dot('#8aa8c0')}其他災害類別</div>`);
+      + `<div>${dot('#8aa8c0')}其他災害類別</div>`
+      + ((_shelterData.features || []).some(f=>f.properties.z) ? `<div>${dot('#ff7a5c')}位於坡地災害影響範圍內</div>` : ''));
   }
   //  2026-11-08 新增圖層的圖例
-  [_ar6LegendHtml(), _transLegendHtml(), _facLegendHtml()].forEach(h=>{
+  [_hazLegendHtml(), _ar6LegendHtml(), _transLegendHtml(), _facLegendHtml()].forEach(h=>{
     if(h) parts.push((parts.length ? '<div style="height:6px"></div>' : '') + h);
   });
   el.innerHTML = parts.join('');
@@ -3467,7 +3648,7 @@ function renderShelterLayer(){
   const z = map.getZoom();
   const rad = z >= 13 ? 6 : z >= 11 ? 4.5 : z >= 9 ? 3 : 2;
   _shelterLayer = L.layerGroup().addTo(map);
-  // ★ 只畫目前視野內的點（外擴 30%）。全國 5,907 處若整批畫成 SVG，
+  // ★ 只畫目前視野內的點（外擴 30%）。全國近六千處若整批畫成 SVG，
   //   全臺視野下會明顯卡頓，而且點全部疊在一起也看不出東西。
   //   視野一動就重畫（moveend），所以不會有「看得到卻沒畫」的情況。
   const vb = map.getBounds().pad(0.3);
@@ -3491,7 +3672,7 @@ function renderShelterLayer(){
     const rainRel = haz.some(h=>HAZ_COLOR[h]);
     const m = L.circleMarker(ll, {
       radius: rad, weight: 1, color: '#0a1a28',
-      fillColor: rainRel ? '#5ad88a' : '#8aa8c0', fillOpacity: 0.9,
+      fillColor: p.z ? '#ff7a5c' : rainRel ? '#5ad88a' : '#8aa8c0', fillOpacity: 0.9,
       pane: 'shelterPane', renderer: srend, interactive: true
     });
     // ★ hover 就給出全部欄位（本系統所有 tooltip 的一致行為），
@@ -3500,6 +3681,7 @@ function renderShelterLayer(){
     rows.push(`<b>${p.name || '（無名稱）'}</b>`
       + `<span style="color:#8a9aaa;font-size:10px">　${(p.cty||'') + (p.twn||'')}`
       + `${p.vil ? ' ' + p.vil : ''}</span>`);
+    if(p.z) rows.push(`<span style="color:#ff9a80">位於${p.z.some(z=>/LL/.test(z)) ? '大規模崩塌' : '土石流'}影響範圍內（${p.z.join('、')}），坡地災害時不宜使用</span>`);
     if(p.addr) rows.push(`地址：${p.addr}`);
     rows.push(`適用災害：${haz.length
       ? haz.map(h=>HAZ_COLOR[h]
@@ -9220,6 +9402,7 @@ const TERR_TOP_OP    = 0.86;  // 上方色彩增值陰影（原 0.55）。實測
 //   同時平均亮度 233.9 > 226.9、純白區 56.8% > 42.5% ——
 //   也就是「更不灰、更亮、起伏還更清楚」三者同時成立。
 function _townFill(t, isSel){
+  if(_haz.risk) return {fillColor:'#FFFFFF', fillOp:0.02, hideFill:true};   // 顯示村里風險時，雨量著色先讓開（見 renderHazLayer）
   // 渲染模式下本島由內插色帶層顯示，polygon 僅留 hover 熱區；
   // 金馬在內插範圍外，維持原色塊。
   const _outIsland = !!t && (t.county==='金門縣' || t.county==='連江縣');
@@ -9426,7 +9609,7 @@ function renderLayer(){
             _etr2NowRow(t) + `風險指標：${_windowRisk(t)}` + _terrainRow(t) + _windRow(t) + _tempRow(t) + _waveRow(t);
         }
       }
-      poly.bindTooltip(tooltipHtml, {sticky:true, opacity:.92});
+      poly.bindTooltip(tooltipHtml, {sticky:true, opacity:.92, className:'town-tip'});
       poly.on('click', (e)=>{
         L.DomEvent.stopPropagation(e);
         selected=t; renderLayer(); updateInfo(t);
@@ -12889,8 +13072,12 @@ function renderDebrisLayer(){
   if(!showDebris || !_debrisGeo) return;
   const alerts = window.DEBRIS_ALERTS || {};
   const streams = _debrisGeo.streams || {};
-  const affect  = _debrisGeo.affect  || {};
-  const wsheds  = _debrisGeo.watershed || {};
+  const affect  = (_haz.geo || {}).df || {};                    // 影響範圍、集水區在 impact_geo.json：有警戒時才下載
+  const wsheds  = (_haz.geo || {}).ws || {};
+  if(!_haz.geo && !_haz.geoTried && Object.values(alerts).some(a=>a && (a.off_level === 'r' || a.off_level === 'y' || a.est_red_fc || a.est_yellow_now))){
+    _haz.geoTried = true;
+    _hazLoad('geo', 'impact_geo.json', '影響範圍圖資').then(()=>renderDebrisLayer()).catch(()=>{});
+  }
   debrisLayer = L.layerGroup().addTo(map);
   let nRed = 0, nYel = 0;
 
@@ -12974,6 +13161,8 @@ function renderLandslideLayer(){
   if(landslideLayer){ map.removeLayer(landslideLayer); landslideLayer = null; }
   if(!showLandslide) return;
   landslideLayer = L.layerGroup().addTo(map);
+  const G = _haz.geo || {};                                     // 潛勢區與影響範圍的多邊形在 impact_geo.json，第一次開啟時下載
+  if(!_haz.geo && !_haz.geoTried2){ _haz.geoTried2 = true; _hazLoad('geo', 'impact_geo.json', '影響範圍圖資').then(()=>renderLandslideLayer()).catch(()=>{}); }
   const A = window.LANDSLIDE_ALERTS || {};
   const keys = new Set(Object.keys(A).concat(_lsGeo ? Object.keys(_lsGeo) : []));
 
@@ -13006,12 +13195,12 @@ function renderLandslideLayer(){
       (info.Total_Res != null || info.Dw_count != null
         ? `<br>保全戶：${info.Total_Res ?? info.Dw_count} 戶` : '');
 
-    (d.p||[]).forEach(ring=>{                    // 潛勢範圍
+    ((G.lp || {})[no] || []).forEach(ring=>{     // 潛勢範圍
       L.polygon(ring.map(c=>[c[1],c[0]]), {pane:'townPane', color:col, weight:1.6, opacity:0.9,
         fillColor:col, fillOpacity:0.18, dashArray:'5,4'})
         .bindTooltip(tip, {sticky:true}).addTo(landslideLayer);
     });
-    (d.a||[]).forEach(ring=>{                    // 影響範圍（保全對象）
+    ((G.la || {})[no] || []).forEach(ring=>{     // 影響範圍（保全對象）
       L.polygon(ring.map(c=>[c[1],c[0]]), {pane:'townPane', color:col, weight:2, opacity:1,
         fillColor:col, fillOpacity:0.38})
         .bindTooltip(tip, {sticky:true}).addTo(landslideLayer);

@@ -394,6 +394,11 @@ def reforecast_slow():
     return _sub([sys.executable, 'reforecast.py'], 1500)
 
 
+def base_slow():
+    """官方基礎資料（base_data.py）：避難收容處所每天比對、村里人口每月更新、坡地災害影響範圍。"""
+    return _sub([sys.executable, 'base_data.py'], 900)
+
+
 def orog_slow():
     """迎風坡因子的影子驗證（orog.py）：每天 06 時後一次；只比較，不改預報。"""
     try:
@@ -406,7 +411,8 @@ def orog_slow():
 
 SLOW = (('歷史預報', hist_slow, 'hist_fc.py', ('archive/hist', 'archive/ens')), ('NCDR 測站日雨量', ncdr_slow, 'ncdr_obs.js', ('archive/ncdr',)),
         ('CODiS 逐站日雨量', codis_slow, 'codis_obs.py', ('archive/obs',)), ('再預報', reforecast_slow, 'reforecast.py', ()),
-        ('迎風坡因子', orog_slow, 'orog.py', ('archive/verify/orog.json',)))
+        ('迎風坡因子', orog_slow, 'orog.py', ('archive/verify/orog.json',)),
+        ('官方基礎資料', base_slow, 'base_data.py', ('archive/base', 'shelters.geojson', 'risk_vill.json', 'impact_geo.json', 'ask')))
 
 
 def slow_jobs():

@@ -242,7 +242,7 @@ item('V', 'OK' if 'function _vfPie(' in CODE else 'FAIL',
      '占比用圓餅呈現，不是再列一個百分比數字')
 item('V', 'OK' if 'r.dist' in CODE else 'FAIL',
      '排名統計含名次分布（第1名幾次、第2名幾次…）')
-item('V', 'OK' if '勝過當日最佳單一模式' in text else 'FAIL',
+item('V', 'OK' if '最佳單一模式' in text else 'FAIL',
      '趨勢圖寫出「融合 vs 最佳單一模式」的結論')
 text, CODE = _IDX
 

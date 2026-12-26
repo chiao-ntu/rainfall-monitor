@@ -1,11 +1,17 @@
-FORMOSA 2026-12-26 組體雨量圖折線與臺灣用語
-解壓縮後，把所有檔案一起拖到 repo 根目錄上傳。不需要動 .github。
+FORMOSA 2026-12-26（l）　災害潛勢範圍、收容所更新、村里風險、問 FORMOSA
 
-修改  index.html　— 各分署、鄉鎮市區組體雨量圖的 ETR2% 改為平滑曲線；放大圖的長條數字不再重疊、左軸刻度等距；用語修正
-修改  verify.html　— 用語修正；移除歷史資料蒐集進度
-修改  progress.py　— 蒐集進度只留後端紀錄
-修改  probe_api_latency.py　— 註解
-新增  test_tw_terms.py　— 測試：頁面與程式輸出的文字都用臺灣用語
-修改  test_etr_hourly.js　— 測試
-修改  test_wind_charts.js　— 測試
-修改  test_progress.py　— 測試
+上傳方式：把這包裡的檔案和資料夾（ask、line、archive）整批拖進儲存庫首頁一起上傳。不需要動 .github。
+上傳後第一個整點 23 分，GitHub 會自動抓 115 年影響範圍圖資（impact_geo.json）。在那之前，選單裡的四個影響範圍會顯示「圖資準備中」。
+
+修改　index.html　　　　　　　— 災害潛勢選單、村里風險圖層、右上角「問 FORMOSA」、收容所是否位於影響範圍
+修改　shelters.geojson　　　　— 避難收容處所 5,815 處（消防署現行版），清除 5 筆夾帶的姓名與電話
+修改　fetch_rainfall.py　　　　— 每次主排程多產出一份查詢摘要
+修改　probe_api_latency.py　　— 每天比對收容所、每月更新人口
+修改　convert_gis.py　　　　　— 修正多邊形被縮成一個點的錯誤
+修改　verify_html.py、audit_frontend.py、test_tw_terms.py　— 檢查清單跟上目前的程式
+新增　base_data.py　　　　　　— 官方基礎資料：收容所、村里人口、影響範圍、村里風險
+新增　brief.py、archive/brief.json　— 查詢摘要
+新增　ask.js、ask/　　　　　　— 問答引擎與查詢資料（網頁與 LINE 共用）
+新增　risk_vill.json　　　　　— 702 個有坡地災害潛勢的村里
+新增　line/　　　　　　　　　— LINE 問答程式與設定步驟（README.md）；要用 LINE 時才需要設定
+新增　test_ask.js、test_base_data.py、test_hazard_ui.js　— 測試

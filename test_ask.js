@@ -1,0 +1,71 @@
+// 問 FORMOSA（ask.js）與 LINE 收發（line/worker.js）：地點、時間、數字來源、簽章、允許名單、與網頁同一份引擎
+const fs = require('fs'), path = require('path'), crypto = require('crypto'), vm = require('vm');
+let n = 0, bad = 0; const ok = (c, m)=>{ n++; if(!c){ bad++; console.log('✗', m); } };
+const A = require('./ask.js');
+const day = (v, lo, hi)=>[v, lo, hi], T = {};
+const idx = JSON.parse(fs.readFileSync('ask/index.json'));
+Object.keys(idx).forEach(c=>idx[c][1].forEach(t=>{ T[c + t] = [Array.from({length:10}, (_, i)=>day(i, i ? i - 1 : 0, i + 5)), 3, 20, {'24h':[10, 20, 30], '72h':[10, 20, 30], '7d':[10, 20, 30]}, 300, [1, 0], [0, [0, 0, 0, 0, 1, 0, 0, 0], [0, 0, 0, 0], [1, 1, 1, 1]]]; }));
+const k = '宜蘭縣南澳鄉';
+T[k] = [[day(26, 5, 60), ...Array.from({length:9}, (_, i)=>day(10 * (i + 1), 5, 20 * (i + 1)))], 31, 60, {'24h':[60, 80, 120], '72h':[70, 95, 140], '7d':[70, 95, 150]}, 400, [9, 2], [30, [4, 6, 12, 4, 1, 2, 3, 4], [1, 2, 6, 2], [6, 9, 24, 8]]];
+const B = ()=>({at:'2026-12-26T12:23', base:'2026-12-26', t:T, df:[['r', k + '澳花村', '宜縣DF001'], ['y', '花蓮縣秀林鄉和平村', '花縣DF002']], ll:[], hw:{'宜蘭縣':['豪雨', '2026-12-27T06:00']}, ow:{}, ty:[], top:[[31, '南澳', k]]});
+let now10 = null;
+const load = async f=>f === 'archive/brief.json' ? B() : f === 'formosa_now.json' ? (now10 || Promise.reject(new Error('404'))) : JSON.parse(fs.readFileSync(f));
+const Q = (q, last, at = '2026-12-26T13:30')=>A.ask(q, load, last, at);
+const L = (c, t)=>({c, t});
+(async()=>{
+  // 地點
+  const P = q=>A.places(A.norm(q), idx).map(p=>p.c + p.t).join();
+  [['台北市信義區', '臺北市信義區'], ['花蓮未來三天', '花蓮縣'], ['花蓮市', '花蓮縣花蓮市'], ['南澳', k], ['阿里山', '嘉義縣阿里山鄉'], ['新竹市東區', '新竹市東區'], ['基隆中正區', '基隆市中正區'], ['中正區', '基隆市中正區,臺北市中正區'], ['南投信義', '南投縣信義鄉'], ['我想吃飯', '']]
+    .forEach(([q, w])=>ok(P(q).split(',').sort().join() === w.split(',').sort().join(), `地點「${q}」→ ${P(q)}，應為 ${w}`));
+  let all = 0; Object.keys(idx).forEach(c=>idx[c][1].forEach(t=>{ if(P(c + t) !== c + t) all++; })); ok(all === 0, `368 個鄉鎮市區寫全名都要找對（錯 ${all}）`);
+  for(const q of ['新竹 明天', '嘉義會下雨嗎', '大安區']){ const r = await Q(q, L('臺東縣', '')); ok(r.topic === 'which' && r.more.length === 2, `${q} 要反問，不可沿用上一個地點`); }
+  // 時間（2026-12-26 是星期六）
+  const W = (q, d = '2026-12-26')=>{ const w = A.when(A.norm(q), '2026-12-26', d); return w.far ? 'far' : w.a + '-' + w.b; };
+  [['明天', '1-1'], ['後天', '2-2'], ['大後天', '3-3'], ['未來三天', '0-2'], ['5天', '0-4'], ['一週', '0-6'], ['這週末', '0-1'], ['下週一', '2-2'], ['下週', '2-8'], ['12/31', '5-5'], ['1月3日', '8-8'], ['週三', '4-4'], ['3/1', 'far']].forEach(([q, w])=>ok(W(q) === w, `時間「${q}」→ ${W(q)}，應為 ${w}`));
+  ok(W('明天', '2026-12-27') === '2-2', '跨過午夜、資料還沒更新時，「明天」要往後推一天');
+  // 今天全天＝已觀測＋之後的預報：13:30 → 已過 14 小時；第 3 段剩 4/6
+  let r = await Q('南澳今天雨量'); const rest = Math.round((12 * 4 / 6 + 4) * 10) / 10;
+  ok(r.text.includes(`全天約 ${Math.round(30 + rest)} 毫米（已下 30，之後約 6–24）`), '今天全天：' + r.text);
+  now10 = {at:'2026-12-26T13:23', date:'2026-12-26', seg:2, t:{[k]:[24, 24, 0, 0]}};
+  r = await Q('南澳今天雨量'); ok(r.text.includes('全天約 46 毫米'), '目前這一段要換成每 10 分鐘更新的值：再下 24×4/6：' + r.text);
+  ok(!(await Q('南澳今天雨量', null, '2026-12-26T15:30')).text.includes('全天約 46'), '超過 75 分鐘沒更新就不採用'); now10 = null;
+  // 內容
+  r = await Q('南澳明天會下多少雨'); ok(/12\/27（日） 10 毫米（5–20）/.test(r.text) && r.text.includes('資料時間 12/26 12:23'), r.text);
+  const r2 = await Q('那後天呢', r.place); ok(r2.place.t === '南澳鄉' && r2.text.includes('12/28'), '可以接著問同一個地方');
+  r = await Q('南澳土石流警戒'); ok(r.text.includes('紅色 1 處') && r.text.includes('60–120%') && r.text.includes('依當地公所'), r.text);
+  r = await Q('全臺土石流警戒'); ok(r.text.includes('紅色 1 處、黃色 1 處'), r.text);
+  r = await Q('有什麼特報'); ok(r.text.includes('豪雨特報：宜蘭縣'), r.text);
+  r = await Q('有颱風嗎'); ok(r.text.includes('沒有'), r.text);
+  r = await Q('蘇澳朝陽里收容所'); ok(r.text.includes('朝陽社區活動中心') && r.text.includes('以當地公所公布為準'), r.text);
+  r = await Q('哪裡風險最高'); ok(/1\. .+[村里]　\d/.test(r.text), r.text);
+  ok(!/風險/.test((await Q('臺東縣風險最高的村里')).more.join()), '建議問題不可重複目前的主題');
+  r = await Q('我想吃飯'); ok(r.topic === 'help', '看不懂就說明可以問什麼');
+  // 所有收容所回答都不帶個資（管理人姓名、電話）
+  const raw = fs.readdirSync('ask').map(f=>fs.readFileSync('ask/' + f, 'utf8')).join(''); ok(!/09\d{2}-?\d{6}|管理人/.test(raw), '查詢資料不可含管理人姓名、電話');
+  // LINE：與網頁同一份引擎
+  const src = fs.readFileSync('line/worker.js', 'utf8'); ok(src === require('./line/build.js'), 'line/worker.js 與 ask.js 不同步，請執行 node line/build.js');
+  const sent = [], hits = [];
+  const env = {LINE_SECRET:'s3cret', LINE_TOKEN:'tok', SITE:'https://x.test/site/', ALLOW:'Uok, Cgrp'};
+  const RealDate = Date, FD = class extends RealDate{ constructor(...a){ super(...(a.length ? a : [RealDate.parse('2026-12-26T13:30:00+08:00')])); } static now(){ return RealDate.parse('2026-12-26T13:30:00+08:00'); } };
+  const ctx = {crypto:crypto.webcrypto, TextEncoder, atob, Uint8Array, URL, Response, Request, Map, Date:FD, console:{log(){}}, module:{exports:{}}, fetch:async (u, o)=>{
+    u = String(u); if(u.includes('api.line.me')){ sent.push([o.headers.authorization, JSON.parse(o.body)]); return new Response('{}'); }
+    hits.push(u); const f = u.replace(env.SITE, ''); try{ return new Response(JSON.stringify(await load(f))); }catch(e){ return new Response('', {status:404}); } }};
+  vm.runInNewContext(src.replace('export default', 'this.W ='), ctx);
+  const post = async (events, sig)=>{ const body = JSON.stringify({events}); sent.length = 0;
+    return (await ctx.W.fetch(new Request('https://w.test/', {method:'POST', body, headers:{'x-line-signature':sig ?? crypto.createHmac('sha256', env.LINE_SECRET).update(body).digest('base64')}}), env)).status; };
+  const ev = (text, source, mention)=>({type:'message', replyToken:'r1', source, message:{type:'text', text, mention}});
+  const U = {type:'user', userId:'Uok'}, G = {type:'group', groupId:'Cgrp', userId:'Uother'};
+  ok(await post([ev('南澳明天', U)], 'AAAA') === 401 && !sent.length && await post([ev('南澳明天', U)], '%%%') === 401, '簽章不對一律拒絕');
+  ok(await post([ev('南澳明天', U)]) === 200 && sent[0][1].messages[0].text.includes('12/27（日） 10 毫米') && sent[0][0] === 'Bearer tok', '個人對話');
+  ok(sent[0][1].messages[0].quickReply.items.every(x=>x.action.label.length <= 20), '快速回覆標籤不超過 20 字');
+  await post([ev('那後天呢', U)]); ok(sent[0][1].messages[0].text.includes('12/28'), 'LINE 也能接著問');
+  hits.length = 0; await post([ev('南澳明天', {type:'user', userId:'Uno'})]); ok(sent[0][1].messages[0].text.includes('尚未開放') && sent[0][1].messages[0].text.includes('Uno') && !hits.length, '不在名單的人只看到代碼');
+  await post([ev('問題是明天會下雨嗎', G)]); ok(!sent.length, '群組裡的一般聊天不插話');
+  await post([ev('問 南澳明天', G)]); ok(sent.length === 1 && sent[0][1].messages[0].quickReply.items[0].action.text.startsWith('問 '), '群組：「問」開頭');
+  await post([ev('@FORMOSA 南澳明天', G, {mentionees:[{index:0, length:8, isSelf:true}]})]); ok(sent[0][1].messages[0].text.includes('南澳鄉'), '群組：提及帳號');
+  await post([ev('問 南澳明天', {type:'group', groupId:'Cno', userId:'Uok'})]); ok(sent[0][1].messages[0].text.includes('尚未開放'), '群組要另外列入名單');
+  await post([{type:'follow', replyToken:'x', source:U}]); ok(!sent.length, '其他事件不處理');
+  // 免費方案每次只有 10 毫秒運算時間
+  const T0 = process.cpuUsage(); for(let i = 0; i < 40; i++) await Q('哪裡風險最高'); const c = process.cpuUsage(T0); console.log(`風險查詢平均運算 ${((c.user + c.system) / 40e3).toFixed(1)} 毫秒`);
+  console.log(`${n - bad}/${n} 通過`); process.exit(bad ? 1 : 0);
+})();

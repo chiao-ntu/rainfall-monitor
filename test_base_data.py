@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""官方基礎資料、查詢摘要：幾何不可縮成一點、座標轉換、個資不外流、百分等級、摘要數字與 data.json 一致。執行：python3 test_base_data.py"""
+import io
+import json
+import math
+import os
+import re
+import struct
+import sys
+import tempfile
+import zipfile
+
+import base_data as B
+import brief
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+n = bad = 0
+
+
+def ok(c, m):
+    global n, bad
+    n += 1
+    if not c:
+        bad += 1
+        print('✗', m)
+
+
+# 1. 封閉環簡化：2026-12-26 查出所有影響範圍都被縮成一個點，因此從沒畫出來過
+circ = [(121 + .002 * math.cos(i * math.pi / 60), 23 + .002 * math.sin(i * math.pi / 60)) for i in range(120)]
+circ.append(circ[0])
+for tol in (.00003, .0002, .0008):
+    q = B.simplify(circ, tol)
+    ok(len(q) >= 4 and q[0] == q[-1] and B.area(q) > .5 * B.area(circ), f'封閉環簡化（公差 {tol}）剩 {len(q)} 點')
+ok(B.simplify([(0, 0), (1, 0.0001), (2, 0), (3, 1), (4, 0)], .01) == [(0, 0), (2, 0), (3, 1), (4, 0)], '折線簡化')
+
+
+def empty(r):
+    return len({(round(p[0], 6), round(p[1], 6)) for p in r}) < 3 or B.area(r) <= 0
+
+
+#    任何圖層的多邊形都不可以是一個點
+def rings(o):
+    if isinstance(o, list) and o and isinstance(o[0], list) and o[0] and isinstance(o[0][0], (int, float)) and len(o) > 1:
+        yield o
+    elif isinstance(o, (list, dict)):
+        for x in (o.values() if isinstance(o, dict) else o):
+            yield from rings(x)
+
+
+for f in ('risk_vill.json', 'impact_geo.json'):
+    if os.path.exists(os.path.join(HERE, f)):
+        d = B.rd(f)
+        G = [[r for r in v['p']] for v in d['v']] if 'v' in d else [R for k in ('df', 'la', 'lp', 'ws') for R in d[k].values()]
+        e = sum(empty(r) for R in G for r in R)
+        ok(e == 0 and len(G) > 600, f'{f}：{e} 個多邊形沒有面積')
+ok('from base_data import simplify' in open('convert_gis.py', encoding='utf-8').read(), 'convert_gis.py 要用修正後的簡化')
+
+# 2. TWD97 二度分帶反算：中央子午線與對稱性，並用正算驗證
+x, y = B.tm2(250000, 2655023.0)
+ok(abs(x - 121) < 1e-9 and 23.9 < y < 24.1, f'中央子午線 {x},{y}')
+a, b = B.tm2(300000, 2700000), B.tm2(200000, 2700000)
+ok(abs((a[0] - 121) + (b[0] - 121)) < 1e-9 and abs(a[1] - b[1]) < 1e-9, '左右對稱')
+
+
+# 3. SHP 讀取與影響範圍重建（合成檔）
+def shp(recs, name='X'):
+    body, dbf = b'', b''
+    for i, (no, ring) in enumerate(recs):
+        c = struct.pack('<i4d2i1i', 5, 0, 0, 0, 0, 1, len(ring), 0) + b''.join(struct.pack('<2d', *p) for p in ring)
+        body += struct.pack('>2i', i + 1, len(c) // 2) + c
+        dbf += b' ' + no.encode('utf-8').ljust(20)
+    head = struct.pack('<4B', 3, 0, 0, 0) + struct.pack('<IHH', len(recs), 65, 21) + b'\0' * 20 + b'DebrisNo'.ljust(11, b'\0') + b'C' + b'\0' * 4 + bytes([20]) + b'\0' * 15 + b'\r'
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, 'w') as f:
+        f.writestr(name + '.shp', b'\0' * 100 + body)
+        f.writestr(name + '.dbf', head + dbf)
+        f.writestr(name + '.prj', 'PROJCS["TWD97"]')
+    return z.getvalue()
+
+
+R = [(250000 + 100 * math.cos(i * math.pi / 30), 2655000 + 100 * math.sin(i * math.pi / 30)) for i in range(60)]
+R.append(R[0])
+raw = shp([(f'測試DF{i:03d}', R) for i in range(5)])
+g = B.boundaries(lambda u: raw, {'df': ('J73', 1, 5, .00003)})['df']
+w = (max(p[0] for p in g['測試DF000'][0]) - min(p[0] for p in g['測試DF000'][0])) * 111320 * math.cos(math.radians(24))
+ok(len(g) == 5 and abs(w - 200) < 3, f'影響範圍寬度應為 200 公尺，得到 {w:.1f}')
+try:
+    B.boundaries(lambda u: raw, {'df': ('J73', 1, 6, .00003)})
+    ok(False, '筆數不足要拒絕')
+except RuntimeError:
+    ok(True, '')
+
+# 4. 收容所：個資不外流、座標要落在資料自己寫的鄉鎮市區
+txt = '\ufeff序號,縣市及鄉鎮市區,村里,避難收容處所地址,經度,緯度,避難收容處所名稱,預計收容村里,預計收容人數,適用災害類別,管理人姓名,管理人電話,室內,室外,適合避難弱者安置\n' \
+      '1,宜蘭縣蘇澳鎮,朝陽里,朝陽路40號,121.81,24.46,測試活動中心,朝陽里,72,"水災,土石流",王小明,0912345678,是,否,是\n' \
+      '2,宜蘭縣蘇澳鎮,朝陽里,某路1號,120.3,23.0,座標錯誤中心,朝陽里,50,水災,李小華,03-9999999,是,否,否\n'
+F, X = B.parse_shelters(txt)
+ok(len(F) == 1 and len(X) == 1 and F[0]['properties']['cap'] == 72, f'座標規則：上圖 {len(F)}、待確認 {len(X)}')
+ok([B.clean_vil(x) for x in ('甲乙里3-19鄰里長手機0900-123456', '甲乙村丙丁戊村長0900-123456己庚村', '甲乙村村長丙丁戊0900123456己庚村', '甲乙里 警衛:丙丁戊0900123456', '中正里 和平里 共2里')] == ['甲乙里', '甲乙村、己庚村', '甲乙村、己庚村', '甲乙里', '中正里 和平里 共2里'], '村里欄裡的姓名、電話要清掉')
+ok(not re.search('王小明|李小華|0912|9999999', json.dumps([F, X], ensure_ascii=False)), '管理人姓名、電話不可保留')
+S = B.rd('shelters.geojson')['features']
+W = json.dumps([f['properties'] for f in S], ensure_ascii=False)
+ok(not re.search(r'管理人|09\d{2}-?\d{3}-?\d{3}', W) and len(S) > 5000, 'shelters.geojson 不含個資且數量合理')
+
+# 5. 百分等級、保全戶級距
+ok(B.rank([1, 2, 3]) == [0, .5, 1] and B.rank([1, None, 1]) == [.5, .5, .5], '百分等級')
+V = B.rd('risk_vill.json')['v']
+ok(all((v['E'] > 0) == (v['hh'] > 0) and 0 <= v['E'] <= 1 and 0 <= v['V'] <= 1 for v in V) and len(V) > 600, '沒有保全戶的村里暴露度為 0')
+ok([(v['c'], v['t'], v['v'], v['hh'], v['E'], v['V']) for v in V] == [(v['c'], v['t'], v['v'], v['hh'], v['E'], v['V']) for v in B.rd('ask/risk.json')['v']], '地圖與助理的村里風險同一份')
+
+# 6. 查詢摘要與 data.json 一致
+D = B.rd('data.json')
+b = brief.build(D)
+ok(len(b['t']) == len(D['townships']) == 368, f"摘要 {len(b['t'])} 個鄉鎮市區")
+for t in D['townships']:
+    r = b['t'][t['county'] + t['township']]
+    if abs(r[0][1][0] - sum(x or 0 for x in t['qpf_blend'][4:8])) > .06 or r[6][1] != t['qpf_blend'][:8]:
+        ok(False, t['county'] + t['township'] + ' 雨量不一致')
+        break
+else:
+    ok(True, '')
+p = os.path.join(tempfile.mkdtemp(), 'b.json')
+brief.write(D, p)
+ok(os.path.getsize(p) < 150e3, f'摘要 {os.path.getsize(p) / 1e3:.0f} KB')
+idx = B.rd('ask/index.json')
+ok(len(idx) == 22 and sum(len(v[1]) for v in idx.values()) == 368 and all(os.path.exists(f'ask/{v[0]}.json') for v in idx.values()), '查詢索引涵蓋 22 縣市、368 鄉鎮市區')
+
+print(f'{n - bad}/{n} 通過')
+sys.exit(1 if bad else 0)
