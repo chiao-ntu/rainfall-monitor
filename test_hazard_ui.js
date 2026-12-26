@@ -12,7 +12,7 @@ ok(/'0'/.test(fn('_riskScore')) && /haz-risk/.test(s) && /if\(_haz\.risk \|\| _h
 ok(/_haz\.geo/.test(fn('renderDebrisLayer')) && /G\.la/.test(fn('renderLandslideLayer')) && /G\.lp/.test(fn('renderLandslideLayer')), '警戒圖層的影響範圍改讀 impact_geo.json');
 ok(!/_debrisGeo\.affect\b(?!\s*\|\|\s*\{\};\s*\/\/舊)/.test(fn('renderDebrisLayer')), '不再使用縮成一點的舊多邊形');
 // 選單標籤 ↔ 圖層
-const mk = haz=>new Function('_haz', 'showDebris', 'showLandslide', 'showDisaster', s.match(/const HAZ_POLY = [\s\S]*?const RISK_PAL[^\n]*\n/)[0] + s.match(/const HAZ_SWCB = [^\n]*\n/)[0] + fn('_hazMenuHtml') + fn('_hazLegendHtml') + '; const _hazAny = ()=>true; return [_hazMenuHtml(), _hazLegendHtml(), HAZ_POLY, HAZ_TILE, RISK_PAL];')(haz, true, false, false);
+const mk = haz=>new Function('_haz', 'showDebris', 'showLandslide', 'showDisaster', s.match(/const HAZ_POLY = [\s\S]*?const RISK_PAL[^\n]*\n/)[0] + s.match(/const HAZ_SWCB = [^\n]*\n/)[0] + fn('_hazSwatch') + fn('_hazMenuHtml') + fn('_hazLegendHtml') + '; const _hazAny = ()=>true; return [_hazMenuHtml(), _hazLegendHtml(), HAZ_POLY, HAZ_TILE, RISK_PAL];')(haz, true, false, false);
 const m = mk({on:{df:true, sens:true}, flood:'500', risk:''}), m2 = mk({on:{}, flood:'', risk:'72h', geo:{df:{}, ws:{}}});
 ['土石流警戒', '大規模崩塌警戒', '二次災害高風險區', '土石流影響範圍', '大規模崩塌影響範圍', '山崩與地滑地質敏感區', '順向坡', '500 毫米', '未來 72 小時'].forEach(t=>ok(m[0].includes(t), '選單缺「' + t + '」'));
 const sec = m[0].slice(m[0].indexOf('水保署'), m[0].indexOf('坡地地質潛勢'));
@@ -20,6 +20,11 @@ ok(['土石流警戒', '大規模崩塌警戒', '二次災害高風險區', '土
 ok(['bDebris', 'bLandslide', 'bDisaster'].every(b=>new RegExp('id="' + b + '"[^>]*display:none').test(s)), '原本三顆按鈕已收進選單');
 ok(m[1].includes('土石流影響範圍') && m[1].includes('500 毫米') && m2[1].includes('未來 72 小時'), '圖例');
 ok((m2[0].match(/（圖資建立中）/g) || []).length === 2 && (mk({on:{}, flood:'', risk:'', noGeo:true})[0].match(/（圖資建立中）/g) || []).length === 4, '沒有圖資的項目要在選單上直接寫明，不讓人勾了沒反應');
+// 四種坡地範圍要分得出來：土石流與大崩色相不同；影響範圍實線填滿、集水區與潛勢區虛線
+{ const Z = m[2], hue = h=>{ const [r, g, b] = [1, 3, 5].map(i=>parseInt(h.slice(i, i + 2), 16) / 255), M = Math.max(r, g, b), d = M - Math.min(r, g, b); return 60 * (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4); }, gap = Math.abs(hue(Z.df[1]) - hue(Z.la[1]));
+  ok(Math.min(gap, 360 - gap) > 90 && Z.df[1] === Z.ws[1] && Z.la[1] === Z.lp[1], '同一種災害同色相，兩種災害色相差 90 度以上');
+  ok(['df', 'la'].every(k=>Z[k][2] >= .8 && !Z[k][4]) && ['ws', 'lp'].every(k=>Z[k][2] <= .12 && Z[k][4]), '影響範圍填滿、來源區只畫虛線外框'); }
+ok(m[1].includes('stroke-dasharray') === false && mk({on:{ws:true}, flood:'', risk:''})[1].includes('stroke-dasharray'), '圖例的樣本與地圖畫法相同');
 // 淹水：藍色五級、由淺到深、右下角色條，地圖上不留文字
 const FP = new Function(s.match(/const FLOOD_PAL = [^\n]*/)[0] + '\nreturn FLOOD_PAL;')(), blue = h=>{ const [r, g, b] = [1, 3, 5].map(i=>parseInt(h.slice(i, i + 2), 16)); return b > g && g > r; };
 ok(FP.length === 5 && FP.every(x=>blue(x[1])) && /淹水深度（公尺）/.test(fn('renderLegend')) && /FLOOD_PAL/.test(fn('renderLegend')), '淹水深度改用藍色色條');

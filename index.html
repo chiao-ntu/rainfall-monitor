@@ -206,6 +206,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
 .interp-crisp{image-rendering:auto;}
 #map.haz-risk .interp-crisp,#map.haz-tip-on .town-tip{visibility:hidden}
 .flood-img{filter:url(#floodBlue)}
+.haz-brown img{filter:url(#hazBrown)}
 </style>
 </head>
 <body>
@@ -1403,7 +1404,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-26T06:30Z';
+const FORMOSA_BUILD = '2026-12-26T14:30Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -2817,8 +2818,10 @@ function _ar6LegendHtml(){
 //   坡地地質：地質調查及礦業管理中心山崩雲圖磚；淹水潛勢：水利署第三代淹水潛勢圖 WMS。兩者都直接取用官方服務，不另存
 //   村里風險：risk_vill.json（暴露度、脆弱度）× 後端算好的 ETR2% 範圍（t.etr_rng）；計算在 ask.js 的 score()，與查詢助理同一支
 // ══════════════════════════════════════════════════════════
-const HAZ_POLY = {df:['土石流影響範圍', '#ff8a3c', .42], la:['大規模崩塌影響範圍', '#ff4d6d', .4], lp:['大規模崩塌潛勢區', '#c9803a', .28], ws:['土石流潛勢溪流集水區', '#d8b46a', .16]};
-const HAZ_TILE = {sens:['山崩與地滑地質敏感區', 'SensitiveArea', '#ff0000'], dip:['順向坡', 'cgs_Dislope', '#63d13e'], roc:['岩體滑動潛勢', 'EGMS_06', '#ff0000'],
+//  兩層區分：色相分災害別（土石流＝橘、大規模崩塌＝紫），畫法分角色（影響範圍＝實線＋填滿，會受影響的地方；集水區、潛勢區＝虛線外框，來源區）。
+//  外圍加白邊，疊在雨量的青、綠、黃、紅、洋紅任何一級上都分得出來。[名稱, 填色, 填色濃度, 線色, 虛線]
+const HAZ_POLY = {df:['土石流影響範圍', '#ff7a00', .9, '#7a2c00', ''], la:['大規模崩塌影響範圍', '#7c3aed', .82, '#35107a', ''], lp:['大規模崩塌潛勢區', '#7c3aed', .1, '#6d28d9', '7 5'], ws:['土石流潛勢溪流集水區', '#ff7a00', .07, '#c2510a', '7 5']};
+const HAZ_TILE = {sens:['山崩與地滑地質敏感區', 'SensitiveArea', '#8a5a2b'], dip:['順向坡', 'cgs_Dislope', '#63d13e'], roc:['岩體滑動潛勢', 'EGMS_06', '#ff0000'],
   fal:['落石潛勢', 'EGMS_07', ''], deb:['岩屑崩滑潛勢', 'EGMS_08', '']};
 const HAZ_FLOOD = ['200', '350', '500', '650'];
 const HAZ_RISK = [['0', '平時（暴露度 × 脆弱度）'], ['24h', '未來 24 小時'], ['72h', '未來 72 小時'], ['7d', '未來 7 天']];
@@ -2829,7 +2832,7 @@ const _hazAny = ()=>!!(_haz.flood || _haz.risk || Object.values(_haz.on).some(Bo
 function _hazBtn(){ const b = document.getElementById('bAr6'); if(b) b.classList.toggle('on', _hazAny() || Object.values(_ar6.on).some(Boolean)); }
 async function _hazSwcb(k){ await HAZ_SWCB[k][2](); _hazBtn(); }
 function _hazMenuHtml(){
-  const ck = (o, none)=>Object.entries(o).map(([k, v])=>{ const no = none && none(k); return `<label class="dd-it"${no ? ' style="opacity:.45"' : ''}><input type="checkbox" ${no ? 'disabled' : _haz.on[k] ? 'checked' : ''} onchange="_hazSet('${k}', this.checked)">${v[0]}${no ? '（圖資建立中）' : ''}</label>`; }).join('');
+  const ck = (o, none)=>Object.entries(o).map(([k, v])=>{ const no = none && none(k); return `<label class="dd-it"${no ? ' style="opacity:.45"' : ''}><input type="checkbox" ${no ? 'disabled' : _haz.on[k] ? 'checked' : ''} onchange="_hazSet('${k}', this.checked)">${o === HAZ_POLY && !no ? _hazSwatch(k) : ''}${v[0]}${no ? '（圖資建立中）' : ''}</label>`; }).join('');
   const sw = Object.entries(HAZ_SWCB).map(([k, v])=>`<label class="dd-it"><input type="checkbox" ${v[1]() ? 'checked' : ''} onchange="_hazSwcb('${k}')">${v[0]}</label>`).join('');
   const rd = (n, cur, list)=>[['', '不顯示'], ...list].map(([k, v])=>`<label class="dd-it"><input type="radio" name="${n}" ${cur === k ? 'checked' : ''} onchange="_hazPick('${n}', '${k}')">${v}</label>`).join('');
   return `<div class="dd-h">水保署</div>${sw}${ck(HAZ_POLY, k=>_haz.noGeo || (_haz.geo && !_haz.geo[k]))}<div class="dd-h">坡地地質潛勢（地礦中心）</div>${ck(HAZ_TILE)}`
@@ -2869,7 +2872,8 @@ async function renderHazLayer(){
   map.getPane('hazPane').style.zIndex = _haz.risk || _haz.flood ? 394 : 397;     // 平常在鄉鎮著色之上；顯示風險、淹水時墊在下面，官方警戒的標示才不會被蓋住
   const want = {};
   Object.keys(HAZ_TILE).forEach(k=>{ if(_haz.on[k]) want[k] = ()=>_hazTile(L.tileLayer(`https://landslide.geologycloud.tw/jlwmts/jetlink/${HAZ_TILE[k][1]}/GoogleMapsCompatible/{z}/{x}/{y}.png`,
-    {pane:'hazPane', opacity:.6, maxNativeZoom:16, attribution:'地質調查及礦業管理中心'}), '地礦中心'); });
+    {pane:'hazPane', opacity:k === 'sens' ? .75 : .6, maxNativeZoom:16, className:k === 'sens' ? 'haz-brown' : '', attribution:'地質調查及礦業管理中心'}), '地礦中心'); });
+  if(_haz.on.sens) _hazBrown();
   if(_haz.flood) want['f' + _haz.flood] = ()=>_floodLayer(_haz.flood);
   try{
     if(Object.keys(HAZ_POLY).some(k=>_haz.on[k])) await _hazLoad('geo', 'impact_geo.json', '影響範圍圖資');
@@ -2881,7 +2885,7 @@ async function renderHazLayer(){
     setTimeout(()=>_setOverlayMsg(''), 6000);
   }
   if(gen !== _haz.gen) return;
-  if(_haz.geo) Object.keys(HAZ_POLY).forEach(k=>{ if(_haz.on[k] && !_haz.geo[k]){ _haz.on[k] = false; _setOverlayMsg(`${HAZ_POLY[k][0]}的圖資還沒建立`); setTimeout(()=>_setOverlayMsg(''), 6000); } if(_haz.on[k]) want[k] = ()=>_hazPoly(Object.entries(_haz.geo[k] || {}).map(([no, R])=>({R, no, k, c:HAZ_POLY[k][1], o:HAZ_POLY[k][2]}))); });
+  if(_haz.geo) Object.keys(HAZ_POLY).forEach(k=>{ if(_haz.on[k] && !_haz.geo[k]){ _haz.on[k] = false; _setOverlayMsg(`${HAZ_POLY[k][0]}的圖資還沒建立`); setTimeout(()=>_setOverlayMsg(''), 6000); } if(_haz.on[k]) want[k] = ()=>_hazPoly(Object.entries(_haz.geo[k] || {}).map(([no, R])=>({R, no, k}))); });
   if(_haz.flood) want.rland = ()=>_hazPoly([], true);
   if(_haz.risk && _haz.vill) want['r' + _haz.risk] = ()=>_hazPoly(_haz.vill.v.filter(v=>v.hh > 0).map(v=>{ const x = _riskScore(v, _haz.risk); return {R:v.p, v, x, k:'risk', c:RISK_PAL[_riskCls(x)], o:1}; }), true);
   Object.keys(L0).forEach(k=>{ if(!want[k] || k[0] === 'r'){ try{ map.removeLayer(L0[k]); }catch(e){} delete L0[k]; } });
@@ -2893,6 +2897,13 @@ async function renderHazLayer(){
 //  由 #floodBlue 濾鏡換成藍色五級、去掉文字；濾鏡只改顯示顏色，分級與範圍照官方原圖。
 const FLOOD_PAL = [['0.3–0.5', '#b9dbf8'], ['0.5–1', '#7cb9ee'], ['1–2', '#3d8bd6'], ['2–3', '#1a57ab'], ['> 3', '#0a2a66']];      // 官方五級：由淺到深
 const FLOOD_WMS = 'https://maps.wra.gov.tw/arcgis/services/WMS/GIC_WMS/MapServer/WMSServer';
+//  紅色 → 棕色，其他顏色與透明處不動
+function _hazBrown(){
+  if(document.getElementById('hazBrown')) return;
+  const d = document.createElement('div');
+  d.innerHTML = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="hazBrown" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 .54  0 0 0 0 .35  0 0 0 0 .17  1.4 -.7 -.7 0 0"/></filter></svg>';
+  document.body.appendChild(d.firstChild);
+}
 function _floodFilter(){
   if(document.getElementById('floodBlue')) return;
   const hx = (c, i)=>(parseInt(c.slice(1 + i * 2, 3 + i * 2), 16) / 255).toFixed(4);
@@ -2932,7 +2943,14 @@ function _hazPoly(items, land){
   const rend = _haz.rend || (_haz.rend = L.canvas({pane:'hazPane', padding:.3})), g = L.layerGroup();
   const back = [];                                                      // 底色、村里風險墊在影響範圍的線下面
   if(land) TOWN_GEO.features.forEach(f=>{ const G = f.geometry; const q = L.polygon((G.type === 'Polygon' ? [G.coordinates] : G.coordinates).map(p=>[p[0].map(c=>[c[1], c[0]])]), {renderer:rend, pane:'hazPane', interactive:false, stroke:false, fillColor:'#ffffff', fillOpacity:1}).addTo(g); back.push(q); });
-  items.forEach(i=>i.R.forEach(r=>{ const q = L.polygon(r.map(c=>[c[1], c[0]]), {renderer:rend, pane:'hazPane', interactive:false, color:i.k === 'risk' ? '#8a6a4a' : i.c, weight:i.k === 'risk' ? .4 : map.getZoom() < 10 ? 2.2 : 1.4, fillColor:i.c, fillOpacity:i.o}).addTo(g); if(i.k === 'risk') back.unshift(q); }));
+  const far = map.getZoom() < 10;
+  items.forEach(i=>i.R.forEach(r=>{
+    const P = r.map(c=>[c[1], c[0]]), base = {renderer:rend, pane:'hazPane', interactive:false};
+    if(i.k === 'risk'){ back.unshift(L.polygon(P, {...base, color:'#8a6a4a', weight:.4, fillColor:i.c, fillOpacity:i.o}).addTo(g)); return; }
+    const [, c, o, line, dash] = HAZ_POLY[i.k];
+    L.polygon(P, {...base, color:'#fff', weight:dash ? 3.4 : 3.8, opacity:far ? .55 : .9, fill:false}).addTo(g);
+    L.polygon(P, {...base, color:far && !dash ? c : line, weight:far ? 2 : dash ? 1.7 : 1.6, dashArray:far ? null : dash || null, fillColor:c, fillOpacity:o}).addTo(g);
+  }));
   g.on('add', ()=>back.forEach(q=>q.bringToBack()));
   g._items = items.map(i=>({...i, b:i.R.reduce((q, r)=>r.reduce((p, c)=>[Math.min(p[0], c[0]), Math.min(p[1], c[1]), Math.max(p[2], c[0]), Math.max(p[3], c[1])], q), [999, 99, -999, -99])}));
   return g;
@@ -2959,10 +2977,14 @@ function _hazMove(ev){
   if(!_haz.tip){ _haz.tip = L.tooltip({direction:'top', opacity:.95, offset:[0, -14], className:'road-tip'}); _haz.tip.setContent(rows.join('<br>')).setLatLng(ev.latlng); map.openTooltip(_haz.tip); }
   else _haz.tip.setContent(rows.join('<br>')).setLatLng(ev.latlng);
 }
+function _hazSwatch(k){
+  const [, c, o, line, dash] = HAZ_POLY[k];
+  return `<svg width="20" height="12" style="margin-right:6px;vertical-align:-2px" aria-hidden="true"><rect x="1" y="1" width="18" height="10" fill="#fff"/><rect x="1.5" y="1.5" width="17" height="9" fill="${c}" fill-opacity="${o}" stroke="${line}" stroke-width="1.6"${dash ? ' stroke-dasharray="4 2.4"' : ''}/></svg>`;
+}
 function _hazLegendHtml(){
   if(!_hazAny()) return '';
   const sw = (c, o)=>`<span style="display:inline-block;width:16px;height:10px;background:${c};opacity:${o || .8};border:1px solid #6a7a8a;margin-right:6px;vertical-align:-1px"></span>`, H = [];
-  const A = Object.keys(HAZ_POLY).filter(k=>_haz.on[k]).map(k=>`<div>${sw(HAZ_POLY[k][1])}${HAZ_POLY[k][0]}</div>`)
+  const A = Object.keys(HAZ_POLY).filter(k=>_haz.on[k]).map(k=>`<div>${_hazSwatch(k)}${HAZ_POLY[k][0]}</div>`)
     .concat(Object.keys(HAZ_TILE).filter(k=>_haz.on[k]).map(k=>`<div>${HAZ_TILE[k][2] ? sw(HAZ_TILE[k][2]) : ''}${HAZ_TILE[k][0]}</div>`));
   if(A.length) H.push(`<div style="font-weight:700;margin-bottom:2px">坡地災害潛勢</div>${A.join('')}`);
   if(_haz.flood) H.push(`<div style="font-weight:700;margin-bottom:2px">淹水潛勢</div><div>24 小時降雨 ${_haz.flood} 毫米時的模擬淹水範圍與深度</div>`);
@@ -2986,7 +3008,7 @@ function askToggle(){
   const e = document.getElementById('ask'), on = e.classList.toggle('on');
   document.getElementById('bAsk').classList.toggle('on', on);
   if(!on) return;
-  if(!document.getElementById('ask-log').children.length) _askLib().then(()=>_askSay(AskFormosa.greet())).catch(()=>_askSay('我是 FORMOSA。'));
+  if(!document.getElementById('ask-log').children.length) _askLib().then(()=>{ if(!document.getElementById('ask-log').children.length) _askSay(AskFormosa.greet()); }).catch(()=>_askSay('我是 FORMOSA。'));      // 還沒載入完就先發問時，不再補打招呼
   document.getElementById('ask-in').focus();
 }
 //  回答提到雨量、ETR2%、風、氣溫、浪高時，附上右側既有的同一張圖（同一支繪圖程式，畫在對話裡）
@@ -3023,7 +3045,7 @@ function _askSay(text, more, me, place, chart, win){
   log.appendChild(p);
   if(chart && place) _askChart(chart, place, win);
   const B = (more || []).map(m=>[m, ()=>askSend(m)]);
-  if(place && place.t) B.unshift(['在地圖上看', ()=>{ focusTownship(place.c, place.t); if(innerWidth < 700) askToggle(); }]);
+  if(place && place.t) B.unshift(['在地圖上看', ()=>{ focusTownship(place.c, place.t); if(innerWidth < 700 || (innerWidth <= 1000 && document.body.classList.contains('ui2'))) askToggle(); }]);
   if(B.length){ const d = document.createElement('div'); B.forEach(([t, f])=>{ const b = document.createElement('button'); b.textContent = t; b.onclick = f; d.appendChild(b); }); log.appendChild(d); }
   log.scrollTop = me ? log.scrollHeight : Math.min(log.scrollHeight, p.offsetTop - 60);
 }
@@ -10963,7 +10985,8 @@ function _drawTownChart(t, canvasId, isZoom, type, mini){      // mini：「FORM
     ctx.beginPath();ctx.arc(x,y,isZoom?9:2.2,0,Math.PI*2);ctx.fillStyle=districtColor;ctx.fill();
     if(v>0 && (!mini || v===Math.max(...etr) && i===etr.indexOf(v))){      // 小圖只標最高的一點，不和雨量數字疊在一起
       ctx.fillStyle='#ffffff';ctx.font=`${lblFs}px sans-serif`;ctx.textAlign='center';
-      ctx.fillText(v+'%',x,y-(isZoom?18:5));
+      const top=pT+ch-(rain[i]||0)/axisMaxRain*ch-3, ly=y-(isZoom?18:5);
+      ctx.fillText(v+'%',x,mini&&Math.abs(ly-top)<11?Math.min(ly,top)-11:ly);                 // 小圖：和雨量數字太近時往上移一行
     }
   });
 
@@ -17812,5 +17835,6 @@ function toggleBlurRender(){
       id="scn-apply" onclick="scnApplyAndClose()">確定套用</button>
   </div>
 </div>
+<script src="layout.js?v=20261226n" onerror="console.warn('layout.js 載入失敗，使用原版面')"></script>
 </body>
 </html>

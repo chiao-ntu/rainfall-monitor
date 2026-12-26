@@ -125,6 +125,30 @@ a, b = res['兩條路'], res['只剩近路']
 ok(a['out'] == 0 and a['km'] > 5 and a['hosp'] == '測試醫院', f'有路可以避開時要走那一條 {a}')
 ok(b['out'] == 1 and b['via'] == ['測試DF001'] and b['km'] < 3, f'只剩一條路時，至少經過 1 處 {b}')
 
+# 衛福部、公路局連不到時改用人工下載檔：不看檔名、只留有住宿的機構、不留統一編號以外的多餘欄位
+real = I.LOCAL
+I.LOCAL = tempfile.mkdtemp()
+H_ = ['社福機構代碼', '機構名稱', '機構統一編號', '資料來源系統', '主類別', '次類別', '地址', '許可狀態', '經度', '緯度']
+row = lambda n, st='許可', a='宜蘭縣羅東鎮某路1號': ['A1', n, '12345678', 'x', 'y', 'z', a, st, 121.766, 24.677]
+NAMES = ['宜蘭縣私立甲老人長期照顧中心', '宜蘭縣私立乙居家長照機構', '宜蘭縣私立丙社區式日間照顧中心', '丁身心障礙教養院', '戊身心障礙日間作業設施', '己兒童之家', '庚托嬰中心']
+with open(os.path.join(I.LOCAL, '下載.csv'), 'wb') as f:
+    f.write(csv(H_, *[row(x) for x in NAMES], row('宜蘭縣私立辛養護中心', '歇業')))
+with open(os.path.join(I.LOCAL, '下載 (1).csv'), 'wb') as f:
+    f.write(FILES['115950'])
+with open(os.path.join(I.LOCAL, '一級監控路段.xml'), 'wb') as f:
+    f.write(XML.encode() if 'XML' in globals() else b'<a/>')
+
+
+def dead0(u, *a):
+    raise RuntimeError('連不到')
+
+
+got = {k: [x['n'] for x in I.from_coords(dead0, T, k)] for k in I.KIND}
+ok(got == {'care': [NAMES[0]], 'disab': [NAMES[3]], 'child': [NAMES[5]]}, f'由座標檔取出住宿型機構 {got}')
+ok(len(I.r_nurse(dead0, T)[0]) == 310, '護理之家讀人工下載檔')
+ok([len(I.local(k)) for k in ('165355', '115950', '8572', '16193', '16194')] == [1, 1, 0, 1, 0], '人工檔案的種類判定')
+I.LOCAL = real
+
 # 全部來源都連不到：原有資料一筆都不能少
 try:
     tmp = tempfile.mkdtemp()

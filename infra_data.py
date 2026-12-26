@@ -26,6 +26,7 @@
 """
 import csv
 import io
+import glob
 import json
 import os
 import re
@@ -67,6 +68,29 @@ def fetch(url, tries=2):
             err = type(e).__name__
         time.sleep(4 * (i + 1))
     raise RuntimeError(f'{err or "空白回應"}：{url.split("/")[2]}')
+
+
+LOCAL = os.path.join('opendata', 'raw', 'infra')
+SIGN = (('165355', '社福機構代碼'), ('115950', '一般護理之家'), ('8572', '核定總床位數'))
+
+
+def local(did):
+    """GitHub 主機連不到的來源（衛福部、公路局）：人工下載後放在 opendata/raw/infra/，不用改檔名，看內容判斷是哪一種。→ [內容]"""
+    out = []
+    for f in sorted(glob.glob(os.path.join(HERE, LOCAL, '*'))):
+        if not re.search(r'\.(csv|xml)$', f, re.I):
+            continue
+        with open(f, 'rb') as h:
+            raw = h.read()
+        if f.lower().endswith('.xml') or raw.lstrip(b'\xef\xbb\xbf \r\n')[:1] == b'<':
+            m = {'16195': '橋', '16194': '二級', '16193': '一級'}
+            if did in m and next((k for k, w in m.items() if w in os.path.basename(f)), '') == did:
+                out.append(raw)
+            continue
+        head = ''.join(table(raw)[0] if table(raw) else [])
+        if next((k for k, w in SIGN if w in head), '') == did:
+            out.append(raw)
+    return out
 
 
 def dataset(did, get=fetch):
@@ -189,10 +213,35 @@ def r_siren(get, T):
     return out, 250
 
 
+def coord_rows(get):
+    L = local('165355')
+    return table(L[0] if L else get(next(u for u, f, _ in dataset('165355', get) if f == 'CSV')))
+
+
+KIND = {'care': (r'老人|長期照顧|長照|安養|養護|仁愛之家|榮譽國民之家|榮家', r'居家|日間|日照|社區式|巷弄|身心障礙|兒童|少年|婦女|基金會|協會|護理之家|護理所'),
+        'disab': (r'身心障礙|啟智|教養院|重殘|康復之家', r'日間|日照|社區|小型作業|庇護|居家|基金會|協會|兒童及少年|早期療育|輔具|福利服務中心'),
+        'child': (r'(兒童|少年|兒少).*(安置|教養|家園|之家)|育幼院|兒童之家|少年之家|希望之家', r'托嬰|幼兒園|課後|身心障礙|福利服務中心|早期療育|寄養|協會|老人')}
+
+
+def from_coords(get, T, kind):
+    """名冊抓不到時，直接由社福機構座標檔依類別與名稱取出有住宿的機構（沒有床數）。"""
+    yes, no = KIND[kind]
+    out, seen = [], set()
+    for r in coord_rows(get):
+        n, a = norm(col(r, '機構名稱')), norm(col(r, '^地址'))
+        if not n or (n, a) in seen or re.search('廢止|撤銷|停業|歇業|註銷|撤回', col(r, '許可狀態')) or not re.search(yes, n) or re.search(no, n):
+            continue
+        seen.add((n, a))
+        g = T.loc(col(r, '經度'), col(r, '緯度'), county(a))
+        if g:
+            out.append({'n': n, 'c': g[:2], 'tw': g[2], 'a': a})
+    return out
+
+
 def r_coords(get, T):
     """衛福部社會福利機構座標檔：{(縣市, 名稱): 座標}、{統一編號: 座標}"""
     N, U = {}, {}
-    for r in table(get(next(u for u, f, _ in dataset('165355', get) if f == 'CSV'))):
+    for r in coord_rows(get):
         if re.search('廢止|撤銷|停業|歇業|註銷|撤回', col(r, '許可狀態')):
             continue
         c = county(col(r, '地址'))
@@ -208,13 +257,16 @@ def r_coords(get, T):
 def roster(get, T, did, CO, kind):
     out, miss = [], []
     N, U = CO
-    for u, f, desc in dataset(did, get):
-        if f != 'CSV':
-            continue
+    L = [(raw, '') for raw in local(did)]
+    for raw, desc in L or [(None, x) for x in dataset(did, get) if x[1] == 'CSV']:
         try:
-            rows = table(get(u))
+            if raw is None:
+                raw, desc = get(desc[0]), desc[2]
         except RuntimeError:
+            if not out and not miss:                                           # 第一個就連不上：同一個網站的其餘檔案不再逐一等逾時
+                break
             continue
+        rows = table(raw)
         for r in rows:
             n, a = norm(col(r, '機構名稱')), norm(col(r, '地址'))
             if not n:
@@ -237,7 +289,8 @@ def roster(get, T, did, CO, kind):
 
 def r_nurse(get, T):
     out = []
-    for r in table(get(next(u for u, f, _ in dataset('115950', get) if f == 'CSV'))):
+    L = local('115950')
+    for r in table(L[0] if L else get(next(u for u, f, _ in dataset('115950', get) if f == 'CSV'))):
         b = re.sub(r'\D', '', col(r, '一般護理之家.*床數'))
         if not b or int(b) == 0:
             continue
@@ -319,9 +372,15 @@ def pts(s):
 def r_mon(get, T):
     out = []
     for did, lv in (('16193', '一級監控路段'), ('16194', '二級監控路段'), ('16195', '一級監控橋梁')):
-        d = os.path.join(RAW, did)                                    # 自動抓不到時，人工下載的檔案放這裡也可以
-        loc = [os.path.join(d, f) for f in (os.listdir(d) if os.path.isdir(d) else []) if f.lower().endswith('.xml')]
-        raw = open(loc[0], 'rb').read() if loc else get(dataset(did, get)[0][0])
+        L = local(did)
+        try:
+            raw = L[0] if L else get(dataset(did, get)[0][0])
+        except RuntimeError:
+            if did == '16195' and out:                                      # 三種分開處理，缺一種不影響其他
+                break
+            if any(local(k) for k in ('16193', '16194', '16195')):
+                continue
+            raise
         for r in xml_rows(raw):
             a, b = pts(r.get('start_coordinate')), pts(r.get('end_coordinate'))
             if not a and not b:
@@ -512,6 +571,11 @@ def main(force=(), get=fetch, pbf=None, now=None):
         st = B.rd(STATE)
     except Exception:
         st = {}
+    fs = [f'{os.path.basename(p)}:{os.path.getsize(p)}' for p in sorted(glob.glob(os.path.join(HERE, LOCAL, '*'))) if not p.lower().endswith('.txt')]
+    if fs != st.get('files', []):
+        st['files'] = fs
+        for k in ('nurse', 'care', 'disab', 'child', 'mon'):
+            st.pop(k, None)
     F = B.rd('facilities.json')
     T, did, ts = Towns(), [], now.strftime('%Y-%m-%d %H:%M')
 
@@ -553,6 +617,8 @@ def main(force=(), get=fetch, pbf=None, now=None):
                 if not CO:
                     raise RuntimeError('缺座標檔')
                 out, miss = roster(get, T, i, CO, k)
+                if len(out) < lo:
+                    out, miss = from_coords(get, T, k), []
                 st.setdefault(k, {})['nopos'] = len(miss)
                 F.setdefault('nopos', {})[k] = miss
                 return atleast((out, lo))

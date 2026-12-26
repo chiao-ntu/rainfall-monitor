@@ -37,7 +37,7 @@ MOA = 'https://data.moa.gov.tw/OpenData/GetOpenDataFile.aspx?id=%s&FileType=SHP&
 #  代號: (資料集, 檔號, 應有筆數, 簡化公差（度）)。影響範圍多半只有一兩百公尺寬，公差取約 3 公尺
 GEO = {'df': ('J73', 71085, 1500, 0.00003), 'la': ('J75', 66657, 80, 0.00003), 'lp': ('J74', 66656, 80, 0.00005), 'ws': ('J72', 66654, 1500, 0.0002)}
 STATE = os.path.join(HERE, 'archive', 'base', 'state.json')
-VER = '20261226m'                              # 處理方式有改時換號：排程下一輪就重做一次，不等隔天
+VER = '20261226n'                              # 處理方式有改時換號：排程下一輪就重做一次，不等隔天
 TOL = 0.01                                     # 約 1 公里
 SLOPE = '土石流'
 n_ = lambda s: re.sub(r'[\[\]\s]', '', str(s or '')).replace('台', '臺')
@@ -323,12 +323,33 @@ def city_rows(raw):
     return out
 
 
-def road(a):
-    """門牌只留街路號碼，用來比對兩份名單是不是同一處。"""
-    a = re.sub(r'^\d{3,6}', '', n_(a)).translate(str.maketrans('０１２３４５６７８９－', '0123456789-'))
-    a = re.sub(r'^..[縣市]', '', a)
-    a = re.sub(r'^..?.?[鄉鎮市區]', '', a)
-    return re.sub(r'^.{1,4}?[村里](?=.)|\d+鄰|[，,（(].*$', '', a)
+DIG = str.maketrans('０１２３４５６７８９－〇一二三四五六七八九', '0123456789-0123456789')
+
+
+def road(a, c='', t=''):
+    """門牌只留街路號碼，用來比對兩份名單是不是同一處：段用國字或數字、「之」或「-」、寫不寫里鄰與樓層都算一樣。"""
+    a = re.sub(r'[\s,，]', '', n_(a or ''))
+    a = re.sub(r'^\d{3,6}(?=\D)', '', a.translate(str.maketrans('０１２３４５６７８９－', '0123456789-')))
+    a = a.split(t)[-1] if t and t in a else re.sub('^' + c, '', a) if c else a
+    a = re.sub(r'[一二三四五六七八九](?=段|號)', lambda m: m[0].translate(DIG), a)
+    a = re.sub(r'(\d+)號?[之-]+(\d+)號?', r'\1-\2號', re.sub(r'\d+鄰', '', a))
+    a = re.sub(r'^(.{1,4}?[村里])(?=.*[路街道巷段])', '', a)                      # 後面有街路名時，里名可寫可不寫
+    m = re.match(r'.*?\d[\d-]*號', a)
+    return m[0] if m else ''
+
+
+def same_name(s, c='', t=''):
+    """場所名稱的比對用寫法：去掉縣市、鄉鎮市區、公私立，學校用簡稱，「某某市民活動中心」「某某里活動中心」與「某某活動中心」視為相同。"""
+    s = re.sub(r'\(.*?\)|（.*?）|〈.*?〉', '', n_(s))
+    s = re.sub(r'[^\w]', '', s)
+    for w in (c, '國立', '市立', '縣立', '私立', '財團法人', '立', t, '市立', '區立', '鄉立', '鎮立', '立'):
+        if w and s.startswith(w) and len(s) > len(w) + 1:
+            s = s[len(w):]
+    s = s.replace('實驗', '')
+    for a, b in (('女子高級中學', '女中'), ('高級工農職業學校', '工農'), ('高級中等學校', '高中'), ('高級中學', '高中'), ('高級工業職業學校', '高工'), ('高級商業職業學校', '高商'), ('高級工商職業學校', '工商'), ('國民中小學', '國中小'),
+                 ('國民小學', '國小'), ('國民中學', '國中'), ('小學', '國小'), ('第一女中', '一女中'), ('北一女中', '一女中'), ('市民活動中心', '活動中心'), ('區民活動中心', '活動中心'), ('里民活動中心', '活動中心'), ('村民活動中心', '活動中心')):
+        s = s.replace(a, b)
+    return re.sub(r'(?<=.{2})[里村](?=活動中心|辦公處|集會所)|收容所$', '', s)
 
 
 def city_lists(get):
@@ -357,32 +378,42 @@ def merge_city(feats, bad, L, zones=None):
     """縣市名單併入消防署點位檔 → 各縣市比對結果"""
     import infra_data as I
     T, S = I.Towns(), {}
-    nk = lambda x: short(key(x))
-    dist = lambda p: p.get('twn', '')
+    names = {}
+    for k, *_ in T.T:
+        names.setdefault(k[:3], set()).add(k[3:])
     for c, d in L.items():
+        for q in d['rows']:                                                    # 名單的行政區寫法偶有錯（例：員林市鎮、和美鎮鎮）：只接受真的存在的鄉鎮市區，否則改看地址
+            if q['twn'] not in names[c]:
+                q['twn'] = next((t for t in sorted(names[c], key=len, reverse=True) if q['twn'].startswith(t) or t in q['addr'].replace(c, '', 1)), '')
         P = [f['properties'] for f in feats if f['properties']['cty'] == c] + [p for p in bad if p['cty'] == c]
-        by, ba = {}, {}
+        nk = lambda x: same_name(x['name'], c, x.get('twn') or '')
+        rk = lambda x: road(x.get('addr'), c, x.get('twn') or '')
+        by, ba, bq, bqa = {}, {}, {}, {}
         for p in P:
-            by.setdefault(nk(p['name']), []).append(p)
-            ba.setdefault((dist(p), road(p.get('addr'))), []).append(p)
-        cnt = {}
+            by.setdefault((p.get('twn', ''), nk(p)), []).append(p)
+            ba.setdefault((p.get('twn', ''), rk(p)), []).append(p)
         for q in d['rows']:
-            cnt[(q['twn'], nk(q['name']))] = cnt.get((q['twn'], nk(q['name'])), 0) + 1
+            bq.setdefault((q['twn'], nk(q)), []).append(q)
+            bqa.setdefault((q['twn'], rk(q)), []).append(q)
         hit, add, capdiff = set(), [], 0
         for q in d['rows']:
-            C = by.get(nk(q['name'])) or []
-            C = [p for p in C if not q['twn'] or dist(p) == q['twn']] or (len(road(q['addr'])) > 3 and ba.get((q['twn'], road(q['addr'])))) or []
-            if not C:                                                          # 一邊寫「某國小」、另一邊寫「某國小活動中心」：算同一處，但人數、災害別不互相套用
-                a = nk(q['name'])
-                near = [p for p in P if len(a) > 3 and (not q['twn'] or dist(p) == q['twn']) and (a in nk(p['name']) or (len(nk(p['name'])) > 3 and nk(p['name']) in a))]
+            a, t, ad = nk(q), q['twn'], rk(q)
+            if t:
+                C, A = by.get((t, a)) or [], (ba.get((t, ad)) or []) if len(ad) > 3 else []
+            else:                                                               # 名單沒寫行政區：全縣市只有一處同名才算
+                C, A = [p for (_, k), v in by.items() if k == a for p in v], []
+                C = C if len(C) == 1 else []
+            if not C and not A:                                                # 一邊寫「某國小」、另一邊寫「某國小活動中心」：算同一處，但人數、災害別不互相套用
+                near = [p for p in P if len(a) > 3 and p.get('twn') == t and (a in nk(p) or (len(nk(p)) > 3 and nk(p) in a))]
                 hit.update(map(id, near))
                 if not near:
                     add.append(q)
                 continue
-            hit.update(map(id, C))
-            if len(C) > 1 or cnt[(q['twn'], nk(q['name']))] > 1:                # 同名好幾筆（室內外、不同樓層分開列）：分不清誰對誰，人數與災害別不動
+            hit.update(map(id, C + A))
+            M = C if len(C) == 1 else A if not C and len(A) == 1 and len(bqa[(t, ad)]) == 1 else []
+            if not M or len(bq[(t, a)]) > 1:                                    # 同名、同門牌好幾筆（室內外、不同樓層分開列）：分不清誰對誰，人數與災害別不動
                 continue
-            p = C[0]
+            p = M[0]
             p['src'] = d['at'] or '縣市政府'
             if q['cap'] and q['cap'] != p.get('cap'):
                 p['cap'], capdiff = q['cap'], capdiff + 1

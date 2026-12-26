@@ -83,6 +83,7 @@ def shp(recs, name='X', field='DebrisNo', extra=()):
 R = [(250000 + 100 * math.cos(i * math.pi / 30), 2655000 + 100 * math.sin(i * math.pi / 30)) for i in range(60)]
 R.append(R[0])
 raw = shp([(f'測試DF{i:03d}', R) for i in range(5)])
+B.MOA_DIR = tempfile.mkdtemp()                                        # 儲存庫裡已有真的影響範圍檔，測試時不可讀到
 g = B.boundaries(lambda u, *a: raw, {'df': ('J73', 1, 5, .00003)})[0]['df']
 w = (max(p[0] for p in g['測試DF000'][0]) - min(p[0] for p in g['測試DF000'][0])) * 111320 * math.cos(math.radians(24))
 ok(len(g) == 5 and abs(w - 200) < 3, f'影響範圍寬度應為 200 公尺，得到 {w:.1f}')
@@ -136,6 +137,15 @@ ok('新設體育館' in A_ and [p['name'] for p in bad_] == ['沒座標中心'],
 ok('王小明' not in json.dumps([F, bad_, q], ensure_ascii=False) and '0912' not in json.dumps([F, bad_, q]), '縣市名單的管理人與電話不讀取')
 q = B.city_rows(cityfile(['name', 'district', 'village', 'address', 'contact_person', 'mobiletelephone', 'person', 'suit_for_flood', 'suit_for_mudflow', 'suit_for_earthquake', 'suit_for_tsunami'], [['甲中心', '三峽區', '有木里', '有木路1號', '王小明', '0912345678', '116', 'Y', '', 'Y', '']]))
 ok(q == [{'name': '甲中心', 'twn': '三峽區', 'vil': '有木里', 'addr': '有木路1號', 'cap': 116, 'haz': ['水災', '震災'], 'xy': ['', '']}], f'英文欄名 {q}')
+
+# 4c. 同一處的不同寫法要對得起來；不同的里、不同的社區不可以混在一起（2026-12-26 線上誤標過「名單裡找不到」）
+Q = lambda a, b, c='臺北市', t='大安區': B.same_name(a, c, t) == B.same_name(b, c, t)
+for a, b in (('民族國中', '臺北市民族實驗國中'), ('景美女中', '臺北市立景美女子高級中學'), ('松山工農', '臺北市立松山高級工農職業學校'), ('西湖國中', '臺北市西湖實驗國民中學'), ('大安國小', '臺北市大安區大安國民小學'), ('竿蓁活動中心', '竿蓁市民活動中心'), ('泰平里活動中心', '泰平市民活動中心')):
+    ok(Q(a, b), f'應視為同一處：{a}／{b}（{B.same_name(a, "臺北市", "大安區")}／{B.same_name(b, "臺北市", "大安區")}）')
+for a, b in (('霞雲社區活動中心', '上大社區活動中心'), ('北勢國小', '北勢國中'), ('中山里活動中心', '中正里活動中心')):
+    ok(not Q(a, b), f'不可混為一處：{a}／{b}')
+for a, b in (('大安區羅斯福路4段113巷13號', '羅斯福路四段113巷13號'), ('大安區木柵路4段159巷14之1號', '木柵路四段159巷14-1號'), ('大安區金光路241號之1', '臺北市大安區新山里金光路241號之1'), ('中正東路一段3巷6號', '臺北市大安區中正東路1段3巷6號2樓')):
+    ok(B.road(a, '臺北市', '大安區') == B.road(b, '臺北市', '大安區') != '', f'門牌：{a}／{b}（{B.road(a, "臺北市", "大安區")}／{B.road(b, "臺北市", "大安區")}）')
 
 # 5. 百分等級、保全戶級距
 ok(B.rank([1, 2, 3]) == [0, .5, 1] and B.rank([1, None, 1]) == [.5, .5, .5], '百分等級')

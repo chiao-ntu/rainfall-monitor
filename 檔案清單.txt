@@ -1,16 +1,9 @@
 上傳方式：解壓縮後，把所有檔案與資料夾直接拖進儲存庫首頁的上傳畫面，保留資料夾結構。.github 不用動。
-影響範圍的四個官方檔（網址在 opendata/raw/moa/README.txt）也放進 opendata/raw/moa/ 一起上傳。
 
-修改 index.html　— 水保署分類、淹水藍色色條、提示框自動換行與點選固定、設施與聯外道路圖層、「FORMOSA 說」與對話附圖、縣市圖例重疊修正
-修改 ask.js　— 說話方式、只打招呼、附圖對應、新增風力／氣溫／浪高／醫院／長照／易成孤島
-修改 brief.py　— 對話用的摘要多帶逐日風力、氣溫、浪高
-修改 base_data.py　— 影響範圍可讀人工下載檔、收容所併入縣市政府名單
-新增 infra_data.py　— 醫院、警察、直升機起降場、長照、護理之家、身障與兒少機構、易成孤島、部落、電廠變電所、淨水場、加油站、公路局監控路段
-新增 roads_net.py　— 通過影響範圍的路段、易成孤島地區往最近醫院的路線
-修改 probe_api_latency.py　— 每小時排程接上前兩支
-修改 requirements.txt　— 固定兩個新套件的版本
-修改 facilities.json　— 先放醫院 314 家、海嘯警報臺 369 處、易成孤島地區 184 處
-新增 ask/fac.json　— 對話用的設施清單（不含電話與聯絡人）
-新增 opendata/raw/moa/README.txt　— 影響範圍下載網址
-修改 line/worker.js、line/README.md　— 與 ask.js 同步，之後接 LINE 再用
-修改 verify_html.py、test_ask.js、test_hazard_ui.js、test_base_data.py；新增 test_infra.py　— 檢查與測試
+修改 index.html　— 坡地災害範圍的配色與畫法、地質敏感區改棕色、對話小圖的數字不重疊、載入 layout.js
+新增 layout.js　— 精簡版面（手機自動使用；電腦用網址 ?ui=new 試用、?ui=old 換回）
+修改 base_data.py　— 收容所比對：學校簡稱、段號寫法、里與市民活動中心視為同一處；行政區名稱檢查
+修改 shelters.geojson、risk_vill.json、ask/ 內各檔　— 依新的比對方式重做一次，上傳後立即生效
+修改 infra_data.py　— 衛福部、公路局的檔案可以人工下載後放進 opendata/raw/infra/
+新增 opendata/raw/infra/README.txt　— 要下載哪些檔、網址
+新增 test_layout.js；修改 test_base_data.py、test_infra.py、test_hazard_ui.js　— 測試
