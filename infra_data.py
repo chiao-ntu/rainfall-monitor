@@ -30,6 +30,7 @@ import glob
 import json
 import os
 import re
+import xml.etree.ElementTree as ET
 import sys
 import time
 from datetime import datetime
@@ -71,6 +72,7 @@ def fetch(url, tries=2):
 
 
 LOCAL = os.path.join('opendata', 'raw', 'infra')
+VER = '20261227o'                              # 解析方式有改時換號：下一輪排程就重做一次
 SIGN = (('165355', '社福機構代碼'), ('115950', '一般護理之家'), ('8572', '核定總床位數'))
 
 
@@ -218,18 +220,20 @@ def coord_rows(get):
     return table(L[0] if L else get(next(u for u, f, _ in dataset('165355', get) if f == 'CSV')))
 
 
-KIND = {'care': (r'老人|長期照顧|長照|安養|養護|仁愛之家|榮譽國民之家|榮家', r'居家|日間|日照|社區式|巷弄|身心障礙|兒童|少年|婦女|基金會|協會|護理之家|護理所'),
-        'disab': (r'身心障礙|啟智|教養院|重殘|康復之家', r'日間|日照|社區|小型作業|庇護|居家|基金會|協會|兒童及少年|早期療育|輔具|福利服務中心'),
-        'child': (r'(兒童|少年|兒少).*(安置|教養|家園|之家)|育幼院|兒童之家|少年之家|希望之家', r'托嬰|幼兒園|課後|身心障礙|福利服務中心|早期療育|寄養|協會|老人')}
+KIND = {'care': ({'T0603', 'T0605', 'T0705', 'T0706', 'T0707', 'T0708'}, r'住宿長照|榮譽國民之家', r'日間照顧|老人會$|老人公寓'),
+        'disab': ({'T0710'}, r'教養院|養護家園|康復之家', r'基金會$|協會$|聯盟$|日間|福利服務中心')}
 
 
 def from_coords(get, T, kind):
-    """名冊抓不到時，直接由社福機構座標檔依類別與名稱取出有住宿的機構（沒有床數）。"""
-    yes, no = KIND[kind]
+    """名冊抓不到時，直接由社福機構座標檔依類別取出有住宿的機構（沒有床數）。許可狀態是代碼、意義未公布：只收占 97% 的 C01、C04，其餘少數代碼不收。"""
+    code, yes, no = KIND[kind]
     out, seen = [], set()
     for r in coord_rows(get):
         n, a = norm(col(r, '機構名稱')), norm(col(r, '^地址'))
-        if not n or (n, a) in seen or re.search('廢止|撤銷|停業|歇業|註銷|撤回', col(r, '許可狀態')) or not re.search(yes, n) or re.search(no, n):
+        if not n or (n, a) in seen or col(r, '許可狀態') not in ('C01', 'C04') or re.search(no, n):
+            continue
+        c = col(r, '次類別')
+        if c not in code and not (c in ('T0604', 'T0709', 'T0503') and re.search(yes, n)):
             continue
         seen.add((n, a))
         g = T.loc(col(r, '經度'), col(r, '緯度'), county(a))
@@ -242,7 +246,7 @@ def r_coords(get, T):
     """衛福部社會福利機構座標檔：{(縣市, 名稱): 座標}、{統一編號: 座標}"""
     N, U = {}, {}
     for r in coord_rows(get):
-        if re.search('廢止|撤銷|停業|歇業|註銷|撤回', col(r, '許可狀態')):
+        if re.search('廢止|撤銷|停業|歇業|註銷|撤回|C0[^14]', col(r, '許可狀態')):
             continue
         c = county(col(r, '地址'))
         x, y = col(r, '經度'), col(r, '緯度')
@@ -356,6 +360,30 @@ def r_fuel(get, T):
     return out, 800
 
 
+KML = '{http://www.opengis.net/kml/2.2}'
+
+
+def kml_rows(raw):
+    """公路局監控路段實際提供的是 KML：屬性在 SimpleData，線形在 LineString（逐公尺一點，簡化到約 5 公尺）。"""
+    out = []
+    for p in ET.fromstring(raw).iter(KML + 'Placemark'):
+        d = {e.get('name', '').lower(): (e.text or '').strip() for e in p.iter(KML + 'SimpleData')}
+        L = [[tuple(float(v) for v in c.split(',')[:2]) for c in (e.text or '').split()] for e in p.iter(KML + 'coordinates')]
+        L = max(L, key=len) if L else []
+        if len(L) > 1:
+            d['line'] = [(round(x, 5), round(y, 5)) for x, y in B.simplify(L, .00005)]
+        elif L:
+            d['line'] = L
+        out.append(d)
+    return out
+
+
+def rule_text(s):
+    """「1小時雨量(mm)大於等於55或24小時雨量(mm)大於等於350」→「1 小時 55 或 24 小時 350 毫米」；未設定的略過。"""
+    s = re.sub(r'(\d+)小時雨量\(mm\)(大於等於|小於等於)(\d+)(\.0+)?', lambda m: f" {m[1]} 小時 {'不超過 ' if m[2][0] == '小' else ''}{m[3]} ", norm(s)).strip()
+    return '' if not s or s == '未設定' else re.sub(r'\s+', ' ', s) + (' 毫米' if ' 小時 ' in s else '')
+
+
 def xml_rows(raw):
     """公路局 XML → [dict]：找出重複出現、底下有 route 的節點。"""
     import xml.etree.ElementTree as E
@@ -381,13 +409,20 @@ def r_mon(get, T):
             if any(local(k) for k in ('16193', '16194', '16195')):
                 continue
             raise
-        for r in xml_rows(raw):
+        for r in kml_rows(raw) if b'opengis.net/kml' in raw[:2000] else xml_rows(raw):
             a, b = pts(r.get('start_coordinate')), pts(r.get('end_coordinate'))
+            if r.get('line'):
+                a, b = r['line'][0], r['line'][-1]
             if not a and not b:
                 continue
             a, b = a or b, b or a
-            rule = {k: ' '.join(x for x in (r.get(f'rule_{e}{i}', '') for i in (1, 2, 3)) if x) for k, e in (('預警', 'earlywarning'), ('警戒', 'warning'), ('行動', 'action'))}
-            out.append({'n': norm(r.get('route')), 'lv': lv, 'a': a, 'b': b, 'tw': T.at(*a), 'area': norm(r.get('area')), 'unit': norm(r.get('unit')), 'stn': norm(r.get('rainfall_station')), 'rule': {k: v for k, v in rule.items() if v}})
+            stn = [re.sub(r'^(.+?)-([A-Z0-9]+)-.*$', r'\1（\2）', x.strip()) for x in r.get('rainfall_station', '').split('|') if x.strip()]
+            rule = {}
+            for k, e in (('預警', 'earlywarning'), ('警戒', 'warning'), ('行動', 'action')):
+                V = [x for i in (1, 2, 3) for x in dict.fromkeys(rule_text(y) for y in r.get(f'rule_{e}{i}', '').split('|')) if x]
+                if V:
+                    rule[k] = '；或 '.join(dict.fromkeys(V))
+            out.append({'n': norm(r.get('route')), 'lv': lv, 'a': a, 'b': b, 'tw': T.at(*a), 'area': norm(r.get('area')), 'unit': norm(r.get('unit')).replace('交通部公路局', ''), 'stn': '、'.join(stn), 'rule': rule, **({'line': r['line']} if len(r.get('line') or []) > 1 else {})})
     return out, 20
 
 
@@ -540,7 +575,7 @@ def hospitals(get, T, pt):
 
 # ── 主流程 ────────────────────────────────────────────
 JOBS = (('siren', r_siren), ('nurse', r_nurse), ('iso', r_iso), ('tribe', r_tribe), ('water', r_water), ('fuel', r_fuel))
-ROSTER = (('care', '8572', 700), ('disab', '12061', 80), ('child', '161606', 50))
+ROSTER = (('care', '8572', 700), ('disab', '12061', 80))                             # 兒少安置機構基於保護不公布位置，不列
 
 
 def due(st, k, now):
@@ -565,18 +600,44 @@ def ask_file(F):
     B.wr('ask/fac.json', A)
 
 
+FLOOD_SRC = {'檔案': 'https://gic.wra.gov.tw/gis/gic/API/Google/DownLoad.aspx?fname=flood_500mm_24hr&filetype=SHP',
+             '清單': 'https://opendata.wra.gov.tw/api/v2/de9578fe-b014-4f00-b8ca-e6280324f08d?format=JSON',
+             '圖磚': 'https://maps.wra.gov.tw/arcgis/services/WMS/GIC_WMS/MapServer/WMSServer?service=WMS&version=1.1.1&request=GetMap&layers=flood_500mm_24hr&styles='
+                     '&srs=EPSG:3857&bbox=13384000,2628000,13403568,2647568&width=512&height=512&format=image/png&transparent=true'}
+
+
+def flood_probe(st, ts):
+    """淹水潛勢圖目前由瀏覽器直接向水利署取圖，速度受該署主機影響。每版只試一次 GitHub 主機連不連得到官方檔案與圖磚，
+    把結果（秒數、大小、種類）記進狀態檔；連得到，下一版就能改成自己先轉好圖磚。不影響其他項目。"""
+    if (st.get('flood') or {}).get('ver') == VER:
+        return
+    import requests
+    R = {'ver': VER, 'try': ts}
+    for k, u in FLOOD_SRC.items():
+        t0 = time.time()
+        try:
+            with requests.get(u, stream=True, timeout=(10, 40), headers={'User-Agent': 'Mozilla/5.0 (FORMOSA)'}) as r:
+                b = next(r.iter_content(65536), b'')
+                R[k] = [r.status_code, r.headers.get('content-type', '')[:40], r.headers.get('content-length') or len(b), round(time.time() - t0, 1), b[:4].hex()]
+        except requests.RequestException as e:
+            R[k] = [type(e).__name__, round(time.time() - t0, 1)]
+    st['flood'] = R
+    print('  淹水潛勢來源：', R)
+
+
 def main(force=(), get=fetch, pbf=None, now=None):
     now = now or datetime.now(B.TPE).replace(tzinfo=None)
     try:
         st = B.rd(STATE)
     except Exception:
         st = {}
-    fs = [f'{os.path.basename(p)}:{os.path.getsize(p)}' for p in sorted(glob.glob(os.path.join(HERE, LOCAL, '*'))) if not p.lower().endswith('.txt')]
+    fs = [VER] + [f'{os.path.basename(p)}:{os.path.getsize(p)}' for p in sorted(glob.glob(os.path.join(HERE, LOCAL, '*'))) if not p.lower().endswith('.txt')]
     if fs != st.get('files', []):
         st['files'] = fs
         for k in ('nurse', 'care', 'disab', 'child', 'mon'):
             st.pop(k, None)
     F = B.rd('facilities.json')
+    F.pop('child', None)
     T, did, ts = Towns(), [], now.strftime('%Y-%m-%d %H:%M')
 
     def run(k, fn):
@@ -616,7 +677,10 @@ def main(force=(), get=fetch, pbf=None, now=None):
             def job(k=k, i=i, lo=lo):
                 if not CO:
                     raise RuntimeError('缺座標檔')
-                out, miss = roster(get, T, i, CO, k)
+                try:
+                    out, miss = roster(get, T, i, CO, k)
+                except RuntimeError:                                           # 名冊網站連不上
+                    out, miss = [], []
                 if len(out) < lo:
                     out, miss = from_coords(get, T, k), []
                 st.setdefault(k, {})['nopos'] = len(miss)
@@ -681,6 +745,8 @@ def main(force=(), get=fetch, pbf=None, now=None):
         B.wr('facilities.json', F)
         ask_file(F)
         print('重要設施：' + '、'.join(f'{k} {n}' for k, n in F['counts'].items()))
+    if get is fetch:
+        flood_probe(st, ts)
     B.wr(STATE, st)
 
 

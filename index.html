@@ -205,7 +205,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
 .ext-btn:hover{background:#0d2030;color:#c8e8ff}
 .interp-crisp{image-rendering:auto;}
 #map.haz-risk .interp-crisp,#map.haz-tip-on .town-tip{visibility:hidden}
-.flood-img{filter:url(#floodBlue)}
+.flood-img img{filter:url(#floodBlue)}
 .haz-brown img{filter:url(#hazBrown)}
 </style>
 </head>
@@ -481,11 +481,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
         style="border-color:#c8a45a;color:#f0c878">FORMOSA</button>
       <button class="b model-btn" id="mFc" onclick="setModel('fc')" style="border-color:#8a6a3a;color:#f0c878">F-c</button><button class="b" onclick="openFcPanel()" style="padding:1px 5px;border-color:#8a6a3a;color:#f0c878">✎</button>
       <button class="b model-btn" id="mBest"  onclick="setModel('best')">CWA+ECMWF</button>
+      <button class="b model-btn"    id="mCwaf"  onclick="setModel('cwaf')">CWA+F</button>
       <button class="b model-btn hi-btn"    id="mHi"    onclick="setModel('hi')">強降雨</button>
       <button class="b model-btn lo-btn"    id="mLo"    onclick="setModel('lo')">弱降雨</button>
       <span style="color:#4a6a8a;font-size:10px;margin:0 3px">｜傳統物理</span>
       <button class="b model-btn"    id="mCwa"   onclick="setModel('cwa')">CWA</button>
-      <button class="b model-btn"    id="mCwaf"  onclick="setModel('cwaf')">CWA+F</button>
       <button class="b model-btn"    id="mWrf"   onclick="setModel('wrf')">CWA WRF</button>
       <button class="b model-btn"    id="mJma"   onclick="setModel('jma')">JMA</button>
       <button class="b model-btn" id="mUkmo" onclick="setModel('ukmo')">UKMO</button>
@@ -1404,7 +1404,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-26T14:30Z';
+const FORMOSA_BUILD = '2026-12-26T17:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -2893,8 +2893,9 @@ async function renderHazLayer(){
   if(!_haz.bound){ _haz.bound = true; map.on('mousemove', _hazMove); }
   _renderOverlayLegend();
 }
-//  淹水潛勢：整個畫面向水利署要一張圖（不切磚，深度文字才不會被切斷重複）。官方配色是黃→深紅並印上深度文字，
-//  由 #floodBlue 濾鏡換成藍色五級、去掉文字；濾鏡只改顯示顏色，分級與範圍照官方原圖。
+//  淹水潛勢：用固定切磚向水利署取圖。2026-12-26 曾改成整個畫面要一張圖（避免深度文字被切斷），水利署每次都要把整個範圍的圖形重畫一遍，
+//  全臺尺度常常逾時，畫面就一直空白。深度文字本來就會被濾鏡去掉，沒有理由不切磚：每一塊負擔小、先畫好的先出現、同一塊下次直接用瀏覽器快取。
+//  官方配色是黃→深紅並印上深度文字，由 #floodBlue 濾鏡換成藍色五級、去掉文字；濾鏡只改顯示顏色，分級與範圍照官方原圖。
 const FLOOD_PAL = [['0.3–0.5', '#b9dbf8'], ['0.5–1', '#7cb9ee'], ['1–2', '#3d8bd6'], ['2–3', '#1a57ab'], ['> 3', '#0a2a66']];      // 官方五級：由淺到深
 const FLOOD_WMS = 'https://maps.wra.gov.tw/arcgis/services/WMS/GIC_WMS/MapServer/WMSServer';
 //  紅色 → 棕色，其他顏色與透明處不動
@@ -2919,19 +2920,21 @@ function _floodFilter(){
 }
 function _floodLayer(mm){
   _floodFilter();
-  const g = L.layerGroup(); let cur = null, seq = 0, tm = 0;
-  const draw = ()=>{
-    const n = ++seq, s = map.getSize(), b = map.getBounds(), k = Math.min(1, 2000 / Math.max(s.x, s.y));
-    const url = `${FLOOD_WMS}?service=WMS&request=GetMap&version=1.1.1&layers=flood_${mm}mm_24hr&styles=&format=image/png&transparent=true&srs=EPSG:4326`
-      + `&bbox=${[b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(x=>x.toFixed(6)).join(',')}&width=${Math.round(s.x * k)}&height=${Math.round(s.y * k)}`;
-    const im = L.imageOverlay(url, b, {pane:'hazPane', className:'flood-img', zIndex:200, opacity:.95, attribution:'經濟部水利署'});
-    im.once('load', ()=>{ if(n !== seq){ g.removeLayer(im); return; } if(cur) g.removeLayer(cur); cur = im; _setOverlayMsg(''); });
-    im.once('error', ()=>{ g.removeLayer(im); if(n === seq) _setOverlayMsg('水利署圖資服務目前連不上'); });
-    g.addLayer(im);
+  const lyr = L.tileLayer.wms(FLOOD_WMS, {layers:`flood_${mm}mm_24hr`, format:'image/png', transparent:true, version:'1.1.1', tileSize:512, minZoom:7, maxZoom:18,
+    pane:'hazPane', className:'flood-img', zIndex:200, opacity:.95, updateWhenIdle:true, updateWhenZooming:false, keepBuffer:1, attribution:'經濟部水利署'});
+  let ok = 0, bad = 0, tm = 0;
+  const say = t=>_setOverlayMsg(t), done = ()=>{ clearTimeout(tm); say(bad && !ok ? '水利署圖資服務目前連不上' : bad ? `水利署有 ${bad} 塊圖沒有回應，移動或縮放地圖會再試一次` : ''); };
+  lyr.on('loading', ()=>{ ok = bad = 0; clearTimeout(tm); say('淹水潛勢載入中…'); tm = setTimeout(()=>say('淹水潛勢載入中，水利署回應較慢，放大到縣市範圍會快一些'), 8000); });
+  lyr.on('tileload', ()=>{ ok++; });
+  //  單一塊失敗先自動重試兩次，都不行才算沒有回應
+  const mk = lyr.createTile;
+  lyr.createTile = function(c, cb){
+    let n = 0;
+    const t = mk.call(this, c, (e, el)=>{ if(e && n < 2 && lyr._map){ n++; setTimeout(()=>{ t.src = lyr.getTileUrl(c) + '&_try=' + n; }, 1500 * n); return; } if(e) bad++; cb(e, el); });
+    return t;
   };
-  const later = ()=>{ clearTimeout(tm); tm = setTimeout(draw, 250); };
-  g.on('add', ()=>{ draw(); map.on('moveend', later); }).on('remove', ()=>{ seq++; clearTimeout(tm); map.off('moveend', later); _setOverlayMsg(''); });
-  return g;
+  lyr.on('load', done).on('remove', ()=>{ clearTimeout(tm); say(''); });
+  return lyr;
 }
 function _hazTile(lyr, who){                       // 官方圖磚服務連不上時，只在圖例說明，恢復後自動消失
   let bad = 0;
@@ -3018,26 +3021,37 @@ const ASK_CHART = {
   wind:   ['逐日風力預測（平均風）', 'cv-wind-day', (t, id)=>drawWindDayChart(t, id, 'mean')],
   temp:   ['逐日氣溫預測', 'cv-temp-day', (t, id)=>drawTempDayChart(t, id)],
   wave:   ['逐日浪高預測', 'cv-wave-day', (t, id)=>drawWaveDayChart(t, id)],
-  county: ['各鄉鎮市區預測累積雨量', 'cv-countytowns', (t, id)=>drawCountyTowns(id)],
+  county: ['各鄉鎮市區預測累積雨量', 'cv-countytowns', (t, id)=>drawCountyTowns(id), {m:'qpf_rain', h:250}],
+  margin: ['離警戒還差多少雨量（前 12 小時、後 36 小時）', 'cv-waterfall', (t, id)=>drawEtrWaterfall(t, id), {h:230}],
+  countyMargin: ['各鄉鎮市區目前離警戒還差多少（ETR2%）', 'cv-countytowns', (t, id)=>drawCountyTowns(id), {m:'margin_pct', key:'radar', h:250}],      // key:'radar' 這個時段沒有預測 ETR2%，圖上就是目前的觀測值，和文字同一個數字
+  countyObs: ['各鄉鎮市區過去 24 小時雨量', 'cv-countytowns', (t, id)=>drawCountyTowns(id), {m:'obs_24h', key:'radar', h:250}],
+  countyEtr: ['各鄉鎮市區目前 ETR2%', 'cv-countytowns', (t, id)=>drawCountyTowns(id), {m:'obs_etr', key:'radar', h:250}],
 };
 let _askN = 0;
-function _askWith(p, win, fn){                              // 圖表沿用全域狀態：暫時換成對話裡的地點、時段與 FORMOSA，畫完立刻還原
-  const k = [selected, forecastModel, _pickedCounty, winKey, segFrom, segTo], m = document.getElementById('ct-metric'), mv = m && m.value;
+function _askWith(p, win, fn, o = {}){                      // 圖表沿用全域狀態：暫時換成對話裡的地點、時段與 FORMOSA，畫完立刻還原
+  const k = [selected, forecastModel, _pickedCounty, winKey, segFrom, segTo, _hourIdx], E = ['margin-metric', 'ct-from', 'ct-to'].map(x=>document.getElementById(x)), ev = E.map(e=>e && e.value);
   try{
     selected = p.t ? TOWNSHIPS.find(t=>t.county === p.c && t.township === p.t) : selected;
-    forecastModel = 'blend'; _pickedCounty = p.c;
-    if(!p.t && win){ if(win[0] || win[1]){ winKey = win[0] === win[1] ? 'd' + win[0] : 'custom'; } segFrom = win[0] * 4; segTo = win[1] * 4 + 3; if(m) m.value = 'qpf_rain'; }
+    forecastModel = 'blend'; _pickedCounty = p.c; _hourIdx = null;
+    if(!p.t && win){ if(win[0] || win[1]){ winKey = win[0] === win[1] ? 'd' + win[0] : 'custom'; } segFrom = win[0] * 4; segTo = win[1] * 4 + 3; }
+    if(o.key) winKey = o.key;
+    _ctForce = o.m || null;
+    ['mm', 1, 12].forEach((v, i)=>{ if(E[i]) E[i].value = v; });
     return fn(selected);
-  }finally{ [selected, forecastModel, _pickedCounty, winKey, segFrom, segTo] = k; if(m) m.value = mv; }
-}
+  }finally{ [selected, forecastModel, _pickedCounty, winKey, segFrom, segTo, _hourIdx] = k; _ctForce = null; E.forEach((e, i)=>{ if(e) e.value = ev[i]; }); }
+}      // 名次範圍也要還原，否則問過對話後面板的排行會變成別的名次
 function _askChart(kind, p, win){
   const C = ASK_CHART[kind], log = document.getElementById('ask-log'); if(!C) return;
-  const f = document.createElement('figure'), h = document.createElement('figcaption'), cv = document.createElement('canvas');
-  cv.id = 'ask-cv-' + (++_askN); h.textContent = `${p.c}${p.t}　${C[0]}`;
-  if(kind === 'county') cv.style.height = '250px';
-  cv.onclick = ()=>_askWith(p, win, ()=>toggleChartZoom(C[1]));
+  const f = document.createElement('figure'), h = document.createElement('figcaption'), cv = document.createElement('canvas'), o = C[3] || {};
+  cv.id = 'ask-cv-' + (++_askN); h.textContent = `${p.c + p.t || '全臺'}　${C[0]}`;
+  if(o.h) cv.style.height = o.h + 'px';
+  cv.onclick = ()=>_askWith(p, win, ()=>toggleChartZoom(C[1]), o);
   f.append(h, cv); log.appendChild(f);
-  try{ _askWith(p, win, t=>C[2](t, cv.id, win)); }catch(e){ console.warn('對話圖表繪製失敗：', e); f.remove(); }
+  try{ _askWith(p, win, t=>{
+    const tot = document.getElementById('ct-total'), was = tot && tot.textContent;
+    C[2](t, cv.id, win);
+    if(C[1] === 'cv-countytowns' && tot){ if(+tot.textContent.replace(/\D/g, '') > 12) h.textContent += '（前 12 名）'; tot.textContent = was; }
+  }, o); }catch(e){ console.warn('對話圖表繪製失敗：', e); f.remove(); }
 }
 function _askSay(text, more, me, place, chart, win){
   const log = document.getElementById('ask-log'), p = document.createElement('p');
@@ -3057,7 +3071,7 @@ async function askSend(q){
     await _askLib();
     const r = await AskFormosa.ask(q, _askLoad, _askLast);
     if(r.place) _askLast = r.place;
-    _askSay(r.text, r.more, false, r.place, r.chart, r.win);
+    _askSay(r.text, r.more, false, r.place || (r.chart ? {c:'', t:''} : null), r.chart, r.win);
   }catch(e){ console.warn('查詢失敗：', e); _askSay('我現在讀不到資料，不好意思，等一下再問我一次。'); }
   _askBusy = false;
 }
@@ -3416,7 +3430,7 @@ function _transLegendHtml(){
 //   選單只列出「實際有資料」的項目，沒有資料的類別不顯示空選項。
 const FAC_GROUPS = [
   ['防災據點', [['shelter', '避難收容所'], ['eoc', '災害應變中心'], ['hosp', '醫院'], ['fire', '消防單位'], ['police', '警察機關'], ['heli', '直升機起降場'], ['siren', '海嘯警報臺'], ['rainstn', '雨量測站']]],
-  ['優先撤離對象', [['iso', '易成孤島地區與聯外路線'], ['tribe', '原住民族部落'], ['care', '老人福利機構（長照、安養）'], ['nurse', '護理之家'], ['disab', '身心障礙福利機構'], ['child', '兒少安置機構']]],
+  ['優先撤離對象', [['iso', '易成孤島地區與聯外路線'], ['tribe', '原住民族部落'], ['care', '老人福利機構（長照、安養）'], ['nurse', '護理之家'], ['disab', '身心障礙福利機構']]],
   ['維生設施', [['power', '發電廠與變電所'], ['water', '淨水場'], ['fuel', '加油站']]],
   ['學校與營地', [['school', '各級學校'], ['camp', '露營場']]],
   ['地下水與地層下陷監測（水利署）', [['gw', '地下水觀測井'], ['lsw', '地層下陷監測井'], ['lsst', '地層下陷監測站'], ['bm', '深層水準樁']]],
@@ -3610,7 +3624,7 @@ function _facLegendHtml(){
     if(_fac.on[k]) rows.push(`<div>${_dot(FAC_STYLE[k].fill, FAC_STYLE[k].stroke)}${FAC_LEG[k]}</div>`);
   });
   const nm = Object.fromEntries(FAC_ITEMS);
-  ['hosp', 'heli', 'care', 'nurse', 'disab', 'child', 'power', 'water'].forEach(k=>{
+  ['hosp', 'heli', 'care', 'nurse', 'disab', 'power', 'water'].forEach(k=>{
     if(_fac.on[k]) rows.push(`<div><span style="display:inline-block;width:14px;height:14px;line-height:14px;border-radius:50%;`
       + `background:${FAC_STYLE[k].bg};color:#fff;font-size:9px;text-align:center;margin-right:6px">${FAC_STYLE[k].glyph}</span>${nm[k]}</div>`);
   });
@@ -5422,7 +5436,7 @@ function _drawScaleLegend(ctx, CW, CH, bands, fs, isZoom, note){
   ctx.font = `${fs}px sans-serif`;
   const items = bands.slice(0, isZoom ? 8 : 6);
   const T = b=>b.label || String(b.max), full = items.reduce((a, b)=>a + ctx.measureText(T(b)).width + (isZoom ? 30 : 18), 0);
-  const lab = b=>full > CW - 8 ? T(b).replace(/ ?mm/, '') : T(b);           // 圖太窄時省略單位，色塊與文字才不會超出兩側
+  const lab = b=>full > CW - 8 ? b.s || T(b).replace(/ ?mm/, '') : T(b);           // 圖太窄時省略單位或用短說明，色塊與文字才不會超出兩側
   const wU = items.map(b=>ctx.measureText(lab(b)).width
                         + (isZoom ? 30 : 18));
   let lx = (CW - wU.reduce((a, b)=>a + b, 0)) / 2;
@@ -6478,12 +6492,13 @@ function pickCounty(c){
   updateInfo(null);
 }
 // 縣市層級的鄉鎮分布圖：橫向長條，點選可 zoom 到該鄉鎮
+let _ctForce = null;                       // 對話附圖指定的指標；面板自己的選單不受影響
 function drawCountyTowns(canvasId){
   const cv = document.getElementById(canvasId || 'cv-countytowns');
   if(!cv) return;
   const isZoom = (canvasId === 'chart-zoom-canvas');
-  const metric = (document.getElementById('ct-metric') || {}).value || 'qpf_rain';
-  const MET = {obs_rain:['觀測累積雨量','mm'], qpf_rain:['預測累積雨量','mm'],
+  const metric = _ctForce || (document.getElementById('ct-metric') || {}).value || 'qpf_rain';
+  const MET = {obs_24h:['過去 24 小時雨量','mm'], obs_rain:['觀測累積雨量','mm'], qpf_rain:['預測累積雨量','mm'],
                obs_etr:['觀測 ETR2%','%'],    qpf_etr:['預測 ETR2%','%'],
                // ★ 警戒餘裕：距警戒還差多少（負值＝已超過），升冪排前
                margin_mm:['警戒餘裕累積雨量','mm'],
@@ -6499,7 +6514,8 @@ function drawCountyTowns(canvasId){
   (TOWNSHIPS || []).forEach(t=>{
     if(_pickedCounty && t.county !== _pickedCounty) return;
     let v = null;
-    if(metric === 'obs_rain'){
+    if(metric === 'obs_24h') v = t.rain_24h;
+    else if(metric === 'obs_rain'){
       const dr = t.daily_rain || [];
       const mp = String(winKey||'').match(/^past(\d+)$/);
       v = mp ? dr[parseInt(mp[1]) + 1] : dr[0];
@@ -6770,11 +6786,11 @@ function _rankItems(want){
 //   餘裕 >40 白、40~20 綠、20~0 黃、超過 0~10 紅、超過 10 以上 紫。
 //   （餘裕 = MARGIN_WARN − 目前 ETR2%；負值代表已超過警戒）
 const MARGIN_PCT_SCALE = [
-  {max: -10,      color: '#B040E0', label: '超過10%以上'},
-  {max: 0,        color: '#FF3030', label: '超過10%以內'},
-  {max: 20,       color: '#FFE000', label: '餘裕20%內'},
-  {max: 40,       color: '#40C860', label: '餘裕20~40%'},
-  {max: Infinity, color: '#FFFFFF', label: '餘裕40%以上'},
+  {max: -10,      color: '#B040E0', label: '超過10%以上', s: '超過≥10%'},
+  {max: 0,        color: '#FF3030', label: '超過10%以內', s: '超過<10%'},
+  {max: 20,       color: '#FFE000', label: '餘裕20%內', s: '差<20%'},
+  {max: 40,       color: '#40C860', label: '餘裕20~40%', s: '差20~40%'},
+  {max: Infinity, color: '#FFFFFF', label: '餘裕40%以上', s: '差≥40%'},
 ];
 function marginPctColor(v){
   if(v == null || !isFinite(v)) return '#5a7a95';
@@ -8094,9 +8110,9 @@ function _hourlyAt(t, h){
       hrs.push((v == null || !isFinite(v)) ? 0 : v);
     }
     const sum = hrs.reduce((x, y)=>x + y, 0);
-    const now = new Date();
+    const nowH = Math.floor((Date.now() - SEG_EPOCH().getTime()) / 3600e3);      // 逐時陣列第 0 格＝資料日 00 時
     // ★ 小數小時：在相鄰兩小時之間線性內插（累積量單調，內插有物理意義）
-    const idxInSeg = (now.getHours() + h) - base;
+    const idxInSeg = (nowH + h) - base;
     if(idxInSeg >= -1e-9 && idxInSeg < 6){
       if(sum > 0.05){
         // ★ 支援小數索引（動畫用）：在相鄰兩小時之間線性內插。
@@ -11718,7 +11734,7 @@ function setWin(key){
     _hourIdx = h;
     // 用「現在時刻 + h 小時」直接推算所屬段，負值也正確
     const _hd = new Date(Date.now() + h * 3600e3);
-    const _d0 = new Date(); _d0.setHours(0, 0, 0, 0);
+    const _d0 = SEG_EPOCH();                         // 段索引以資料日 00 時起算；用觀看當天會在半夜取到前一天的雨
     const seg = Math.floor((_hd - _d0) / (6 * 3600e3));
     segFrom = seg; segTo = seg;
     // 逐時已改為滾輪＋下拉，同步其顯示狀態（無個別按鈕）
@@ -12001,7 +12017,7 @@ function openTimePicker(ev){
     }
   } else if(/^fut6_/.test(winKey)){
     for(let k = 1; k <= 8; k++){
-      const d = segTime(k - 1);
+      const d = segTime(_nowSeg() + k - 1);          // 與工具列「6 小時段」同一個起點
       items.push({label: `第 ${k} 段　${d.getMonth()+1}/${d.getDate()} `
         + `${_segPeriodName(d.getHours())}`,
         on: (winKey === 'fut6_' + k), act: ()=>setWin('fut6_' + k)});
@@ -12115,8 +12131,8 @@ const NAV_MODEL_SHORT = {cwa:'CWA', cwaf:'CWA+F', ukmo:'UKMO', gem:'GEM', kma:'K
                          bom:'BOM', cma:'CMA', wrf:'CWA WRF'};
 const NAV_MODEL_LABEL = Object.fromEntries(
   // 融合校正 → 傳統物理（CWA 在前，其餘依近期校驗表現排序）→ AI
-  ['blend', 'fc', 'best', 'hi', 'lo',
-   'cwa', 'cwaf', 'wrf', 'jma', 'ukmo', 'mf', 'gfs', 'ecmwf',
+  ['blend', 'fc', 'best', 'cwaf', 'hi', 'lo',
+   'cwa', 'wrf', 'jma', 'ukmo', 'mf', 'gfs', 'ecmwf',
    'gem', 'icon', 'kma', 'bom', 'cma',
    'aifs', 'aigfs'].map(k => [k, NAV_MODEL_SHORT[k] || MODEL_LABEL[k] || k]));
 function _fillNavSelects(){
@@ -12178,7 +12194,7 @@ function _syncTimeNav(){
   } else if(winKey === 'radar') txt = '未來1小時（雷達）';
   else if(winKey === 'custom') txt = '自訂範圍';
   else if(winKey === 'today'){
-    txt = _fmtDayTime(new Date(), false).replace(/\s\d+時$/, '　今天');
+    txt = _todayLabel(true).replace(/(今天|資料日)$/, '　$1');          // 日期一律以資料日為原點：過了半夜、新資料還沒進來時，不可以多標一天
   } else {
     const m6 = winKey.match(/^fut6_(\d+)$/);
     const md = winKey.match(/^day(\d+)$/);
@@ -12186,15 +12202,14 @@ function _syncTimeNav(){
     if(m6){
       // 該 6h 段的起始時刻
       const seg = _nowSeg() + parseInt(m6[1]) - 1;
-      const d0 = new Date(); d0.setHours(0,0,0,0);
-      txt = _fmtDayTime(new Date(d0.getTime() + seg * 6 * 3600e3), true);
+      txt = _fmtDayTime(segTime(seg), true);
     } else if(md){
       // day2＝明天，故位移為 n−1 天
-      const d = new Date(); d.setDate(d.getDate() + parseInt(md[1]) - 1);
+      const d = DATA_DAY(); d.setDate(d.getDate() + parseInt(md[1]) - 1);
       txt = _fmtDayTime(d, false).replace(/\s\d+時$/, '');
     } else if(mp){
       // past0＝昨天，故位移為 n+1 天
-      const d = new Date(); d.setDate(d.getDate() - parseInt(mp[1]) - 1);
+      const d = DATA_DAY(); d.setDate(d.getDate() - parseInt(mp[1]) - 1);
       txt = _fmtDayTime(d, false).replace(/\s\d+時$/, '');
     }
   }
@@ -15822,7 +15837,7 @@ function _disasterHits(){
       //   1／3／6 小時最大值，精確比對三個注意值。
       //   只能用觀測 —— 過去時段的判定是在回答「實際有沒有下到」，
       //   換成任何模式的逐時值（即使校驗較準）都是以預報取代實測。
-      const t0 = new Date(); t0.setHours(0,0,0,0);
+      const t0 = DATA_DAY();                          // daily_rain 由資料日往回數
       const dayStart = t0.getTime() - (dayIdx - 1) * 86400e3 - 86400e3;
       const h0 = Math.floor((dayStart - Date.now()) / 3600e3);
       const R = _obsRollMax(t, h0, h0 + 24);
@@ -17835,6 +17850,6 @@ function toggleBlurRender(){
       id="scn-apply" onclick="scnApplyAndClose()">確定套用</button>
   </div>
 </div>
-<script src="layout.js?v=20261226n" onerror="console.warn('layout.js 載入失敗，使用原版面')"></script>
+<script src="layout.js?v=20261227o" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
 </body>
 </html>

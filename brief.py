@@ -40,7 +40,7 @@ def build(d):
         day = [[round(sum(x or 0 for x in q[i:i + 4]), 1), dsum(t.get('qpf_lo') or [], i), dsum(t.get('qpf_hi') or [], i)] for i in range(0, min(len(q), 40), 4)]
         k = t['county'] + t['township']
         e = {h: [round(x) for x in v] for h, v in (t.get('etr_rng') or {}).items() if h in ('24h', '72h', '7d') and v}
-        T[k] = [day, t.get('rain_24h'), t.get('etr2_pct'), e, t.get('alert_val') or None, n.get(k, [0, 0]), [(t.get('daily_rain') or [None])[0], q[:8], (t.get('qpf_lo') or [])[:4], (t.get('qpf_hi') or [])[:4]],
+        T[k] = [day, t.get('rain_24h'), t.get('etr2_pct'), e, t.get('etr2_alert') or t.get('alert_val') or None, n.get(k, [0, 0]), [(t.get('daily_rain') or [None])[0], q[:8], (t.get('qpf_lo') or [])[:4], (t.get('qpf_hi') or [])[:4]],
                 [max(x) if x else None for x in daily((W.get(t['county']) or {}).get(t['township']), lambda s: [s.get('bf')])],
                 [[min(x), max(x)] if x else None for x in daily((E.get(t['county']) or {}).get(t['township']), lambda s: [s.get('tmin'), s.get('t'), s.get('tmax')])],
                 [round(max(x), 1) if x else None for x in daily(V.get(k), lambda s: [s.get('wave')])]]

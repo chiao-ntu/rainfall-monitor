@@ -30,6 +30,7 @@ const FP = new Function(s.match(/const FLOOD_PAL = [^\n]*/)[0] + '\nreturn FLOOD
 ok(FP.length === 5 && FP.every(x=>blue(x[1])) && /淹水深度（公尺）/.test(fn('renderLegend')) && /FLOOD_PAL/.test(fn('renderLegend')), '淹水深度改用藍色色條');
 { const M = [...'20 0 -20 0 -12.4'.split(' ').map(Number)], a = (r, g, b)=>M[0] * r + M[2] * b + M[4]; ok(fn('_floodFilter').includes('20 0 -20 0 -12.4') && [[254, 246, 4], [254, 191, 8], [251, 120, 0], [252, 2, 0], [177, 2, 3]].every(c=>a(...c.map(x=>x / 255)) > .5) && a(0, 0, 0) < 0 && a(1, 1, 1) < 0, '濾鏡保留官方五級、去掉黑白文字'); }
 { const lv = new Function('return ' + fn('_floodFilter').match(/const lv = (i=>[^;]*);/)[1])(), at = (r, g)=>lv(Math.min(19, Math.floor((r + g) / 2 / 255 * 20))); ok([[254, 246], [254, 191], [251, 120], [252, 2], [177, 2]].map(c=>at(...c)).join() === '0,1,2,3,4', '官方配色 → 深度級別'); }
+ok(/L\.tileLayer\.wms\(FLOOD_WMS/.test(fn('_floodLayer')) && !/imageOverlay/.test(fn('_floodLayer')) && /_try=/.test(fn('_floodLayer')) && /載入中/.test(fn('_floodLayer')) && /\.flood-img img\{filter:url\(#floodBlue\)\}/.test(s), '淹水圖要切磚、失敗重試、載入中要有提示；不可改回整個畫面要一張大圖（水利署會逾時）');
 // 提示框：不超出畫面、可點選固定
 ok(/L\.Tooltip\.prototype\._setPosition/.test(s) && /_pinTip/.test(s) && /max-width:min\(340px/.test(s), '提示框自動換行、夾在畫面內、可點選固定');
 const lum = h=>{ const [r, g, b] = [1, 3, 5].map(i=>parseInt(h.slice(i, i + 2), 16)); return .3 * r + .59 * g + .11 * b; };

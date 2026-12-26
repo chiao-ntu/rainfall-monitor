@@ -164,6 +164,7 @@ for t in D['townships']:
         break
 else:
     ok(True, '')
+ok(all(b['t'][t['county'] + t['township']][4] == (t.get('etr2_alert') or t.get('alert_val') or None) for t in D['townships']), '警戒值要用官方目前最高單元的值（與網頁的 ETR2% 同一個分母）')
 p = os.path.join(tempfile.mkdtemp(), 'b.json')
 brief.write(D, p)
 ok(os.path.getsize(p) < 150e3, f'摘要 {os.path.getsize(p) / 1e3:.0f} KB')

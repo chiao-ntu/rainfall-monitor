@@ -49,7 +49,14 @@ const L = (c, t)=>({c, t});
   const E = B(); E.t = {...T, [k]:[...T[k].slice(0, 7), [4, 5, 6, 7, 6, 5, 4], [[14, 20], [15, 21], [16, 22], [16, 22], [16, 22], [16, 22], [16, 22]], [1.2, 1.5, 2, 2.5]]};
   const load2 = async f=>f === 'archive/brief.json' ? E : f === 'ask/fac.json' ? {[k]:{hosp:[['甲醫院', '某路1號', '地區醫院', []]], care:[['乙長照', '某路2號', 40, ['宜縣DF001']], ['丙長照', '某路3號', 90, []]], iso:[['澳花村', 315, 980, 200, 3, 1, ['花縣DF024'], '甲醫院']]}} : load(f);
   const Q2 = q=>A.ask(q, load2, null, '2026-12-26T13:30');
-  for(const [q, c] of [['南澳明天會下多少雨', 'daily'], ['南澳', 'hyeto'], ['南澳土石流警戒', 'hyeto'], ['宜蘭縣明天', 'county'], ['南澳風大嗎', 'wind'], ['南澳明天會冷嗎', 'temp'], ['南澳浪高', 'wave'], ['哪裡風險最高', null], ['南澳收容所', null]]) ok(((await Q2(q)).chart || null) === c, `${q} 要附的圖：${c}`);
+  for(const [q, c] of [['南澳明天會下多少雨', 'daily'], ['南澳', 'hyeto'], ['南澳土石流警戒', 'hyeto'], ['宜蘭縣明天', 'county'], ['南澳風大嗎', 'wind'], ['南澳明天會冷嗎', 'temp'], ['南澳浪高', 'wave'], ['哪裡風險最高', null], ['南澳收容所', null], ['南澳警戒餘裕', 'margin'], ['南澳還要下多少雨才會到警戒', 'margin'], ['宜蘭縣警戒餘裕', 'countyMargin'], ['哪裡快到警戒', 'countyMargin'], ['全臺警戒餘裕', 'countyMargin']]) ok(((await Q2(q)).chart || null) === c, `${q} 要附的圖：${c}`);
+  // 警戒餘裕：還差多少 %、還要再下幾毫米，和圖同一個算法
+  { const t = E.t[k], u = t[2], a = t[4]; t[2] = 60; t[4] = 400; r = await Q2('南澳警戒餘裕'); ok(r.topic === 'margin' && r.text.includes('還差 40%') && r.text.includes('160 毫米') && r.text.includes('警戒值 400 毫米'), r.text);
+    t[2] = 125; r = await Q2('南澳警戒餘裕'); ok(r.text.includes('超過警戒值 25%') && r.text.includes('100 毫米') && !/還差|預報/.test(r.text), '已經超過：' + r.text);
+    r = await Q2('宜蘭縣警戒餘裕'); ok(/南澳鄉　已經超過 25%/.test(r.text.split('\n')[1]), '超過的排最前面：' + r.text); t[2] = u; t[4] = a; }
+  for(const q of ['南澳餘裕', '南澳離警戒多遠', '南澳多久會到警戒', '南澳接近警戒了嗎']) ok((await Q2(q)).topic === 'margin', `看得懂：${q}`);
+  { const t = E.t['臺北市大安區'], a = t[4]; t[4] = null; r = await Q2('臺北市大安區警戒餘裕'); ok(r.text.includes('沒有訂土石流警戒值') && !r.chart, r.text); t[4] = a; }
+  ok((await Q2('南澳土石流警戒')).topic === 'alert' && (await Q2('南澳今天會下多少雨')).topic === 'rain', '原本的問法不受影響');
   r = await Q2('南澳風大嗎'); ok(r.text.includes('12/29（二）　最大 7 級'), r.text);
   r = await Q('南澳浪高'); ok(!r.text.includes('不靠海'), '摘要還是舊格式時，不可以說成不靠海：' + r.text);
   // 設施與孤島

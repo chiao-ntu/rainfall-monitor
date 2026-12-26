@@ -5,7 +5,7 @@ var AskFormosa = (function(){
   'use strict';
   const DAY = '日一二三四五六', norm = s=>String(s || '').replace(/台/g, '臺').replace(/[０-９]/g, c=>String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/[\s　,，。？?！!、~～]/g, '');
   const TOPIC = [['care', /長照|護理之家|安養|養護|老人|身障|身心障礙|教養院|育幼|兒少|社福/], ['iso', /孤島|聯外|對外道路|出得去|出不去|路.{0,4}(中斷|會斷|斷掉)|部落/], ['hosp', /醫院|急診|就醫/], ['heli', /直升機|起降/],
-    ['shelter', /收容|避難(?!小屋)|躲|安置/], ['risk', /風險|危險|脆弱|優先|哪些村|哪個村|保全/], ['alert', /土石流|警戒|崩塌|ETR|坡地|疏散|撤離|大崩/i], ['ty', /颱風|熱帶性低氣壓/],
+    ['shelter', /收容|避難(?!小屋)|躲|安置/], ['margin', /餘裕|餘量|達標|(離|距|差).{0,8}(警戒|達標)|警戒.{0,6}(還差|差多少|差幾|多久|多遠|距離)|(快|接近|逼近|多久|何時|什麼時候).{0,8}警戒|(還|再)(能|可以|要|會)?再?(下|累積)多少.{0,8}(警戒|才)/], ['risk', /風險|危險|脆弱|優先|哪些村|哪個村|保全/], ['alert', /土石流|警戒|崩塌|ETR|坡地|疏散|撤離|大崩/i], ['ty', /颱風|熱帶性低氣壓/],
     ['warn', /特報|警報/], ['wave', /浪/], ['temp', /氣溫|溫度|幾度|冷|熱(?!帶)/], ['wind', /風(?!險)/], ['obs', /(現在|目前|剛|已經|今天到現在|觀測|實測|累積到).*雨|雨.*(排行|最大|最多|哪裡大)|哪裡.*雨/], ['rain', /雨|天氣|毫米|mm/i]];
   const CN = {一:1, 二:2, 兩:2, 三:3, 四:4, 五:5, 六:6, 七:7, 八:8, 九:9, 十:10};
   const short = t=>t.length > 2 ? t.slice(0, -1) : t;
@@ -118,8 +118,25 @@ var AskFormosa = (function(){
     if(p && p.t){ const t = b.t[pre];
       if(t && (t[5][0] || t[5][1])) L.push(`這裡列管的有${[t[5][0] ? `土石流潛勢溪流 ${t[5][0]} 條` : '', t[5][1] ? `大規模崩塌潛勢區 ${t[5][1]} 處` : ''].filter(Boolean).join('、')}。`);
       const e = etrLine(t); if(e) L.push(e); else if(t && !t[4]) L.push('這裡本來就沒有訂土石流警戒值。'); }
+    if(p && !p.t){ const R = Object.entries(b.t).filter(([k, t])=>k.startsWith(p.c) && t[2] != null && t[4]).sort((x, y)=>y[1][2] - x[1][2]).slice(0, 5); if(R.length) L.push(`目前 ETR2% 比較高的是${R.map(([k, t])=>`${k.slice(3)} ${Math.round(t[2])}%`).join('、')}。`); }
     if(A.length) L.push('要不要撤離，還是以當地公所的通知為準。');
     return L.join('\n');
+  }
+  // 警戒餘裕：離警戒值（ETR2% 100%）還差多少，換算成還要再累積的雨量；與右側「警戒餘裕」圖同一個算法
+  function marginText(b, p){
+    if(p && p.t){
+      const t = b.t[name(p)], e = etr(t);
+      if(!t || !t[4]) return `${nick(p)}沒有訂土石流警戒值，算不出警戒餘裕。`;
+      if(t[2] == null) return `我這邊查不到${nick(p)}現在的 ETR2%，不好意思。`;
+      const left = 100 - t[2], mmL = Math.round(left * t[4] / 100), L = [];
+      L.push(left <= 0 ? `${nick(p)}已經超過警戒值 ${Math.round(-left)}%，等於多了 ${-mmL} 毫米（警戒值 ${t[4]} 毫米）。` : `${nick(p)}離警戒還差 ${Math.round(left)}%，大概還要再累積 ${mmL} 毫米才會到（警戒值 ${t[4]} 毫米）。`);
+      if(left > 0 && e){ const h = ['24h', '48h', '72h'].find(x=>e[x] && e[x][2] >= 100), m = ['24h', '48h', '72h'].find(x=>e[x] && e[x][1] >= 100), g = e['72h'];
+        L.push(m ? `照現在的預報，${parseInt(m)} 小時內就可能到警戒，要先準備。` : h ? `雨如果下得比較多，${parseInt(h)} 小時內有機會到警戒，要留意一下。` : g ? `未來 72 小時 ETR2% 最高大概到 ${Math.round(g[2])}%，看起來還不會到警戒。` : ''); }
+      return L.filter(Boolean).join('\n');
+    }
+    const R = Object.entries(b.t).filter(([k, t])=>(!p || k.startsWith(p.c)) && t[4] && t[2] != null).sort((x, y)=>y[1][2] - x[1][2]);
+    if(!R.length) return `${p ? nick(p) : '全臺'}沒有訂土石流警戒值的鄉鎮市區，算不出警戒餘裕。`;
+    return `${p ? nick(p) : '全臺'}目前離警戒最近的是這幾個地方：\n${R.slice(0, 6).map(([k, t])=>t[2] >= 100 ? `${p ? k.slice(3) : k}　已經超過 ${Math.round(t[2] - 100)}%` : `${p ? k.slice(3) : k}　還差 ${Math.round(100 - t[2])}%，約 ${Math.round((100 - t[2]) * t[4] / 100)} 毫米`).join('\n')}`;
   }
   const inZone = z=>z && z.length ? `，在${z.some(x=>/LL/.test(x)) ? '大規模崩塌' : '土石流'}影響範圍內` : '';
   function shelterText(D, p, q){
@@ -239,17 +256,18 @@ var AskFormosa = (function(){
     } else if(['wind', 'temp', 'wave'].includes(topic)){
       text = p && p.t ? envText(b, p, topic, /天|日|[週周]|\d/.test(q) ? w : {a:0, b:6, off:w.off}) : `你要看哪個鄉鎮市區的${{wind:'風', temp:'氣溫', wave:'浪'}[topic]}？跟我說地名就好。`;
       if(p && p.t && !/查不到|不靠海|還在建/.test(text)) chart = topic;
-    } else if(topic === 'alert'){ text = alertText(b, p); if(p && p.t && etr(b.t[name(p)])) chart = 'hyeto'; }
+    } else if(topic === 'margin'){ text = marginText(b, p); if(!/算不出|查不到/.test(text)) chart = p && p.t ? 'margin' : 'countyMargin'; }
+    else if(topic === 'alert'){ text = alertText(b, p); chart = p && p.t ? etr(b.t[name(p)]) ? 'hyeto' : null : p && /目前 ETR2%/.test(text) ? 'countyEtr' : null; }
     else if(topic === 'shelter') text = !p ? '你要看哪個鄉鎮市區的收容所？跟我說地名就好。' : !p.t ? `${nick(p)}的哪個鄉鎮市區？跟我說地名就好。` : shelterText(await load(`ask/${idx[p.c][0]}.json`), p, q);
     else if(topic === 'risk') text = riskText(b, await load('ask/risk.json'), p);
     else if(topic === 'iso') text = isoText(b, await load('ask/fac.json').catch(()=>({})), p);
-    else if(topic === 'care') text = facText(await load('ask/fac.json').catch(()=>({})), p, ['care', 'nurse', 'disab', 'child'], '長照與社福住宿機構');
+    else if(topic === 'care') text = facText(await load('ask/fac.json').catch(()=>({})), p, ['care', 'nurse', 'disab'], '長照與社福住宿機構');
     else if(topic === 'hosp') text = facText(await load('ask/fac.json').catch(()=>({})), p, ['hosp'], '醫院');
     else if(topic === 'heli') text = facText(await load('ask/fac.json').catch(()=>({})), p, ['heli'], '直升機起降場');
     else if(topic === 'warn') text = warnText(b, p && p.c);
     else if(topic === 'ty') text = tyText(b);
-    else { text = obsText(b, p); chart = p && p.t ? 'hyeto' : null; }
-    const T = ['rain', 'all', 'alert', 'risk', 'warn', 'ty', 'obs', 'wind', 'temp', 'wave'].includes(topic) ? `\n${stamp(b)}` : '';
+    else { text = obsText(b, p); chart = p && p.t ? 'hyeto' : /毫米/.test(text) ? 'countyObs' : null; }
+    const T = ['rain', 'all', 'alert', 'margin', 'risk', 'warn', 'ty', 'obs', 'wind', 'temp', 'wave'].includes(topic) ? `\n${stamp(b)}` : '';
     return {text:text + T, more:[], place:p || undefined, topic, chart, win:topic === 'all' ? [w.off, w.off + 2] : [w.a, w.b]};
   }
   return {ask, norm, places, when, score, live, greet};

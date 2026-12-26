@@ -125,6 +125,21 @@ def label(p):
     return p.get('name') or (NM.get(p.get('c'), '') + r if r else '')
 
 
+def monitored(mon, zones, N=None):
+    """公路局監控路段：官方有給線形就用官方的，沒有才由起訖點沿路網連成線；並標出經過哪些影響範圍。"""
+    out = []
+    for m in mon:
+        ln = m.get('line') or [m['a'], m['b']]
+        if not m.get('line'):
+            N = N or Net(local_ways())
+            (d1, d2), (i, j) = N.near([m['a'], m['b']])
+            if i != j and d1 < 1 and d2 < 1:
+                ln = trace(N, int(i), int(j), B.km(m['a'], m['b'])) or ln
+        hz = [k for k, (x0, y0, x1, y1), R in zones.z if any(x0 <= c[0] <= x1 and y0 <= c[1] <= y1 and any(B.inside(c[0], c[1], r) for r in R) for c in ln)]
+        out.append({**{k: v for k, v in m.items() if k not in ('a', 'b', 'line')}, 'p': [[round(float(z), 5) for z in c] for c in ln], **({'z': hz} if hz else {})})
+    return out
+
+
 def build(F, zones, ways=None, mon=None):
     full = ways is not None
     old = {}
@@ -132,11 +147,14 @@ def build(F, zones, ways=None, mon=None):
         old = B.rd('road_risk.json')
     except Exception:
         pass
-    if not full and old.get('net') == 'full' and not mon:                                  # 已有全路網結果時，不用較粗的路網蓋掉
+    if not full and old.get('net') == 'full':                                  # 已有全路網結果時，不用較粗的路網蓋掉
         for x in F.get('iso') or []:
             q = (old.get('iso') or {}).get(x['tw'] + x['n'])
             if q:
                 x.update(q)
+        if mon is not None:
+            old['mon'] = monitored(mon, zones)
+            B.wr('road_risk.json', old)
         return old
     N = Net(ways or local_ways())
     np = N.np
@@ -189,16 +207,9 @@ def build(F, zones, ways=None, mon=None):
                     out['iso'][x['tw'] + x['n']] = q
                     ln = B.simplify([tuple(N.xy[j]) for j in p], 0.0002)
                     out['out'].append([x['tw'] + x['n'], len(via), [[round(float(z), 5) for z in c] for c in ln]])
-    # 3. 公路局監控路段：起訖點沿路網連成線
+    # 3. 公路局監控路段
     if mon is not None:
-        out['mon'] = []
-        for m in mon:
-            (d1, d2), (i, j) = N.near([m['a'], m['b']])
-            ln = [m['a'], m['b']]
-            if i != j and d1 < 1 and d2 < 1:
-                ln = trace(N, int(i), int(j), B.km(m['a'], m['b'])) or ln
-            hz = [k for k, (x0, y0, x1, y1), R in zones.z if any(x0 <= c[0] <= x1 and y0 <= c[1] <= y1 and any(B.inside(c[0], c[1], r) for r in R) for c in ln)]
-            out['mon'].append({**{k: v for k, v in m.items() if k not in ('a', 'b')}, 'p': [[round(float(z), 5) for z in c] for c in ln], **({'z': hz} if hz else {})})
+        out['mon'] = monitored(mon, zones, N)
     B.wr('road_risk.json', out)
     return out
 

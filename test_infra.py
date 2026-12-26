@@ -24,6 +24,7 @@ def ok(c, m):
 
 
 T = I.Towns()
+I.LOCAL = tempfile.mkdtemp()                                          # 儲存庫裡已有人工下載的真檔，測試時不可讀到
 csv = lambda h, *R: ('\ufeff' + '\n'.join(','.join(str(x) for x in r) for r in [h, *R])).encode('utf-8')
 URL = lambda i, f='CSV': f'https://x.test/{i}.{f.lower()}'
 FILES = {
@@ -119,6 +120,8 @@ try:
     o = N.build({'hosp': [], 'iso': []}, Z(), [near, far], M[:2])
     ok(len(o['mon']) == 2 and len(o['mon'][0]['p']) >= 2 and 'a' not in o['mon'][0], f"監控路段連線 {o['mon'][:1]}")
     ok([x[0] for x in o['haz']] == ['測試DF001'], '通過影響範圍的路段')
+    o2 = N.build({'hosp': [], 'iso': []}, Z(), None, [{**M[0], 'line': [A_, H_]}])
+    ok(o['net'] == o2['net'] == 'full' and o2['haz'] == o['haz'] and len(o2['mon']) == 1, '只更新監控路段時，不可用較粗的路網蓋掉全路網結果')
 finally:
     B.HERE = here
 a, b = res['兩條路'], res['只剩近路']
@@ -129,10 +132,10 @@ ok(b['out'] == 1 and b['via'] == ['測試DF001'] and b['km'] < 3, f'只剩一條
 real = I.LOCAL
 I.LOCAL = tempfile.mkdtemp()
 H_ = ['社福機構代碼', '機構名稱', '機構統一編號', '資料來源系統', '主類別', '次類別', '地址', '許可狀態', '經度', '緯度']
-row = lambda n, st='許可', a='宜蘭縣羅東鎮某路1號': ['A1', n, '12345678', 'x', 'y', 'z', a, st, 121.766, 24.677]
-NAMES = ['宜蘭縣私立甲老人長期照顧中心', '宜蘭縣私立乙居家長照機構', '宜蘭縣私立丙社區式日間照顧中心', '丁身心障礙教養院', '戊身心障礙日間作業設施', '己兒童之家', '庚托嬰中心']
+row = lambda n, c, st='C04', a='宜蘭縣羅東鎮某路1號': ['A1', n, '12345678', 'x', c[:3], c, a, st, 121.766, 24.677]
+NAMES = [('宜蘭縣私立甲老人長期照顧中心(養護型)', 'T0706', 'C01'), ('宜蘭縣私立乙居家長照機構', 'T0601'), ('宜蘭縣私立丙社區長照機構', 'T0602'), ('財團法人丁教養院', 'T0710'), ('戊身心障礙福利服務中心', 'T0711'), ('己長照社團法人附設住宿長照機構', 'T0603'), ('庚托嬰中心', 'T0701'), ('辛榮譽國民之家', 'T0605'), ('壬私立綜合長照機構', 'T0604'), ('癸老人養護中心', 'T0706', 'C08')]
 with open(os.path.join(I.LOCAL, '下載.csv'), 'wb') as f:
-    f.write(csv(H_, *[row(x) for x in NAMES], row('宜蘭縣私立辛養護中心', '歇業')))
+    f.write(csv(H_, *[row(*x) for x in NAMES]))
 with open(os.path.join(I.LOCAL, '下載 (1).csv'), 'wb') as f:
     f.write(FILES['115950'])
 with open(os.path.join(I.LOCAL, '一級監控路段.xml'), 'wb') as f:
@@ -144,9 +147,14 @@ def dead0(u, *a):
 
 
 got = {k: [x['n'] for x in I.from_coords(dead0, T, k)] for k in I.KIND}
-ok(got == {'care': [NAMES[0]], 'disab': [NAMES[3]], 'child': [NAMES[5]]}, f'由座標檔取出住宿型機構 {got}')
+ok(got == {'care': [NAMES[0][0], NAMES[5][0], NAMES[7][0]], 'disab': [NAMES[3][0]]}, f'由座標檔取出住宿型機構 {got}')
 ok(len(I.r_nurse(dead0, T)[0]) == 310, '護理之家讀人工下載檔')
 ok([len(I.local(k)) for k in ('165355', '115950', '8572', '16193', '16194')] == [1, 1, 0, 1, 0], '人工檔案的種類判定')
+KM = '<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>台8線</name><ExtendedData><SchemaData>' + ''.join(f'<SimpleData name="{a}">{b}</SimpleData>' for a, b in (('ROUTE', '台8線83K+000~97K+500'), ('AREA', '臺中市 和平區'), ('START_COORDINATE', '121.70 24.60'), ('UNIT', '交通部公路局 中區養護工程分局 谷關工務段'), ('RAINFALL_STATION', '梨山-C2F860-C2F860 C2F860|某站-E2HA20-E2HA20 E2HA20'), ('RULE_WARNING1', '1小時雨量(mm)大於等於30或24小時雨量(mm)大於等於150|1小時雨量(mm)大於等於30或24小時雨量(mm)大於等於150'), ('RULE_WARNING2', '未設定|未設定'))) + '</SchemaData></ExtendedData><LineString><coordinates>121.700,24.600 121.705,24.600 121.710,24.601 121.720,24.600</coordinates></LineString></Placemark></Document></kml>'
+with open(os.path.join(I.LOCAL, '一級監控路段.xml'), 'wb') as f:
+    f.write(KM.encode())
+m_ = I.r_mon(dead0, T)[0]
+ok(len(m_) == 1 and m_[0]['rule'] == {'警戒': '1 小時 30 或 24 小時 150 毫米'} and m_[0]['stn'] == '梨山（C2F860）、某站（E2HA20）' and len(m_[0]['line']) >= 3, f'公路局 KML：線形、雨量站與門檻 {m_}')
 I.LOCAL = real
 
 # 全部來源都連不到：原有資料一筆都不能少

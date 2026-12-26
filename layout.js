@@ -1,12 +1,33 @@
-/* 精簡版面：把既有的按鈕搬到新的位置，不複製、不改動原本的功能。
-   ?ui=new 使用、?ui=old 換回，選擇會記在該瀏覽器；沒有選過的，手機用精簡版面、電腦維持原版面。
-   本檔載入失敗時，原版面照常可用。 */
+/* 新版面：把既有的按鈕搬到新的位置，不複製、不改動原本的功能。
+   右上角的「新版面／舊版面」按鈕切換，網址不變，選擇記在該瀏覽器；沒有選過的，手機用新版面、電腦用舊版面。
+   本檔載入失敗時，舊版面照常可用。 */
 (function(){
-  const q = new URLSearchParams(location.search).get('ui');
+  const KEY = 'formosa-ui', U = new URL(location.href), q = U.searchParams.get('ui');
   let pref = q || '';
-  try{ if(q) localStorage.setItem('formosa-ui', q); pref = localStorage.getItem('formosa-ui') || pref; }catch(e){}
+  try{ if(q) localStorage.setItem(KEY, q); pref = localStorage.getItem(KEY) || pref; }catch(e){}
+  if(q){ try{ U.searchParams.delete('ui'); localStorage.getItem(KEY) && history.replaceState(null, '', U); }catch(e){} }      // 先前用 ?ui= 的網址照樣可用，進來後還原成同一個網址
   const phone = window.matchMedia('(max-width:1000px)').matches;                                             // 放得下幾欄
-  if(!(pref ? pref === 'new' : window.matchMedia('(max-width:760px),(max-width:1000px) and (pointer:coarse)').matches)) return;
+  const isNew = pref ? pref === 'new' : window.matchMedia('(max-width:760px),(max-width:1000px) and (pointer:coarse)').matches;
+  //  切換：記住選擇後重新整理。地圖位置與目前的時段、模式一併帶過去
+  function swap(){
+    const v = isNew ? 'old' : 'new';
+    try{ const c = map.getCenter(); sessionStorage.setItem('formosa-view', JSON.stringify([c.lat, c.lng, map.getZoom(), winKey, forecastModel])); }catch(e){}
+    try{ localStorage.setItem(KEY, v); if(localStorage.getItem(KEY) !== v) throw 0; location.reload(); }
+    catch(e){ U.searchParams.set('ui', v); location.href = U; }                                                 // 瀏覽器不給存時才用網址
+  }
+  const bSwap = document.createElement('button');
+  bSwap.className = 'b'; bSwap.id = 'bLayout'; bSwap.textContent = isNew ? '舊版面' : '新版面'; bSwap.onclick = swap;
+  bSwap.style.cssText = 'font-size:12px;padding:4px 12px;border-color:#2a4a66;color:#a8c8e0';
+  const ask = document.getElementById('bAsk');
+  if(ask){ ask.before(bSwap); bSwap.style.marginLeft = 'auto'; ask.style.marginLeft = '0'; }
+  (function restore(n){
+    let v = null; try{ v = JSON.parse(sessionStorage.getItem('formosa-view')); }catch(e){}
+    if(!v) return;
+    if(typeof map === 'undefined' || typeof TOWNSHIPS === 'undefined' || !TOWNSHIPS.length || !document.getElementById('day-btns').children.length){ if(n < 40) setTimeout(()=>restore(n + 1), 250); return; }
+    try{ sessionStorage.removeItem('formosa-view'); }catch(e){}
+    setTimeout(()=>{ try{ if(v[3] && v[3] !== winKey && !/^custom|^fut1h/.test(v[3])) setWin(v[3]); if(v[4] && v[4] !== forecastModel) setModel(v[4]); map.setView([v[0], v[1]], v[2], {animate:false}); }catch(e){ console.warn('切換版面後還原檢視失敗：', e.message); } }, 700);
+  })(0);
+  if(!isNew) return;
 
   const $ = id=>document.getElementById(id);
   const el = (tag, cls, html)=>{ const e = document.createElement(tag); if(cls) e.className = cls; if(html != null) e.innerHTML = html; return e; };
@@ -29,6 +50,7 @@ body.ui2 #ctrl .b,body.ui2 #ctrl select,body.ui2 #hdr .b{font-size:12px!importan
 .u2-obs{background:#08222a;flex:0 1 auto}.u2-obs>b{color:#5fd6c3}
 .u2-hr{background:#0b1b2c;flex:none;border-left:2px solid #2f7d86;border-right:2px solid #a8803a}.u2-hr>b{color:#cfe4f5}
 .u2-fc{background:#1f1a0c;flex:1 1 0}.u2-fc>b{color:#f0c060}
+.u2-cus{background:#140f22;flex:none;border-left:2px solid #5a3a8a}.u2-cus>b{color:#b08ae8}
 .u2-scroll{overflow-x:auto;scrollbar-width:thin;scrollbar-color:#2a5070 transparent}
 .u2-obs #past-btns{flex-direction:row-reverse}
 body.ui2 #past-btns .b,body.ui2 #day-btns .b{padding:3px 6px!important}
@@ -148,9 +170,7 @@ body.ui2 #hdr .dd-btn{border-color:#2a4a66;color:#a8c8e0}
   const bLink = drop('u2LinkMenu', '外部資料', P, false);
 
   // ── 工具 ──
-  const back = el('button', 'b', '換回原版面');
-  back.onclick = ()=>{ try{ localStorage.setItem('formosa-ui', 'old'); }catch(e){} const u = new URL(location.href); u.searchParams.set('ui', 'old'); location.href = u; };
-  const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv'), $('bCustomScale'), back]);
+  const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv'), ...(phone ? [bSwap] : [])]);
 
   // ── 第一列：看什麼 ──
   const base = drop('u2BaseMenu', '底圖', ['bHimawari', 'himaBand', 'bTerrain', 'bWindField', 'bDarkSea', 'bTownName', 'bBlurRender'].map($));
@@ -168,7 +188,8 @@ body.ui2 #hdr .dd-btn{border-color:#2a4a66;color:#a8c8e0}
   const past = roll($('past-btns')), day = roll($('day-btns'));
   day.style.flex = '1 1 0'; day.style.minWidth = 0; past.style.minWidth = 0;
   [past, day].forEach(d=>d.addEventListener('wheel', e=>{ if(d.scrollWidth > d.clientWidth && !e.deltaX){ d.scrollLeft += e.deltaY; e.preventDefault(); } }, {passive:false}));      // 放不下時，滑鼠滾輪可以左右捲
-  T.append(sec('u2-obs', '觀測', past), sec('u2-hr', '逐時', $('future1h-btns')), sec('u2-fc', '預測', b6, day, $('bCust')));
+  $('bCust').textContent = '範圍'; $('bCustomScale').textContent = '色階級距';                    // 這兩個常一起用，放在一起
+  T.append(sec('u2-obs', '觀測', past), sec('u2-hr', '逐時', $('future1h-btns')), sec('u2-fc', '預測', b6, day), sec('u2-cus', '自訂', $('bCust'), $('bCustomScale')));
 
   // ── 第三列：用哪個預報 ──
   const wrap = $('model-row-wrap'), row = $('model-row'), G = [['融合', []], ['傳統物理', []], ['AI 模式', []]];
@@ -184,8 +205,8 @@ body.ui2 #hdr .dd-btn{border-color:#2a4a66;color:#a8c8e0}
   // ── 換上新的三列 ──
   ctrl.prepend(A, T, wrap);
   old.forEach(r=>{ if(r !== wrap && r.id !== 'cust-ctrl' && r.id !== 'custom-scale-editor') r.style.display = 'none'; });
-  if(phone) lay.append(bLink, bTool); else hdr.append(bLink, bTool, $('bAsk'));
-  if(!phone){ $('bAsk').style.marginLeft = '0'; bLink.style.marginLeft = 'auto'; }
+  if(phone) lay.append(bLink, bTool); else hdr.append(bLink, bTool, bSwap, $('bAsk'));
+  bSwap.style.marginLeft = '0'; if(!phone) bLink.style.marginLeft = 'auto';
 
   // ── 目前的選擇要看得到：收進選單的項目，把選到的名稱寫在按鈕上 ──
   function sync(){
@@ -233,5 +254,5 @@ body.ui2 #hdr .dd-btn{border-color:#2a4a66;color:#a8c8e0}
   //  點了鄉鎮：地圖下方出現地名，點它看詳情（電腦版右側面板的內容）
   const pick = el('button'); pick.id = 'u2-pick'; pick.onclick = ()=>open('sb'); document.body.appendChild(pick);
   new MutationObserver(()=>{ const t = $('iTitle').textContent.trim(), on = typeof selected !== 'undefined' && !!selected; pick.classList.toggle('on', on); document.body.classList.toggle('u2-picked', on); pick.textContent = `${t}　看詳情 ›`; }).observe($('iTitle'), {childList:true, characterData:true, subtree:true});
-  setTimeout(()=>{ try{ _afterMapResize(); if(phone) map.fitBounds([[21.85, 119.95], [25.35, 122.05]], {animate:false}); }catch(e){} }, 350);
+  setTimeout(()=>{ try{ _afterMapResize(); if(phone) !sessionStorage.getItem('formosa-view') && map.fitBounds([[21.85, 119.95], [25.35, 122.05]], {animate:false}); }catch(e){} }, 350);
 })();
