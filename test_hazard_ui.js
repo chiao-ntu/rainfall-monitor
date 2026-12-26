@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 災害潛勢選單、村里風險圖層、問 FORMOSA 面板：直接檢查 index.html 的程式與資料，不開瀏覽器
+// 災害潛勢選單、村里風險圖層、FORMOSA 說 面板：直接檢查 index.html 的程式與資料，不開瀏覽器
 const fs = require('fs'), s = fs.readFileSync('index.html', 'utf8');
 let n = 0, bad = 0; const ok = (c, m)=>{ n++; if(!c){ bad++; console.log('✗', m); } };
 const fn = nm=>{ const i = s.indexOf('function ' + nm + '('); let d = 0, k = s.indexOf('){', i) + 1; for(; ; k++){ if(s[k] === '{') d++; if(s[k] === '}' && !--d) return s.slice(i, k + 1); } };
@@ -8,13 +8,25 @@ ok(!/alert\(|confirm\(/.test(fn('askSend') + fn('_askSay') + fn('renderHazLayer'
 ok(/textContent = text/.test(fn('_askSay')) && !/innerHTML/.test(fn('_askSay')), '回答一律當純文字顯示');
 ok(/eval\(|new Function/.test(fs.readFileSync('ask.js', 'utf8')) === false, 'ask.js 不用 eval（CSP）');
 ok(/AskFormosa\.score\(/.test(fn('_riskScore')), '地圖與助理用同一支風險公式');
-ok(/'0'/.test(fn('_riskScore')) && /haz-risk/.test(s) && /if\(_haz\.risk\) return/.test(fn('_townFill')), '顯示村里風險時雨量著色讓開');
+ok(/'0'/.test(fn('_riskScore')) && /haz-risk/.test(s) && /if\(_haz\.risk \|\| _haz\.flood\) return/.test(fn('_townFill')), '顯示村里風險、淹水潛勢時雨量著色讓開');
 ok(/_haz\.geo/.test(fn('renderDebrisLayer')) && /G\.la/.test(fn('renderLandslideLayer')) && /G\.lp/.test(fn('renderLandslideLayer')), '警戒圖層的影響範圍改讀 impact_geo.json');
 ok(!/_debrisGeo\.affect\b(?!\s*\|\|\s*\{\};\s*\/\/舊)/.test(fn('renderDebrisLayer')), '不再使用縮成一點的舊多邊形');
 // 選單標籤 ↔ 圖層
-const m = new Function('_haz', s.match(/const HAZ_POLY = [\s\S]*?const RISK_PAL[^\n]*\n/)[0] + fn('_hazMenuHtml') + fn('_hazLegendHtml') + '; const _hazAny = ()=>true; return [_hazMenuHtml(), _hazLegendHtml(), HAZ_POLY, HAZ_TILE, RISK_PAL];')({on:{df:true, sens:true}, flood:'500', risk:'72h'});
-['土石流影響範圍', '大規模崩塌影響範圍', '山崩與地滑地質敏感區', '順向坡', '500 毫米', '未來 72 小時'].forEach(t=>ok(m[0].includes(t), '選單缺「' + t + '」'));
-ok(m[1].includes('土石流影響範圍') && m[1].includes('500 毫米') && m[1].includes('未來 72 小時'), '圖例');
+const mk = haz=>new Function('_haz', 'showDebris', 'showLandslide', 'showDisaster', s.match(/const HAZ_POLY = [\s\S]*?const RISK_PAL[^\n]*\n/)[0] + s.match(/const HAZ_SWCB = [^\n]*\n/)[0] + fn('_hazMenuHtml') + fn('_hazLegendHtml') + '; const _hazAny = ()=>true; return [_hazMenuHtml(), _hazLegendHtml(), HAZ_POLY, HAZ_TILE, RISK_PAL];')(haz, true, false, false);
+const m = mk({on:{df:true, sens:true}, flood:'500', risk:''}), m2 = mk({on:{}, flood:'', risk:'72h', geo:{df:{}, ws:{}}});
+['土石流警戒', '大規模崩塌警戒', '二次災害高風險區', '土石流影響範圍', '大規模崩塌影響範圍', '山崩與地滑地質敏感區', '順向坡', '500 毫米', '未來 72 小時'].forEach(t=>ok(m[0].includes(t), '選單缺「' + t + '」'));
+const sec = m[0].slice(m[0].indexOf('水保署'), m[0].indexOf('坡地地質潛勢'));
+ok(['土石流警戒', '大規模崩塌警戒', '二次災害高風險區', '土石流影響範圍'].every(t=>sec.includes(t)), '警戒、二次災害與影響範圍都在「水保署」分類下');
+ok(['bDebris', 'bLandslide', 'bDisaster'].every(b=>new RegExp('id="' + b + '"[^>]*display:none').test(s)), '原本三顆按鈕已收進選單');
+ok(m[1].includes('土石流影響範圍') && m[1].includes('500 毫米') && m2[1].includes('未來 72 小時'), '圖例');
+ok((m2[0].match(/（圖資建立中）/g) || []).length === 2 && (mk({on:{}, flood:'', risk:'', noGeo:true})[0].match(/（圖資建立中）/g) || []).length === 4, '沒有圖資的項目要在選單上直接寫明，不讓人勾了沒反應');
+// 淹水：藍色五級、由淺到深、右下角色條，地圖上不留文字
+const FP = new Function(s.match(/const FLOOD_PAL = [^\n]*/)[0] + '\nreturn FLOOD_PAL;')(), blue = h=>{ const [r, g, b] = [1, 3, 5].map(i=>parseInt(h.slice(i, i + 2), 16)); return b > g && g > r; };
+ok(FP.length === 5 && FP.every(x=>blue(x[1])) && /淹水深度（公尺）/.test(fn('renderLegend')) && /FLOOD_PAL/.test(fn('renderLegend')), '淹水深度改用藍色色條');
+{ const M = [...'20 0 -20 0 -12.4'.split(' ').map(Number)], a = (r, g, b)=>M[0] * r + M[2] * b + M[4]; ok(fn('_floodFilter').includes('20 0 -20 0 -12.4') && [[254, 246, 4], [254, 191, 8], [251, 120, 0], [252, 2, 0], [177, 2, 3]].every(c=>a(...c.map(x=>x / 255)) > .5) && a(0, 0, 0) < 0 && a(1, 1, 1) < 0, '濾鏡保留官方五級、去掉黑白文字'); }
+{ const lv = new Function('return ' + fn('_floodFilter').match(/const lv = (i=>[^;]*);/)[1])(), at = (r, g)=>lv(Math.min(19, Math.floor((r + g) / 2 / 255 * 20))); ok([[254, 246], [254, 191], [251, 120], [252, 2], [177, 2]].map(c=>at(...c)).join() === '0,1,2,3,4', '官方配色 → 深度級別'); }
+// 提示框：不超出畫面、可點選固定
+ok(/L\.Tooltip\.prototype\._setPosition/.test(s) && /_pinTip/.test(s) && /max-width:min\(340px/.test(s), '提示框自動換行、夾在畫面內、可點選固定');
 const lum = h=>{ const [r, g, b] = [1, 3, 5].map(i=>parseInt(h.slice(i, i + 2), 16)); return .3 * r + .59 * g + .11 * b; };
 ok(m[4].every((c, i)=>!i || lum(c) < lum(m[4][i - 1]) - 15), '風險色階由淺到深');
 ok(['df', 'la', 'lp', 'ws'].every(k=>m[2][k]), '四種影響範圍');

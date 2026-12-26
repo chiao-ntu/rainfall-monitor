@@ -1,4 +1,4 @@
-// 問 FORMOSA（ask.js）與 LINE 收發（line/worker.js）：地點、時間、數字來源、簽章、允許名單、與網頁同一份引擎
+// FORMOSA 說（ask.js）與 LINE 收發（line/worker.js）：地點、時間、數字來源、簽章、允許名單、與網頁同一份引擎
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), vm = require('vm');
 let n = 0, bad = 0; const ok = (c, m)=>{ n++; if(!c){ bad++; console.log('✗', m); } };
 const A = require('./ask.js');
@@ -25,21 +25,38 @@ const L = (c, t)=>({c, t});
   ok(W('明天', '2026-12-27') === '2-2', '跨過午夜、資料還沒更新時，「明天」要往後推一天');
   // 今天全天＝已觀測＋之後的預報：13:30 → 已過 14 小時；第 3 段剩 4/6
   let r = await Q('南澳今天雨量'); const rest = Math.round((12 * 4 / 6 + 4) * 10) / 10;
-  ok(r.text.includes(`全天約 ${Math.round(30 + rest)} 毫米（已下 30，之後約 6–24）`), '今天全天：' + r.text);
+  ok(r.text.includes(`今天大概會下到 ${Math.round(30 + rest)} 毫米，已經下了 30，後面應該還有 6–24。`), '今天全天：' + r.text);
   now10 = {at:'2026-12-26T13:23', date:'2026-12-26', seg:2, t:{[k]:[24, 24, 0, 0]}};
-  r = await Q('南澳今天雨量'); ok(r.text.includes('全天約 46 毫米'), '目前這一段要換成每 10 分鐘更新的值：再下 24×4/6：' + r.text);
-  ok(!(await Q('南澳今天雨量', null, '2026-12-26T15:30')).text.includes('全天約 46'), '超過 75 分鐘沒更新就不採用'); now10 = null;
+  r = await Q('南澳今天雨量'); ok(r.text.includes('會下到 46 毫米'), '目前這一段要換成每 10 分鐘更新的值：再下 24×4/6：' + r.text);
+  ok(!(await Q('南澳今天雨量', null, '2026-12-26T15:30')).text.includes('會下到 46'), '超過 75 分鐘沒更新就不採用'); now10 = null;
   // 內容
-  r = await Q('南澳明天會下多少雨'); ok(/12\/27（日） 10 毫米（5–20）/.test(r.text) && r.text.includes('資料時間 12/26 12:23'), r.text);
-  const r2 = await Q('那後天呢', r.place); ok(r2.place.t === '南澳鄉' && r2.text.includes('12/28'), '可以接著問同一個地方');
-  r = await Q('南澳土石流警戒'); ok(r.text.includes('紅色 1 處') && r.text.includes('60–120%') && r.text.includes('依當地公所'), r.text);
-  r = await Q('全臺土石流警戒'); ok(r.text.includes('紅色 1 處、黃色 1 處'), r.text);
+  r = await Q('南澳明天會下多少雨'); ok(r.text.startsWith('南澳明天大概 10 毫米，抓 5–20') && r.text.includes('資料時間 12/26 12:23'), r.text);
+  const r2 = await Q('那後天呢', r.place); ok(r2.place.t === '南澳鄉' && r2.text.startsWith('南澳12/28（一）大概 20 毫米'), '可以接著問同一個地方：' + r2.text);
+  r = await Q('南澳土石流警戒'); ok(/紅色/.test(r.text) && r.text.includes('紅色警戒 1 處') && r.text.includes('宜縣DF001') && r.text.includes('70–140%') && r.text.includes('當地公所'), r.text);
+  r = await Q('全臺土石流警戒'); ok(r.text.includes('紅色警戒 1 處、黃色警戒 1 處'), r.text);
+  for(const [q, w] of [['南澳', '紅色警戒'], ['秀林土石流警戒', '黃色警戒 1 處'], ['宜蘭縣土石流警戒', '紅色警戒 1 處'], ['來義土石流警戒', '沒有']]){ r = await Q(q); ok(r.text.includes(w), `警戒必須照官方資料：${q} → ${r.text}`); }
   r = await Q('有什麼特報'); ok(r.text.includes('豪雨特報：宜蘭縣'), r.text);
   r = await Q('有颱風嗎'); ok(r.text.includes('沒有'), r.text);
-  r = await Q('蘇澳朝陽里收容所'); ok(r.text.includes('朝陽社區活動中心') && r.text.includes('以當地公所公布為準'), r.text);
+  r = await Q('蘇澳朝陽里收容所'); ok(r.text.includes('朝陽社區活動中心') && r.text.includes('先跟公所確認'), r.text);
   r = await Q('哪裡風險最高'); ok(/1\. .+[村里]　\d/.test(r.text), r.text);
-  ok(!/風險/.test((await Q('臺東縣風險最高的村里')).more.join()), '建議問題不可重複目前的主題');
-  r = await Q('我想吃飯'); ok(r.topic === 'help', '看不懂就說明可以問什麼');
+  // 打開只打招呼；回答後面也不列建議問題（同名地點要選才列）
+  ok(/^(早安|午安|晚安)，我是 FORMOSA。$/.test(A.greet(Date.parse('2026-12-26T13:30:00+08:00'))), A.greet(Date.parse('2026-12-26T13:30:00+08:00')));
+  for(const q of ['南澳明天會下多少雨', '南澳收容所', '哪裡風險最高', '有颱風嗎', '南澳']) ok(!(await Q(q)).more.length, `${q}：不附建議問題`);
+  r = await Q('我想吃飯'); ok(r.topic === 'help' && !r.chart, r.text);
+  for(const q of ['謝謝', '哈囉', '你是誰', '好累喔']) ok((await Q(q)).topic === 'talk', `閒聊：${q}`);
+  r = await Q('救命我被困住了'); ok(r.topic === 'sos' && r.text.includes('119') && r.text.includes('112'), '緊急狀況先給 119、112：' + r.text);
+  // 和現成圖表有關的回答要帶圖
+  const E = B(); E.t = {...T, [k]:[...T[k].slice(0, 7), [4, 5, 6, 7, 6, 5, 4], [[14, 20], [15, 21], [16, 22], [16, 22], [16, 22], [16, 22], [16, 22]], [1.2, 1.5, 2, 2.5]]};
+  const load2 = async f=>f === 'archive/brief.json' ? E : f === 'ask/fac.json' ? {[k]:{hosp:[['甲醫院', '某路1號', '地區醫院', []]], care:[['乙長照', '某路2號', 40, ['宜縣DF001']], ['丙長照', '某路3號', 90, []]], iso:[['澳花村', 315, 980, 200, 3, 1, ['花縣DF024'], '甲醫院']]}} : load(f);
+  const Q2 = q=>A.ask(q, load2, null, '2026-12-26T13:30');
+  for(const [q, c] of [['南澳明天會下多少雨', 'daily'], ['南澳', 'hyeto'], ['南澳土石流警戒', 'hyeto'], ['宜蘭縣明天', 'county'], ['南澳風大嗎', 'wind'], ['南澳明天會冷嗎', 'temp'], ['南澳浪高', 'wave'], ['哪裡風險最高', null], ['南澳收容所', null]]) ok(((await Q2(q)).chart || null) === c, `${q} 要附的圖：${c}`);
+  r = await Q2('南澳風大嗎'); ok(r.text.includes('12/29（二）　最大 7 級'), r.text);
+  r = await Q('南澳浪高'); ok(!r.text.includes('不靠海'), '摘要還是舊格式時，不可以說成不靠海：' + r.text);
+  // 設施與孤島
+  r = await Q2('南澳長照'); ok(r.text.includes('2 處，其中 1 處在坡地災害影響範圍內') && r.text.indexOf('乙長照') < r.text.indexOf('丙長照'), '影響範圍內的先列：' + r.text);
+  r = await Q2('南澳聯外道路'); ok(r.text.includes('315 戶') && r.text.includes('至少要經過 1 處坡災影響範圍（花縣DF024）'), r.text);
+  r = await A.ask('南澳長照', async f=>f === 'ask/fac.json' ? Promise.reject(new Error('404')) : load2(f), null, '2026-12-26T13:30'); ok(r.text.includes('還在建'), '資料還沒建好要直說：' + r.text);
+  ok(![A.greet(), ...(await Promise.all(['南澳', '南澳收容所', '哪裡風險最高', '我想吃飯', '全臺土石流警戒'].map(q=>Q(q)))).map(x=>x.text)].some(t=>/請依|公布為準|敬請|您/.test(t)), '說話方式：不用公文語氣');
   // 所有收容所回答都不帶個資（管理人姓名、電話）
   const raw = fs.readdirSync('ask').map(f=>fs.readFileSync('ask/' + f, 'utf8')).join(''); ok(!/09\d{2}-?\d{6}|管理人/.test(raw), '查詢資料不可含管理人姓名、電話');
   // LINE：與網頁同一份引擎
@@ -56,13 +73,14 @@ const L = (c, t)=>({c, t});
   const ev = (text, source, mention)=>({type:'message', replyToken:'r1', source, message:{type:'text', text, mention}});
   const U = {type:'user', userId:'Uok'}, G = {type:'group', groupId:'Cgrp', userId:'Uother'};
   ok(await post([ev('南澳明天', U)], 'AAAA') === 401 && !sent.length && await post([ev('南澳明天', U)], '%%%') === 401, '簽章不對一律拒絕');
-  ok(await post([ev('南澳明天', U)]) === 200 && sent[0][1].messages[0].text.includes('12/27（日） 10 毫米') && sent[0][0] === 'Bearer tok', '個人對話');
-  ok(sent[0][1].messages[0].quickReply.items.every(x=>x.action.label.length <= 20), '快速回覆標籤不超過 20 字');
-  await post([ev('那後天呢', U)]); ok(sent[0][1].messages[0].text.includes('12/28'), 'LINE 也能接著問');
+  ok(await post([ev('南澳明天', U)]) === 200 && sent[0][1].messages[0].text.includes('南澳明天大概 10 毫米') && sent[0][0] === 'Bearer tok', '個人對話');
+  await post([ev('新竹 明天', U)]); ok(sent[0][1].messages[0].quickReply.items.length === 2 && sent[0][1].messages[0].quickReply.items.every(x=>x.action.label.length <= 20), '同名地點：快速回覆標籤不超過 20 字');
+  await post([ev('南澳明天', U)]);
+  await post([ev('那後天呢', U)]); ok(sent[0][1].messages[0].text.includes('12/28（一）大概 20 毫米'), 'LINE 也能接著問');
   hits.length = 0; await post([ev('南澳明天', {type:'user', userId:'Uno'})]); ok(sent[0][1].messages[0].text.includes('尚未開放') && sent[0][1].messages[0].text.includes('Uno') && !hits.length, '不在名單的人只看到代碼');
   await post([ev('問題是明天會下雨嗎', G)]); ok(!sent.length, '群組裡的一般聊天不插話');
-  await post([ev('問 南澳明天', G)]); ok(sent.length === 1 && sent[0][1].messages[0].quickReply.items[0].action.text.startsWith('問 '), '群組：「問」開頭');
-  await post([ev('@FORMOSA 南澳明天', G, {mentionees:[{index:0, length:8, isSelf:true}]})]); ok(sent[0][1].messages[0].text.includes('南澳鄉'), '群組：提及帳號');
+  await post([ev('問 新竹 明天', G)]); ok(sent.length === 1 && sent[0][1].messages[0].quickReply.items[0].action.text.startsWith('問 '), '群組：「問」開頭');
+  await post([ev('@FORMOSA 南澳明天', G, {mentionees:[{index:0, length:8, isSelf:true}]})]); ok(sent[0][1].messages[0].text.includes('南澳明天'), '群組：提及帳號');
   await post([ev('問 南澳明天', {type:'group', groupId:'Cno', userId:'Uok'})]); ok(sent[0][1].messages[0].text.includes('尚未開放'), '群組要另外列入名單');
   await post([{type:'follow', replyToken:'x', source:U}]); ok(!sent.length, '其他事件不處理');
   // 免費方案每次只有 10 毫秒運算時間

@@ -64,16 +64,17 @@ ok(abs((a[0] - 121) + (b[0] - 121)) < 1e-9 and abs(a[1] - b[1]) < 1e-9, '左右�
 
 
 # 3. SHP 讀取與影響範圍重建（合成檔）
-def shp(recs, name='X'):
+def shp(recs, name='X', field='DebrisNo', extra=()):
     body, dbf = b'', b''
     for i, (no, ring) in enumerate(recs):
         c = struct.pack('<i4d2i1i', 5, 0, 0, 0, 0, 1, len(ring), 0) + b''.join(struct.pack('<2d', *p) for p in ring)
         body += struct.pack('>2i', i + 1, len(c) // 2) + c
-        dbf += b' ' + no.encode('utf-8').ljust(20)
-    head = struct.pack('<4B', 3, 0, 0, 0) + struct.pack('<IHH', len(recs), 65, 21) + b'\0' * 20 + b'DebrisNo'.ljust(11, b'\0') + b'C' + b'\0' * 4 + bytes([20]) + b'\0' * 15 + b'\r'
+        dbf += b' ' + no.encode('utf-8').ljust(20) + b' ' * 4 * len(extra)
+    head = struct.pack('<4B', 3, 0, 0, 0) + struct.pack('<IHH', len(recs), 65 + 32 * len(extra), 21 + 4 * len(extra)) + b'\0' * 20 + b''.join(
+        q.encode().ljust(11, b'\0') + b'C' + b'\0' * 4 + bytes([w]) + b'\0' * 15 for q, w in [(field, 20)] + [(q, 4) for q in extra]) + b'\r'
     z = io.BytesIO()
     with zipfile.ZipFile(z, 'w') as f:
-        f.writestr(name + '.shp', b'\0' * 100 + body)
+        f.writestr(name + '.shp', b'\0' * 32 + struct.pack('<i', 5) + b'\0' * 64 + body)
         f.writestr(name + '.dbf', head + dbf)
         f.writestr(name + '.prj', 'PROJCS["TWD97"]')
     return z.getvalue()
@@ -82,14 +83,27 @@ def shp(recs, name='X'):
 R = [(250000 + 100 * math.cos(i * math.pi / 30), 2655000 + 100 * math.sin(i * math.pi / 30)) for i in range(60)]
 R.append(R[0])
 raw = shp([(f'測試DF{i:03d}', R) for i in range(5)])
-g = B.boundaries(lambda u: raw, {'df': ('J73', 1, 5, .00003)})['df']
+g = B.boundaries(lambda u, *a: raw, {'df': ('J73', 1, 5, .00003)})[0]['df']
 w = (max(p[0] for p in g['測試DF000'][0]) - min(p[0] for p in g['測試DF000'][0])) * 111320 * math.cos(math.radians(24))
 ok(len(g) == 5 and abs(w - 200) < 3, f'影響範圍寬度應為 200 公尺，得到 {w:.1f}')
-try:
-    B.boundaries(lambda u: raw, {'df': ('J73', 1, 6, .00003)})
-    ok(False, '筆數不足要拒絕')
-except RuntimeError:
-    ok(True, '')
+g, lack = B.boundaries(lambda u, *a: raw, {'df': ('J73', 1, 6, .00003), 'ws': ('J72', 1, 5, .00003)})
+ok('df' in lack and list(g) == ['ws'], '筆數不足的那一種不採用，其他照常')
+
+
+# 3b. 人工下載的檔案：認內容、不認檔名；放進資料夾後不上網也能建立
+def offline(u, *a):
+    raise RuntimeError('連不到')
+
+
+tmp = tempfile.mkdtemp()
+for fn, z in {'下載 (1).zip': shp([(f'測試DF{i:03d}', R) for i in range(6)], 'a', extra=('Overflowno',)), '下載 (2).zip': shp([(f'測試DF{i:03d}', R) for i in range(6)], 'b'),
+              '下載 (3).zip': shp([(f'測試-D{i:03d}', R) for i in range(6)], '大規模崩塌影響範圍', 'LsLNO'), '下載 (4).zip': shp([(f'測試-D{i:03d}', R) for i in range(6)], '大規模崩塌潛勢區', 'LsLNO'), '不是圖資.zip': b'PK'}.items():
+    with open(os.path.join(tmp, fn), 'wb') as f:
+        f.write(z)
+B.MOA_DIR = tmp
+ok({os.path.basename(p): B.kind_of(p) for p in B.moa_zips()} == {'下載 (1).zip': 'df', '下載 (2).zip': 'ws', '下載 (3).zip': 'la', '下載 (4).zip': 'lp', '不是圖資.zip': None}, f'種類判定 {[B.kind_of(p) for p in B.moa_zips()]}')
+g, lack = B.boundaries(offline, {k: (v[0], v[1], 6, v[3]) for k, v in B.GEO.items()})
+ok(sorted(g) == ['df', 'la', 'lp', 'ws'] and not lack, f'四種都由人工檔案建立 {lack}')
 
 # 4. 收容所：個資不外流、座標要落在資料自己寫的鄉鎮市區
 txt = '\ufeff序號,縣市及鄉鎮市區,村里,避難收容處所地址,經度,緯度,避難收容處所名稱,預計收容村里,預計收容人數,適用災害類別,管理人姓名,管理人電話,室內,室外,適合避難弱者安置\n' \
@@ -102,6 +116,26 @@ ok(not re.search('王小明|李小華|0912|9999999', json.dumps([F, X], ensure_a
 S = B.rd('shelters.geojson')['features']
 W = json.dumps([f['properties'] for f in S], ensure_ascii=False)
 ok(not re.search(r'管理人|09\d{2}-?\d{3}-?\d{3}', W) and len(S) > 5000, 'shelters.geojson 不含個資且數量合理')
+
+# 4b. 縣市名單併入：同名才更新、對不到的註明、新增的補上、個資不讀
+def cityfile(head, rows):
+    return ('\ufeff' + '\n'.join(','.join(x) for x in [head] + rows)).encode('utf-8')
+
+
+pt = lambda nm, twn='蘇澳鎮', **k: {'type': 'Feature', 'geometry': {'type': 'Point', 'coordinates': [121.8, 24.5]}, 'properties': {'name': nm, 'cty': '宜蘭縣', 'twn': twn, 'addr': f'{nm}路1號', 'cap': 50, 'haz': ['水災'], **k}}
+F = [pt(f'第{i}活動中心') for i in range(8)] + [pt('馬賽國民小學', addr='馬賽路10號'), pt('舊倉庫')]
+q = B.city_rows(cityfile(['縣市', '鄉鎮市區', '避難收容所', '管理人', '管理人手機', '避難收容所地址(街路門牌)', '避難收容所地址(經度)', '避難收容所地址(緯度)', '適用災害', '容納人數(提供人數)', '網站名稱'],
+                         [['宜蘭縣', '蘇澳鎮', f'第{i}活動中心', '王小明', '0912345678', f'第{i}活動中心路1號', '', '', '震災、土石流', '80' if i == 0 else '50', 'x'] for i in range(8)]
+                         + [['宜蘭縣', '蘇澳鎮', '馬賽國小', '王小明', '0912345678', '馬賽路10號', '', '', '水災', '50', 'x'], ['宜蘭縣', '蘇澳鎮', '新設體育館', '王小明', '0912345678', '新路1號', '121.84', '24.59', '水災', '300', 'x'], ['宜蘭縣', '蘇澳鎮', '沒座標中心', '', '', '某路2號', '', '', '水災', '30', 'x']]))
+bad_ = []
+st = B.merge_city(F, bad_, {'宜蘭縣': {'at': '2026-12-01', 'rows': q}})['宜蘭縣']
+A_ = {f['properties']['name']: f['properties'] for f in F}
+ok(A_['第0活動中心']['cap'] == 80 and A_['第0活動中心']['haz'] == ['震災', '土石流'] and A_['第0活動中心']['src'] == '2026-12-01', f"以縣市名單更新 {A_['第0活動中心']}")
+ok('chk' not in A_['馬賽國民小學'] and A_['舊倉庫'].get('chk') == 1 and st['gone'] == 1, '國小＝國民小學；名單找不到的才註明')
+ok('新設體育館' in A_ and [p['name'] for p in bad_] == ['沒座標中心'], '新增：有座標的上圖，沒有的列待確認')
+ok('王小明' not in json.dumps([F, bad_, q], ensure_ascii=False) and '0912' not in json.dumps([F, bad_, q]), '縣市名單的管理人與電話不讀取')
+q = B.city_rows(cityfile(['name', 'district', 'village', 'address', 'contact_person', 'mobiletelephone', 'person', 'suit_for_flood', 'suit_for_mudflow', 'suit_for_earthquake', 'suit_for_tsunami'], [['甲中心', '三峽區', '有木里', '有木路1號', '王小明', '0912345678', '116', 'Y', '', 'Y', '']]))
+ok(q == [{'name': '甲中心', 'twn': '三峽區', 'vil': '有木里', 'addr': '有木路1號', 'cap': 116, 'haz': ['水災', '震災'], 'xy': ['', '']}], f'英文欄名 {q}')
 
 # 5. 百分等級、保全戶級距
 ok(B.rank([1, 2, 3]) == [0, .5, 1] and B.rank([1, None, 1]) == [.5, .5, .5], '百分等級')

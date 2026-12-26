@@ -395,8 +395,13 @@ def reforecast_slow():
 
 
 def base_slow():
-    """官方基礎資料（base_data.py）：避難收容處所每天比對、村里人口每月更新、坡地災害影響範圍。"""
-    return _sub([sys.executable, 'base_data.py'], 900)
+    """官方基礎資料：base_data.py（避難收容處所每天比對、村里人口每月更新、坡地災害影響範圍）做完，
+    再做 infra_data.py（醫療、警察、長照、社福、易成孤島、維生設施、道路與聯外分析；各來源每週至每月更新一次）。"""
+    out = _sub([sys.executable, 'base_data.py'], 900)
+    if os.path.exists(os.path.join(HERE, 'infra_data.py')):
+        out += _sub([sys.executable, '-m', 'pip', 'install', '--quiet', '-c', 'requirements.txt', 'osmium', 'numpy', 'scipy'], 300)
+        out += _sub([sys.executable, 'infra_data.py'], 1800)
+    return out
 
 
 def orog_slow():
@@ -412,7 +417,7 @@ def orog_slow():
 SLOW = (('歷史預報', hist_slow, 'hist_fc.py', ('archive/hist', 'archive/ens')), ('NCDR 測站日雨量', ncdr_slow, 'ncdr_obs.js', ('archive/ncdr',)),
         ('CODiS 逐站日雨量', codis_slow, 'codis_obs.py', ('archive/obs',)), ('再預報', reforecast_slow, 'reforecast.py', ()),
         ('迎風坡因子', orog_slow, 'orog.py', ('archive/verify/orog.json',)),
-        ('官方基礎資料', base_slow, 'base_data.py', ('archive/base', 'shelters.geojson', 'risk_vill.json', 'impact_geo.json', 'ask')))
+        ('官方基礎資料', base_slow, 'base_data.py', ('archive/base', 'shelters.geojson', 'risk_vill.json', 'impact_geo.json', 'ask', 'facilities.json', 'road_risk.json')))
 
 
 def slow_jobs():
@@ -430,7 +435,7 @@ def slow_jobs():
             except Exception as e:
                 msg = f'{name}略過：{type(e).__name__} {str(e)[:120]}'
             print(msg)
-            log[name] = msg.splitlines()[-12:]
+            log[name] = msg.splitlines()[-40 if name == '官方基礎資料' else -12:]
     #  這一輪各項的最後幾行訊息（只留最近一輪）：抓取變慢或失敗時，不必翻 Actions 記錄就查得到原因
     os.makedirs(os.path.join(HERE, 'archive'), exist_ok=True)
     with open(os.path.join(HERE, 'archive', 'slow_log.json'), 'w', encoding='utf-8') as f:

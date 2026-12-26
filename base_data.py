@@ -16,6 +16,7 @@
   對不上時，只有名稱與「各級學校範圍圖」同一鄉鎮市區的學校相符，才改用學校的官方位置；其餘不上圖，但查詢時仍列出名稱與地址。
 用法：python3 base_data.py [--force]"""
 import csv
+import glob
 import hashlib
 import io
 import json
@@ -36,6 +37,7 @@ MOA = 'https://data.moa.gov.tw/OpenData/GetOpenDataFile.aspx?id=%s&FileType=SHP&
 #  代號: (資料集, 檔號, 應有筆數, 簡化公差（度）)。影響範圍多半只有一兩百公尺寬，公差取約 3 公尺
 GEO = {'df': ('J73', 71085, 1500, 0.00003), 'la': ('J75', 66657, 80, 0.00003), 'lp': ('J74', 66656, 80, 0.00005), 'ws': ('J72', 66654, 1500, 0.0002)}
 STATE = os.path.join(HERE, 'archive', 'base', 'state.json')
+VER = '20261226m'                              # 處理方式有改時換號：排程下一輪就重做一次，不等隔天
 TOL = 0.01                                     # 約 1 公里
 SLOPE = '土石流'
 n_ = lambda s: re.sub(r'[\[\]\s]', '', str(s or '')).replace('台', '臺')
@@ -158,23 +160,73 @@ def read_shp(raw):
     return out
 
 
+MOA_DIR = os.path.join('opendata', 'raw', 'moa')
+
+
+def moa_zips():
+    return sorted(glob.glob(os.path.join(HERE, MOA_DIR, '**', '*.zip'), recursive=True))
+
+
+def kind_of(path):
+    """人工下載的壓縮檔是哪一種圖資：看檔案內容，不看檔名（瀏覽器存檔時檔名常常會變）。"""
+    try:
+        with zipfile.ZipFile(path) as z:
+            N = z.namelist()
+            shp = max((n for n in N if n.lower().endswith('.shp')), key=lambda n: z.getinfo(n).file_size)
+            dbf = next(n for n in N if n.lower() == shp[:-4].lower() + '.dbf')
+            d = z.read(dbf)
+            geo = struct.unpack('<i', z.read(shp)[32:36])[0]
+            # zip 內的中文檔名沒有標記編碼時，Python 會用 cp437 解
+            names = ' '.join([os.path.basename(path)] + N + [n.encode('cp437', 'ignore').decode('cp950', 'ignore') for n in N])
+    except (zipfile.BadZipFile, ValueError, StopIteration, struct.error, OSError):
+        return None
+    F, i = [], 32
+    while i < len(d) and d[i] != 0x0D:
+        F.append(d[i:i + 11].split(b'\0')[0].decode('ascii', 'ignore').lower())
+        i += 32
+    if geo not in (5, 15, 25):                                               # 土石流潛勢溪流的線圖不是面，不適用
+        return None
+    if any(f.startswith('overflow') for f in F):
+        return 'df'
+    if 'debrisno' in F:
+        return 'ws'
+    if {'islno', 'total_res', 'address'} & set(F):                             # 影響範圍有保全住戶欄位，潛勢區有面積、地標欄位
+        return 'la'
+    if {'p_area', 'mark'} & set(F):
+        return 'lp'
+    if re.search('J75|66657|影響|affect', names, re.I):
+        return 'la'
+    if re.search('J74|66656|潛勢區|landslide', names, re.I) or 'lslno' in F or 'islno' in F:
+        return 'lp'
+    return None
+
+
 def boundaries(get, want=GEO):
-    """影響範圍 → {'df': {編號: [環…]}, …}。
+    """影響範圍 → ({'df': {編號: [環…]}, …}, {沒有取得的種類: 原因})。各種類各自處理，缺一種不影響其他。
+    ★ 農業部資料站不接受 GitHub 主機的連線（2026-12-26 實測三次都逾時），所以先找人工下載後放在 opendata/raw/moa/ 的官方檔案，沒有才上網抓。
     ★ 先前的轉檔程式對封閉環做簡化時，起點等於終點，整個多邊形被縮成一個點，影響範圍因此從來沒有畫出來過。
       這裡改用能處理封閉環的 simplify()，並逐一檢查面積；有縮成點或缺漏就整批不採用。"""
-    out = {}
+    out, miss, local = {}, {}, {kind_of(p): p for p in moa_zips()}
     for k, (ds, rid, least, tol) in want.items():
-        G = {}
-        for a, R in read_shp(get(MOA % (ds, rid))):
-            no = next((v for f, v in a.items() if f.lower() in ('debrisno', 'lslno', 'islno')), '')
-            for r in R:
-                q = [[round(x, 5), round(y, 5)] for x, y in simplify([tuple(t) for t in r], tol)]
-                if no and len(q) >= 4 and area(q) > 0.5 * area(r) > 0 and 118 < q[0][0] < 122.5 and 21.5 < q[0][1] < 26.5:
-                    G.setdefault(no, []).append(q)
-        if len(G) < least:
-            raise RuntimeError(f'{ds} 只有 {len(G)} 處可用，不採用')
-        out[k] = G
-    return out
+        try:
+            if k in local:
+                with open(local[k], 'rb') as f:
+                    raw = f.read()
+            else:
+                raw = get(MOA % (ds, rid), 1)
+            G = {}
+            for a, R in read_shp(raw):
+                no = next((v for f, v in a.items() if f.lower() in ('debrisno', 'lslno', 'islno')), '')
+                for r in R:
+                    q = [[round(x, 5), round(y, 5)] for x, y in simplify([tuple(t) for t in r], tol)]
+                    if no and len(q) >= 4 and area(q) > 0.5 * area(r) > 0 and 118 < q[0][0] < 122.5 and 21.5 < q[0][1] < 26.5:
+                        G.setdefault(no, []).append(q)
+            if len(G) < least:
+                raise RuntimeError(f'只有 {len(G)} 處可用，不採用')
+            out[k] = G
+        except Exception as e:
+            miss[k] = f'{type(e).__name__} {str(e)[:80]}'
+    return out, miss
 
 
 class Zones:
@@ -186,7 +238,7 @@ class Zones:
             g = rd('impact_geo.json')
         except Exception:                                      # 影響範圍還沒抓到：只有各處的代表位置，不判定收容所是否落在範圍內
             g = {'df': d['affect'], 'la': {k: v.get('a') or [] for k, v in l.items()}}
-        self.z = [(k, bbox(R), R) for G in (g['df'], g['la']) for k, R in G.items() if R]
+        self.z = [(k, bbox(R), R) for G in (g.get('df') or {}, g.get('la') or {}) for k, R in G.items() if R]
         self.info = {k: ('DF', v['i']) for k, v in d['streams'].items()}
         self.info.update({k: ('LL', v['i']) for k, v in l.items()})
         self.pt = {k: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for k, b, _ in self.z}
@@ -239,6 +291,125 @@ def parse_shelters(text, zones=None):
             p['z'] = z
         ok.append({'type': 'Feature', 'geometry': {'type': 'Point', 'coordinates': [round(x, 6), round(y, 6)]}, 'properties': p})
     return ok, bad
+
+
+# ── 縣市政府的收容所名單 ──────────────────────────────────
+#   收容安置由衛福部主管、各縣市社會局處執行，但衛福部沒有公開全國名單；全國性的只有消防署點位檔。
+#   高雄市（128142）的名單比消防署的還舊，不採用。
+#   有公開名單的縣市逐一比對：兩邊都有的以縣市名單的人數、適用災害為準；縣市名單沒列的保留並註明；縣市名單新增的補上。
+CITY = {'臺北市': '135484', '新北市': '125800', '桃園市': '173744', '臺中市': '83894', '新竹市': '67738', '彰化縣': '95181', '嘉義縣': '90375', '嘉義市': '52336', '花蓮縣': '159491', '金門縣': '109781'}
+KINDS = {'水災': '水災|風災|淹水|flood', '震災': '震災|地震|earthquake', '土石流': '土石流|坡地|坡災|mudflow', '海嘯': '海嘯|tsunami'}
+YES = re.compile('V|v|Y|y|是|1|O|○|●|✓|✔|■|可|適用|TRUE|true')
+
+
+def city_rows(raw):
+    """各縣市欄位名稱不同，用樣式對應；管理人、聯絡人、電話不讀取。→ [{name, twn, vil, addr, cap, haz, xy}]"""
+    import infra_data as I
+    out = []
+    for r in I.table(raw):
+        r = {k: v for k, v in r.items() if not re.search('電話|手機|市話|傳真|管理人|聯絡|phone|tel|contact|mail', k, re.I)}
+        n = re.sub(r'\s+', ' ', I.col(r, '收容(處)?所名稱', '^避難收容(處)?所$', '(場|處)所名稱', '^name$', '^名稱$')).strip()
+        if not n:
+            continue
+        cap = re.sub(r'\D', '', I.col(r, '收容人數', '提供人數', '容納人數', '^person$').split('.')[0])
+        flag = {k: [v for c, v in r.items() if re.search(q, c)] for k, q in KINDS.items()}
+        text = I.col(r, '^適用災(種|害)$', '適宜災害', '適災性', '災種')
+        haz = [k for k in KINDS if any(YES.fullmatch(v or '') for v in flag[k])] if any(flag.values()) else [k for k, q in KINDS.items() if re.search(q, text)]
+        ad = n_(I.col(r, '^地址$', '門牌', '收容(處)?所地址$', '^address$', '地址'))
+        t = n_(I.col(r, '鄉鎮市?區?$', '^鄉鎮', '^行政區', '^district$'))
+        m = re.match(r'(?:\d{3,6})?(?:..[縣市])?(..?.?[鄉鎮市區])', ad)
+        out.append({'name': n, 'twn': t if t[-1:] in ('鄉', '鎮', '市', '區') else m[1] if m else '', 'vil': n_(I.col(r, '收容所村里', r'\(村里\)', '^村里$', '^village$')), 'addr': ad,
+                    'cap': int(cap) if cap and 0 < int(cap) < 100000 else None, 'haz': haz, 'xy': [I.col(r, '經度', '^X', '^lng$', '^lon'), I.col(r, '緯度', '^Y', '^lat')]})
+    return out
+
+
+def road(a):
+    """門牌只留街路號碼，用來比對兩份名單是不是同一處。"""
+    a = re.sub(r'^\d{3,6}', '', n_(a)).translate(str.maketrans('０１２３４５６７８９－', '0123456789-'))
+    a = re.sub(r'^..[縣市]', '', a)
+    a = re.sub(r'^..?.?[鄉鎮市區]', '', a)
+    return re.sub(r'^.{1,4}?[村里](?=.)|\d+鄰|[，,（(].*$', '', a)
+
+
+def city_lists(get):
+    """→ {縣市: {'at': 平臺更新日期, 'rows': […]}}；抓不到的縣市略過。"""
+    out = {}
+    for c, did in CITY.items():
+        try:
+            d = json.loads(get(f'https://data.gov.tw/api/v2/rest/dataset/{did}', 1).decode('utf-8'))['result']
+            R = []
+            for x in d.get('distribution', []):
+                if (x.get('resourceFormat') or '').upper() == 'CSV' and x.get('resourceDownloadUrl'):
+                    try:
+                        R += city_rows(get(x['resourceDownloadUrl'], 1))
+                    except RuntimeError:
+                        pass
+            seen = set()
+            R = [q for q in R if (key(q['name']), key(q['addr'])) not in seen and not seen.add((key(q['name']), key(q['addr'])))]
+            if len(R) >= 10:
+                out[c] = {'at': (d.get('modifiedDate') or d.get('modified') or '')[:10], 'rows': R}
+        except Exception as e:
+            print(f'  {c}收容所名單略過：{type(e).__name__} {str(e)[:60]}')
+    return out
+
+
+def merge_city(feats, bad, L, zones=None):
+    """縣市名單併入消防署點位檔 → 各縣市比對結果"""
+    import infra_data as I
+    T, S = I.Towns(), {}
+    nk = lambda x: short(key(x))
+    dist = lambda p: p.get('twn', '')
+    for c, d in L.items():
+        P = [f['properties'] for f in feats if f['properties']['cty'] == c] + [p for p in bad if p['cty'] == c]
+        by, ba = {}, {}
+        for p in P:
+            by.setdefault(nk(p['name']), []).append(p)
+            ba.setdefault((dist(p), road(p.get('addr'))), []).append(p)
+        cnt = {}
+        for q in d['rows']:
+            cnt[(q['twn'], nk(q['name']))] = cnt.get((q['twn'], nk(q['name'])), 0) + 1
+        hit, add, capdiff = set(), [], 0
+        for q in d['rows']:
+            C = by.get(nk(q['name'])) or []
+            C = [p for p in C if not q['twn'] or dist(p) == q['twn']] or (len(road(q['addr'])) > 3 and ba.get((q['twn'], road(q['addr'])))) or []
+            if not C:                                                          # 一邊寫「某國小」、另一邊寫「某國小活動中心」：算同一處，但人數、災害別不互相套用
+                a = nk(q['name'])
+                near = [p for p in P if len(a) > 3 and (not q['twn'] or dist(p) == q['twn']) and (a in nk(p['name']) or (len(nk(p['name'])) > 3 and nk(p['name']) in a))]
+                hit.update(map(id, near))
+                if not near:
+                    add.append(q)
+                continue
+            hit.update(map(id, C))
+            if len(C) > 1 or cnt[(q['twn'], nk(q['name']))] > 1:                # 同名好幾筆（室內外、不同樓層分開列）：分不清誰對誰，人數與災害別不動
+                continue
+            p = C[0]
+            p['src'] = d['at'] or '縣市政府'
+            if q['cap'] and q['cap'] != p.get('cap'):
+                p['cap'], capdiff = q['cap'], capdiff + 1
+            if q['haz']:
+                p['haz'] = q['haz']
+        S[c] = {'at': d['at'], 'n': len(d['rows']), 'same': len(hit), 'cap': capdiff, 'add': 0, 'gone': 0}
+        if len(hit) < .4 * min(len(P), len(d['rows'])):                     # 對得上的太少，多半是只列部分行政區或寫法差太多：只採用對得上的，其餘不動
+            S[c]['part'] = 1
+            continue
+        if len(hit) >= .7 * len(P):                                          # 大部分都對得上，剩下的才註明「名單裡找不到」
+            for p in P:
+                if id(p) not in hit:
+                    p['chk'], S[c]['gone'] = 1, S[c]['gone'] + 1
+        for q in add:
+            p = {'name': q['name'], 'cty': c, 'twn': q['twn'], 'vil': q['vil'], 'addr': q['addr'], 'cap': q['cap'], 'haz': q['haz'], 'src': d['at'] or '縣市政府', 'new': 1}
+            p = {a: b for a, b in p.items() if b not in ('', None, [])}
+            g = T.loc(*q['xy'], c + q['twn']) if all(q['xy']) else None
+            S[c]['add'] += 1
+            if not g:
+                bad.append(p)
+                continue
+            p['twn'] = g[2][3:]
+            z = zones.at(*g[:2]) if zones else []
+            if z:
+                p['z'] = z
+            feats.append({'type': 'Feature', 'geometry': {'type': 'Point', 'coordinates': [g[0], g[1]]}, 'properties': p})
+    return S
 
 
 PHONE = re.compile(r'0\d{1,3}[-－)）\s]?\d{3,4}[-－\s]?\d{3,4}')
@@ -362,7 +533,7 @@ def ask_files(feats, bad, vill, P):
                 T.setdefault(c, {}).setdefault(f['t'], {'s': [], 'v': {}})['v'][f['v']] = [a[0], a[2]]
     for f, xy in [(f['properties'], f['geometry']['coordinates']) for f in feats] + [(p, [None, None]) for p in bad]:
         t = T.setdefault(f['cty'], {}).setdefault(f.get('twn') or '', {'s': [], 'v': {}})
-        t['s'].append([f['name'], f.get('vil', ''), f.get('addr', ''), f.get('cap'), f.get('haz', []), f.get('z', []), *xy])
+        t['s'].append([f['name'], f.get('vil', ''), f.get('addr', ''), f.get('cap'), f.get('haz', []), f.get('z', []), *xy, '縣市政府的名單裡找不到這處，要先確認' if f.get('chk') else ''])
     idx = {}
     for c in sorted(T):
         i = C[c]['file'][1:3] if c in C else None
@@ -381,7 +552,7 @@ def fetch(url, tries=3):
     import requests
     for i in range(tries):
         try:
-            r = requests.get(url, timeout=120, headers={'User-Agent': 'Mozilla/5.0 (FORMOSA)'})
+            r = requests.get(url, timeout=(15, 120), headers={'User-Agent': 'Mozilla/5.0 (FORMOSA)'})
             if r.status_code == 200 and r.content:
                 return r.content
         except requests.RequestException as e:
@@ -399,13 +570,14 @@ def ym_list(t):
         yield f'{y}{m:02d}'
 
 
-def build(text, P):
+def build(text, P, city=None):
     z = Zones()
     feats, bad = parse_shelters(text, z)
     if len(feats) < 5000:
         raise RuntimeError(f'收容所只有 {len(feats)} 處，不採用')
+    stat = merge_city(feats, bad, city or {}, z)
     vill, miss = villages(z, feats, P)
-    return feats, bad, vill, miss
+    return feats, bad, vill, miss, stat
 
 
 def main(force=False, get=fetch, t=None):
@@ -415,7 +587,9 @@ def main(force=False, get=fetch, t=None):
     except Exception:
         st = {}
     today = t.strftime('%Y-%m-%d')
-    if not force and (st.get('checked') == today or t.hour < 3):
+    zips = [os.path.relpath(p, HERE).replace(os.sep, '/') + f':{os.path.getsize(p)}' for p in moa_zips()]
+    redo = st.get('ver') != VER
+    if not force and not redo and zips == st.get('zips', []) and (st.get('checked') == today or t.hour < 3):      # 剛放進新的影響範圍檔案時，不等隔天就處理
         return
     pf = os.path.join('archive', 'base', 'people.json')
     P = {}
@@ -423,7 +597,7 @@ def main(force=False, get=fetch, t=None):
         P = {k: tuple(v) for k, v in rd(pf)['v'].items()}
     except Exception:
         pass
-    new = False
+    new = redo
     if not P or (t.day >= 5 and st.get('pop_month') != t.strftime('%Y-%m')):                      # 每月一次；戶政司約月初公布上月資料
         for ym in ym_list(t):
             pop = pages(get, 'ODRP014', ym)
@@ -434,28 +608,46 @@ def main(force=False, get=fetch, t=None):
                     P, new, st['pop'], st['pop_month'] = Q, True, ym, t.strftime('%Y-%m')
                     wr(pf, {'ym': ym, 'v': P})
                 break
-    if force or not os.path.exists(os.path.join(HERE, 'impact_geo.json')):
-        try:
-            g = boundaries(get)
-            wr('impact_geo.json', {'source': '農業部資料開放平臺 J72–J75（115 年 1,753 條土石流潛勢溪流、94 處大規模崩塌潛勢區）', 'asof': today, **g})
+    try:
+        old = rd('impact_geo.json')
+    except Exception:
+        old = {}
+    if force or zips != st.get('zips', []) or any(k not in old for k in GEO):
+        g, lack = boundaries(get, GEO if force or zips != st.get('zips', []) else {k: v for k, v in GEO.items() if k not in old})
+        st['zips'] = zips
+        for k, why in lack.items():
+            print(f'影響範圍 {k} 還沒有：{why}')
+        if g:
+            wr('impact_geo.json', {**old, 'source': '農業部資料開放平臺 J72–J75（115 年 1,753 條土石流潛勢溪流、94 處大規模崩塌潛勢區）', 'asof': today, **g})
             new = True
             print('影響範圍：' + '、'.join(f'{k} {len(v)}' for k, v in g.items()))
-        except Exception as e:
-            print(f'影響範圍略過：{type(e).__name__} {str(e)[:120]}')
+        st['geo'] = {k: len(g[k] if k in g else old[k]) for k in GEO if k in g or k in old}
+        if len(st['geo']) < len(GEO):
             st['geo_fail'] = st.get('geo_fail', 0) + 1
+    cf = os.path.join('archive', 'base', 'city.json')                      # 縣市名單每週更新一次
+    try:
+        city = rd(cf)
+    except Exception:
+        city = {}
+    if force or not city or (t.date() - datetime.strptime(st.get('city_at', '2000-01-01'), '%Y-%m-%d').date()).days >= 7:
+        got = city_lists(get)
+        st['city_at'] = today
+        if got and {**city, **got} != city:
+            city, new = {**city, **got}, True
+            wr(cf, city)
     raw = get(SHELTER)
     h = hashlib.sha256(raw).hexdigest()[:16]
     if h != st.get('sha') or new or force:
-        feats, bad, vill, miss = build(raw.decode('utf-8-sig'), P)
-        wr('shelters.geojson', {'type': 'FeatureCollection', 'source': '內政部消防署「避難收容處所點位檔」（政府資料開放平臺 73242；已移除管理人姓名與電話）', 'asof': today, 'features': feats})
+        feats, bad, vill, miss, stat = build(raw.decode('utf-8-sig'), P, city)
+        wr('shelters.geojson', {'type': 'FeatureCollection', 'source': '內政部消防署「避難收容處所點位檔」（政府資料開放平臺 73242），並依縣市政府公開名單更新；已移除管理人姓名與電話', 'asof': today, 'features': feats})
         wr('risk_vill.json', {'asof': today, 'pop': st.get('pop'), 'v': vill})
         wr('ask/risk.json', {'v': [{k: x.get(k) for k in ('c', 't', 'v', 'hh', 'e65', 'sd', 'E', 'V')} for x in vill]})      # 不含範圍座標，查詢助理用
         ask_files(feats, bad, vill, P)
-        st.update(sha=h, shelters=len(feats), unplaced=[p['cty'] + p.get('twn', '') + p['name'] for p in bad], updated=today, villages=len(vill), unmatched=miss)
+        st.update(sha=h, city=stat, shelters=len(feats), unplaced=[p['cty'] + p.get('twn', '') + p['name'] for p in bad], updated=today, villages=len(vill), unmatched=miss)
         print(f'官方基礎資料：收容所 {len(feats)} 處（另 {len(bad)} 處座標待確認）、坡地災害村里 {len(vill)} 個、人口 {st.get("pop")}')
     else:
         print('官方基礎資料：無改版')
-    st['checked'] = today if os.path.exists(os.path.join(HERE, 'impact_geo.json')) or st.get('geo_fail', 0) > 5 else None      # 影響範圍還沒抓到時，前幾次每小時都再試
+    st['checked'], st['ver'] = today, VER
     wr(os.path.relpath(STATE, HERE), st)
 
 

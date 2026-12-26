@@ -92,6 +92,9 @@ body.panel-full canvas{ max-width:1100px }
 #ask-log p{margin:0;max-width:92%;padding:7px 10px;border-radius:8px;white-space:pre-line;line-height:1.55;background:#0d2438;align-self:flex-start;overflow-wrap:anywhere}
 #ask-log p.me{background:#1d5a7a;align-self:flex-end}
 #ask-log div{display:flex;flex-wrap:wrap;gap:5px}
+#ask-log figure{margin:0;width:100%;background:#040c14;border:1px solid #1a4060;border-radius:6px;padding:6px 6px 4px}
+#ask-log figure canvas{width:100%;height:170px;display:block;cursor:zoom-in}
+#ask-log figcaption{font-size:11px;color:#8ab4cc;margin-bottom:3px}
 #ask-log div button{background:#0a1c2e;border:1px solid #2a6a8a;color:#8ad0f0;border-radius:12px;padding:3px 10px;font-size:12px;cursor:pointer}
 #ask-log div button:hover{background:#0d2a44}
 #ask form{display:flex;gap:6px;padding:8px 10px;border-top:1px solid #1a4060}
@@ -102,7 +105,16 @@ body.panel-full canvas{ max-width:1100px }
 .dd-h{color:#7ee8a8;font-weight:700;margin:4px 0 2px}
 .vill-lbl span{font-size:10px;color:#222;white-space:nowrap;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 1px #fff;
   transform:translate(-50%,-50%);display:inline-block}
-.leaflet-tooltip.tr-tip{white-space:normal;width:340px;line-height:1.4;font-size:11px}
+.leaflet-tooltip{white-space:normal;width:max-content;max-width:min(340px,74vw);overflow-wrap:anywhere;line-height:1.5}
+.leaflet-tooltip.pt-label{white-space:nowrap;max-width:none}
+.leaflet-tooltip.tr-tip{line-height:1.4;font-size:11px}
+.leaflet-tooltip.tip-clamp::before{display:none}
+.has-pin .leaflet-tooltip:not(.pt-label){visibility:hidden}
+.pin-tip .leaflet-popup-content-wrapper,.pin-tip .leaflet-popup-tip{background:#fff!important;color:#222!important;border:1px solid #99aabb!important}
+.pin-tip .leaflet-popup-content-wrapper{border-radius:4px;box-shadow:0 3px 14px rgba(0,0,0,.45)}
+.pin-tip a.leaflet-popup-close-button{color:#445!important}
+.pin-tip .leaflet-popup-content{margin:9px 26px 10px 12px;font-size:12px;line-height:1.55;overflow-wrap:anywhere;user-select:text}
+.pin-tip .leaflet-popup-content p{margin:0}
 .tr-tip .ex{display:grid;grid-template-columns:auto 1fr;column-gap:6px;padding-left:4px}
 .tr-tip .tg{display:inline-block;padding:0 3px;margin-left:3px;border-radius:2px;font-size:10px;line-height:14px;background:#334155;color:#e2e8f0;white-space:nowrap}
 .tr-tip .tg.ok{background:#166534;color:#dcfce7}
@@ -192,7 +204,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
   border:1px solid #1a4060;border-radius:3px;text-decoration:none;cursor:pointer}
 .ext-btn:hover{background:#0d2030;color:#c8e8ff}
 .interp-crisp{image-rendering:auto;}
-#map.haz-risk .interp-crisp,#map.haz-risk #colorbar,#map.haz-risk ~ #colorbar,#map.haz-tip-on .town-tip{visibility:hidden}
+#map.haz-risk .interp-crisp,#map.haz-tip-on .town-tip{visibility:hidden}
+.flood-img{filter:url(#floodBlue)}
 </style>
 </head>
 <body>
@@ -218,12 +231,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       onmouseout="this.style.textDecoration='none'">周貝珊</a></span></div>
   </div>
   <span class="tag time" id="base-tag"></span>
-  <button class="b" id="bAsk" onclick="askToggle()" style="margin-left:auto;border-color:#3a8a5a;color:#7ee8a8;font-size:12px;padding:4px 12px">💬 問 FORMOSA</button>
+  <button class="b" id="bAsk" onclick="askToggle()" style="margin-left:auto;border-color:#3a8a5a;color:#7ee8a8;font-size:12px;padding:4px 12px">💬 FORMOSA 說</button>
 </div>
-<section id="ask" aria-label="問 FORMOSA">
-  <div class="ask-h"><b>問 FORMOSA</b><button onclick="askToggle()" aria-label="關閉">✕</button></div>
+<section id="ask" aria-label="FORMOSA 說">
+  <div class="ask-h"><b>FORMOSA 說</b><button onclick="askToggle()" aria-label="關閉">✕</button></div>
   <div id="ask-log" aria-live="polite"></div>
-  <form onsubmit="askSend(); return false"><input id="ask-in" autocomplete="off" maxlength="60" placeholder="例：南澳明天會下多少雨"><button>送出</button></form>
+  <form onsubmit="askSend(); return false"><input id="ask-in" autocomplete="off" maxlength="60" placeholder="想問什麼都可以"><button>送出</button></form>
 </section>
 <div id="ctrl">
     <!-- 外援連結 -->
@@ -284,16 +297,16 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       <button class="b"    id="bWave"  onclick="setMode('wave')" style="border-color:#3a8a5a;color:#7ee8a8">浪高</button>
       <button class="b"    id="bTemp"  onclick="setMode('temp')" style="border-color:#3a8a5a;color:#7ee8a8">氣溫</button>
       <button class="b"    id="bDisaster" onclick="toggleDisasterLayer()"
-        style="border-color:#cc3300;color:#ff6644">⚠ 二次災害</button>
+        style="display:none;border-color:#cc3300;color:#ff6644">⚠ 二次災害</button>
       <button class="b"    id="bTyphoon" onclick="toggleTyphoonLayer()"
         style="border-color:#8a3a9a;color:#c88ae8">🌀 颱風/TD動態</button>
       <button class="b dd-btn" id="bMty" onclick="openMtyMenu(this)"
         title="NCDR 各國颱風預報路徑：勾選要顯示的路徑（顯示於颱風圖層開啟時）"
         style="border-color:#8a3a9a;color:#c88ae8">各國路徑 ▾</button>
       <button class="b"    id="bDebris" onclick="toggleDebrisLayer()"
-        style="border-color:#b06010;color:#ffa050">⛰ 土石流警戒</button>
+        style="display:none;border-color:#b06010;color:#ffa050">⛰ 土石流警戒</button>
       <button class="b"    id="bLandslide" onclick="toggleLandslideLayer()"
-        style="border-color:#7a4a2a;color:#d09060">▲ 大規模崩塌</button>
+        style="display:none;border-color:#7a4a2a;color:#d09060">▲ 大規模崩塌</button>
       <button class="b dd-btn" id="bAr6" onclick="openAr6Menu(this)"
         title="坡地與淹水潛勢範圍、村里風險疊加、氣候變遷情境"
         style="border-color:#2a6a8a;color:#8ad0f0">🌊 災害潛勢 ▾</button>
@@ -2625,6 +2638,8 @@ function _ddToggle(id, btn){
   const r = btn.getBoundingClientRect();
   m.style.left = Math.min(r.left, window.innerWidth - 240) + 'px';
   m.style.top = (r.bottom + 3) + 'px';
+  m.style.maxHeight = Math.max(220, window.innerHeight - r.bottom - 16) + 'px';
+  m.style.overflowY = 'auto';
   m.style.display = 'block';
 }
 function _ddRegister(id){
@@ -2685,7 +2700,14 @@ function _ar6MenuHtml(){
       onchange="_ar6Scen('${k}')">${v}</label>`).join('');
   return _hazMenuHtml() + `<div class="dd-h">氣候變遷情境下的危害度（NCDR）</div>${hz}<div style="color:#8a9aaa;margin:3px 0 1px">升溫情境</div>${sc}`;
 }
-function openAr6Menu(btn){ _ddMenu('ddAr6', _ar6MenuHtml()); _ddToggle('ddAr6', btn); }
+function openAr6Menu(btn){
+  _ddMenu('ddAr6', _ar6MenuHtml()); _ddToggle('ddAr6', btn);
+  if(!_haz.geo) fetch('impact_geo.json', {method:'HEAD', cache:'no-store'}).then(r=>{            // 影響範圍圖資還沒建立時，選單直接寫明，不讓人勾了沒反應
+    if(_haz.noGeo === !r.ok) return;
+    _haz.noGeo = !r.ok;
+    const m = document.getElementById('ddAr6'); if(m && m.style.display === 'block') m.innerHTML = _ar6MenuHtml();
+  }).catch(()=>{});
+}
 async function _ar6Set(k, v){ _ar6.on[k] = v; await renderAr6Layer(); }
 async function _ar6Scen(k){ _ar6.sc = k; await renderAr6Layer(); }
 async function renderAr6Layer(){
@@ -2802,18 +2824,26 @@ const HAZ_FLOOD = ['200', '350', '500', '650'];
 const HAZ_RISK = [['0', '平時（暴露度 × 脆弱度）'], ['24h', '未來 24 小時'], ['72h', '未來 72 小時'], ['7d', '未來 7 天']];
 const RISK_PAL = ['#fff0b3', '#fdc55a', '#f58a2c', '#dc3c1e', '#8f0f16'];
 let _haz = {on:{}, flood:'', risk:'', geo:null, vill:null, layers:{}, tip:null};
-const _hazAny = ()=>!!(_haz.flood || _haz.risk || Object.values(_haz.on).some(Boolean));
+const HAZ_SWCB = {debris:['土石流警戒', ()=>showDebris, ()=>toggleDebrisLayer()], slide:['大規模崩塌警戒', ()=>showLandslide, ()=>toggleLandslideLayer()], second:['二次災害高風險區', ()=>showDisaster, ()=>toggleDisasterLayer()]};
+const _hazAny = ()=>!!(_haz.flood || _haz.risk || Object.values(_haz.on).some(Boolean) || Object.values(HAZ_SWCB).some(v=>v[1]()));
+function _hazBtn(){ const b = document.getElementById('bAr6'); if(b) b.classList.toggle('on', _hazAny() || Object.values(_ar6.on).some(Boolean)); }
+async function _hazSwcb(k){ await HAZ_SWCB[k][2](); _hazBtn(); }
 function _hazMenuHtml(){
-  const ck = (o)=>Object.entries(o).map(([k, v])=>`<label class="dd-it"><input type="checkbox" ${_haz.on[k] ? 'checked' : ''} onchange="_hazSet('${k}', this.checked)">${v[0]}</label>`).join('');
+  const ck = (o, none)=>Object.entries(o).map(([k, v])=>{ const no = none && none(k); return `<label class="dd-it"${no ? ' style="opacity:.45"' : ''}><input type="checkbox" ${no ? 'disabled' : _haz.on[k] ? 'checked' : ''} onchange="_hazSet('${k}', this.checked)">${v[0]}${no ? '（圖資建立中）' : ''}</label>`; }).join('');
+  const sw = Object.entries(HAZ_SWCB).map(([k, v])=>`<label class="dd-it"><input type="checkbox" ${v[1]() ? 'checked' : ''} onchange="_hazSwcb('${k}')">${v[0]}</label>`).join('');
   const rd = (n, cur, list)=>[['', '不顯示'], ...list].map(([k, v])=>`<label class="dd-it"><input type="radio" name="${n}" ${cur === k ? 'checked' : ''} onchange="_hazPick('${n}', '${k}')">${v}</label>`).join('');
-  return `<div class="dd-h">坡地災害影響範圍（水保署）</div>${ck(HAZ_POLY)}<div class="dd-h">坡地地質潛勢（地礦中心）</div>${ck(HAZ_TILE)}`
+  return `<div class="dd-h">水保署</div>${sw}${ck(HAZ_POLY, k=>_haz.noGeo || (_haz.geo && !_haz.geo[k]))}<div class="dd-h">坡地地質潛勢（地礦中心）</div>${ck(HAZ_TILE)}`
     + `<div class="dd-h">淹水潛勢（水利署，24 小時雨量）</div>${rd('flood', _haz.flood, HAZ_FLOOD.map(v=>[v, v + ' 毫米']))}`
     + `<div class="dd-h">村里坡地災害風險</div>${rd('risk', _haz.risk, HAZ_RISK)}`;
 }
 const _hazSet = (k, v)=>{ _haz.on[k] = v; return renderHazLayer(); };
 const _hazPick = (n, k)=>{
-  const was = !!_haz.risk; _haz[n] = k;
-  if(was !== !!_haz.risk){ document.getElementById('map').classList.toggle('haz-risk', !!_haz.risk); renderLayer(); }   // 兩種色階不同時出現
+  const was = !!(_haz.risk || _haz.flood); _haz[n] = k;
+  if(k) _haz[n === 'risk' ? 'flood' : 'risk'] = '';                 // 兩者都要整張底圖，一次看一種
+  const now = !!(_haz.risk || _haz.flood);
+  if(was !== now){ document.getElementById('map').classList.toggle('haz-risk', now); renderLayer(); }   // 兩種色階不同時出現
+  renderLegend();
+  const m = document.getElementById('ddAr6'); if(m && m.style.display === 'block') m.innerHTML = _ar6MenuHtml();
   return renderHazLayer();
 };
 async function _hazLoad(slot, file, label){
@@ -2832,17 +2862,15 @@ function _riskScore(v, h){
 const _riskCls = x=>Math.min(4, Math.floor(x / 2));
 async function renderHazLayer(){
   const gen = (_haz.gen = (_haz.gen || 0) + 1), L0 = _haz.layers;
-  const b = document.getElementById('bAr6');
-  if(b) b.classList.toggle('on', _hazAny() || Object.values(_ar6.on).some(Boolean));
+  _hazBtn();
   if(!map.getPane('hazPane')){
     map.createPane('hazPane'); map.getPane('hazPane').style.pointerEvents = 'none';
   }
-  map.getPane('hazPane').style.zIndex = _haz.risk ? 394 : 397;     // 平常在鄉鎮著色之上；顯示風險時墊在下面，官方警戒的標示才不會被蓋住
+  map.getPane('hazPane').style.zIndex = _haz.risk || _haz.flood ? 394 : 397;     // 平常在鄉鎮著色之上；顯示風險、淹水時墊在下面，官方警戒的標示才不會被蓋住
   const want = {};
   Object.keys(HAZ_TILE).forEach(k=>{ if(_haz.on[k]) want[k] = ()=>_hazTile(L.tileLayer(`https://landslide.geologycloud.tw/jlwmts/jetlink/${HAZ_TILE[k][1]}/GoogleMapsCompatible/{z}/{x}/{y}.png`,
     {pane:'hazPane', opacity:.6, maxNativeZoom:16, attribution:'地質調查及礦業管理中心'}), '地礦中心'); });
-  if(_haz.flood) want['f' + _haz.flood] = ()=>_hazTile(L.tileLayer.wms('https://maps.wra.gov.tw/arcgis/services/WMS/GIC_WMS/MapServer/WMSServer',
-    {layers:`flood_${_haz.flood}mm_24hr`, format:'image/png', transparent:true, version:'1.1.1', crs:L.CRS.EPSG4326, pane:'hazPane', opacity:.7, attribution:'經濟部水利署'}), '水利署');
+  if(_haz.flood) want['f' + _haz.flood] = ()=>_floodLayer(_haz.flood);
   try{
     if(Object.keys(HAZ_POLY).some(k=>_haz.on[k])) await _hazLoad('geo', 'impact_geo.json', '影響範圍圖資');
     if(_haz.risk){ await _askLib(); await _hazLoad('vill', 'risk_vill.json', '村里風險圖資'); }
@@ -2853,12 +2881,46 @@ async function renderHazLayer(){
     setTimeout(()=>_setOverlayMsg(''), 6000);
   }
   if(gen !== _haz.gen) return;
-  if(_haz.geo) Object.keys(HAZ_POLY).forEach(k=>{ if(_haz.on[k]) want[k] = ()=>_hazPoly(Object.entries(_haz.geo[k] || {}).map(([no, R])=>({R, no, k, c:HAZ_POLY[k][1], o:HAZ_POLY[k][2]}))); });
+  if(_haz.geo) Object.keys(HAZ_POLY).forEach(k=>{ if(_haz.on[k] && !_haz.geo[k]){ _haz.on[k] = false; _setOverlayMsg(`${HAZ_POLY[k][0]}的圖資還沒建立`); setTimeout(()=>_setOverlayMsg(''), 6000); } if(_haz.on[k]) want[k] = ()=>_hazPoly(Object.entries(_haz.geo[k] || {}).map(([no, R])=>({R, no, k, c:HAZ_POLY[k][1], o:HAZ_POLY[k][2]}))); });
+  if(_haz.flood) want.rland = ()=>_hazPoly([], true);
   if(_haz.risk && _haz.vill) want['r' + _haz.risk] = ()=>_hazPoly(_haz.vill.v.filter(v=>v.hh > 0).map(v=>{ const x = _riskScore(v, _haz.risk); return {R:v.p, v, x, k:'risk', c:RISK_PAL[_riskCls(x)], o:1}; }), true);
   Object.keys(L0).forEach(k=>{ if(!want[k] || k[0] === 'r'){ try{ map.removeLayer(L0[k]); }catch(e){} delete L0[k]; } });
   Object.keys(want).forEach(k=>{ if(!L0[k]) L0[k] = want[k]().addTo(map); });
   if(!_haz.bound){ _haz.bound = true; map.on('mousemove', _hazMove); }
   _renderOverlayLegend();
+}
+//  淹水潛勢：整個畫面向水利署要一張圖（不切磚，深度文字才不會被切斷重複）。官方配色是黃→深紅並印上深度文字，
+//  由 #floodBlue 濾鏡換成藍色五級、去掉文字；濾鏡只改顯示顏色，分級與範圍照官方原圖。
+const FLOOD_PAL = [['0.3–0.5', '#b9dbf8'], ['0.5–1', '#7cb9ee'], ['1–2', '#3d8bd6'], ['2–3', '#1a57ab'], ['> 3', '#0a2a66']];      // 官方五級：由淺到深
+const FLOOD_WMS = 'https://maps.wra.gov.tw/arcgis/services/WMS/GIC_WMS/MapServer/WMSServer';
+function _floodFilter(){
+  if(document.getElementById('floodBlue')) return;
+  const hx = (c, i)=>(parseInt(c.slice(1 + i * 2, 3 + i * 2), 16) / 255).toFixed(4);
+  const lv = i=>i <= 8 ? 4 : i <= 11 ? 3 : i <= 15 ? 2 : i <= 18 ? 1 : 0;                       // 官方配色 (R+G)/2 → 深度級別
+  const tb = ch=>Array.from({length:20}, (_, i)=>hx(FLOOD_PAL[lv(i)][1], ch)).join(' ');
+  const d = document.createElement('div');
+  d.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="floodBlue" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feColorMatrix values=".5 .5 0 0 0  .5 .5 0 0 0  .5 .5 0 0 0  20 0 -20 0 -12.4"/>
+    <feComponentTransfer result="b"><feFuncR type="discrete" tableValues="${tb(0)}"/><feFuncG type="discrete" tableValues="${tb(1)}"/><feFuncB type="discrete" tableValues="${tb(2)}"/></feComponentTransfer>
+    <feMorphology operator="dilate" radius="1"/><feMorphology operator="erode" radius="1" result="c"/>
+    <feMerge><feMergeNode in="c"/><feMergeNode in="b"/></feMerge></filter></svg>`;              // 去掉文字留下的細縫（1–2 像素）用周圍顏色補滿
+  document.body.appendChild(d.firstChild);
+}
+function _floodLayer(mm){
+  _floodFilter();
+  const g = L.layerGroup(); let cur = null, seq = 0, tm = 0;
+  const draw = ()=>{
+    const n = ++seq, s = map.getSize(), b = map.getBounds(), k = Math.min(1, 2000 / Math.max(s.x, s.y));
+    const url = `${FLOOD_WMS}?service=WMS&request=GetMap&version=1.1.1&layers=flood_${mm}mm_24hr&styles=&format=image/png&transparent=true&srs=EPSG:4326`
+      + `&bbox=${[b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(x=>x.toFixed(6)).join(',')}&width=${Math.round(s.x * k)}&height=${Math.round(s.y * k)}`;
+    const im = L.imageOverlay(url, b, {pane:'hazPane', className:'flood-img', zIndex:200, opacity:.95, attribution:'經濟部水利署'});
+    im.once('load', ()=>{ if(n !== seq){ g.removeLayer(im); return; } if(cur) g.removeLayer(cur); cur = im; _setOverlayMsg(''); });
+    im.once('error', ()=>{ g.removeLayer(im); if(n === seq) _setOverlayMsg('水利署圖資服務目前連不上'); });
+    g.addLayer(im);
+  };
+  const later = ()=>{ clearTimeout(tm); tm = setTimeout(draw, 250); };
+  g.on('add', ()=>{ draw(); map.on('moveend', later); }).on('remove', ()=>{ seq++; clearTimeout(tm); map.off('moveend', later); _setOverlayMsg(''); });
+  return g;
 }
 function _hazTile(lyr, who){                       // 官方圖磚服務連不上時，只在圖例說明，恢復後自動消失
   let bad = 0;
@@ -2868,8 +2930,10 @@ function _hazTile(lyr, who){                       // 官方圖磚服務連不�
 }
 function _hazPoly(items, land){
   const rend = _haz.rend || (_haz.rend = L.canvas({pane:'hazPane', padding:.3})), g = L.layerGroup();
-  if(land) TOWN_GEO.features.forEach(f=>{ const G = f.geometry; L.polygon((G.type === 'Polygon' ? [G.coordinates] : G.coordinates).map(p=>[p[0].map(c=>[c[1], c[0]])]), {renderer:rend, pane:'hazPane', interactive:false, stroke:false, fillColor:'#ffffff', fillOpacity:1}).addTo(g); });
-  items.forEach(i=>i.R.forEach(r=>{ L.polygon(r.map(c=>[c[1], c[0]]), {renderer:rend, pane:'hazPane', interactive:false, color:i.k === 'risk' ? '#8a6a4a' : i.c, weight:i.k === 'risk' ? .4 : 1.4, fillColor:i.c, fillOpacity:i.o}).addTo(g); }));
+  const back = [];                                                      // 底色、村里風險墊在影響範圍的線下面
+  if(land) TOWN_GEO.features.forEach(f=>{ const G = f.geometry; const q = L.polygon((G.type === 'Polygon' ? [G.coordinates] : G.coordinates).map(p=>[p[0].map(c=>[c[1], c[0]])]), {renderer:rend, pane:'hazPane', interactive:false, stroke:false, fillColor:'#ffffff', fillOpacity:1}).addTo(g); back.push(q); });
+  items.forEach(i=>i.R.forEach(r=>{ const q = L.polygon(r.map(c=>[c[1], c[0]]), {renderer:rend, pane:'hazPane', interactive:false, color:i.k === 'risk' ? '#8a6a4a' : i.c, weight:i.k === 'risk' ? .4 : map.getZoom() < 10 ? 2.2 : 1.4, fillColor:i.c, fillOpacity:i.o}).addTo(g); if(i.k === 'risk') back.unshift(q); }));
+  g.on('add', ()=>back.forEach(q=>q.bringToBack()));
   g._items = items.map(i=>({...i, b:i.R.reduce((q, r)=>r.reduce((p, c)=>[Math.min(p[0], c[0]), Math.min(p[1], c[1]), Math.max(p[2], c[0]), Math.max(p[3], c[1])], q), [999, 99, -999, -99])}));
   return g;
 }
@@ -2901,13 +2965,12 @@ function _hazLegendHtml(){
   const A = Object.keys(HAZ_POLY).filter(k=>_haz.on[k]).map(k=>`<div>${sw(HAZ_POLY[k][1])}${HAZ_POLY[k][0]}</div>`)
     .concat(Object.keys(HAZ_TILE).filter(k=>_haz.on[k]).map(k=>`<div>${HAZ_TILE[k][2] ? sw(HAZ_TILE[k][2]) : ''}${HAZ_TILE[k][0]}</div>`));
   if(A.length) H.push(`<div style="font-weight:700;margin-bottom:2px">坡地災害潛勢</div>${A.join('')}`);
-  if(_haz.flood) H.push(`<div style="font-weight:700;margin-bottom:2px">淹水潛勢</div><div>24 小時降雨 ${_haz.flood} 毫米時的模擬淹水範圍</div>`);
-  if(_haz.risk) H.push(`<div style="font-weight:700;margin-bottom:2px">村里坡地災害風險（${HAZ_RISK.find(x=>x[0] === _haz.risk)[1].replace(/（.*/, '')}）</div>`
-    + `<div>${RISK_PAL.map((c, i)=>`<span title="${i * 2}–${i * 2 + 2}" style="display:inline-block;width:16px;height:10px;background:${c};border:1px solid #6a7a8a;margin-right:1px"></span>`).join('')}<span style="margin-left:4px">0→10，愈高愈要先留意</span></div><div>白色：沒有土石流或大規模崩塌保全戶</div>`);
+  if(_haz.flood) H.push(`<div style="font-weight:700;margin-bottom:2px">淹水潛勢</div><div>24 小時降雨 ${_haz.flood} 毫米時的模擬淹水範圍與深度</div>`);
+  if(_haz.risk) H.push(`<div style="font-weight:700;margin-bottom:2px">村里坡地災害風險（${HAZ_RISK.find(x=>x[0] === _haz.risk)[1].replace(/（.*/, '')}）</div><div>數字愈大愈要先留意</div><div>白色：沒有土石流或大規模崩塌保全戶</div>`);
   return H.join('<div style="height:5px"></div>');
 }
 
-// ── 問 FORMOSA：解析與回答在 ask.js（與 LINE 共用），這裡只負責畫面 ──
+// ── FORMOSA 說：解析與回答在 ask.js（與 LINE 共用），這裡只負責畫面 ──
 let _askP = null, _askLast = null, _askBusy = false;
 const _askCache = {};
 function _askLib(){
@@ -2923,13 +2986,42 @@ function askToggle(){
   const e = document.getElementById('ask'), on = e.classList.toggle('on');
   document.getElementById('bAsk').classList.toggle('on', on);
   if(!on) return;
-  if(!document.getElementById('ask-log').children.length) _askSay('雨量、土石流警戒、避難收容所、村里風險、特報與颱風都可以問。', ['哪裡風險最高', '現在哪裡雨最大', '全臺土石流警戒']);
+  if(!document.getElementById('ask-log').children.length) _askLib().then(()=>_askSay(AskFormosa.greet())).catch(()=>_askSay('我是 FORMOSA。'));
   document.getElementById('ask-in').focus();
 }
-function _askSay(text, more, me, place){
+//  回答提到雨量、ETR2%、風、氣溫、浪高時，附上右側既有的同一張圖（同一支繪圖程式，畫在對話裡）
+const ASK_CHART = {
+  daily:  ['逐日雨量與 ETR2%', 'cv', (t, id, w)=>_drawTownChart(t, id, false, 'daily', Math.max(8, (w ? w[1] : 0) + 1))],
+  hyeto:  ['逐時雨量與 ETR2%（前 2 天、後 3 天）', 'cv-district-hyeto', (t, id)=>_drawTownChart(t, id, false, 'hyeto', 5)],
+  wind:   ['逐日風力預測（平均風）', 'cv-wind-day', (t, id)=>drawWindDayChart(t, id, 'mean')],
+  temp:   ['逐日氣溫預測', 'cv-temp-day', (t, id)=>drawTempDayChart(t, id)],
+  wave:   ['逐日浪高預測', 'cv-wave-day', (t, id)=>drawWaveDayChart(t, id)],
+  county: ['各鄉鎮市區預測累積雨量', 'cv-countytowns', (t, id)=>drawCountyTowns(id)],
+};
+let _askN = 0;
+function _askWith(p, win, fn){                              // 圖表沿用全域狀態：暫時換成對話裡的地點、時段與 FORMOSA，畫完立刻還原
+  const k = [selected, forecastModel, _pickedCounty, winKey, segFrom, segTo], m = document.getElementById('ct-metric'), mv = m && m.value;
+  try{
+    selected = p.t ? TOWNSHIPS.find(t=>t.county === p.c && t.township === p.t) : selected;
+    forecastModel = 'blend'; _pickedCounty = p.c;
+    if(!p.t && win){ if(win[0] || win[1]){ winKey = win[0] === win[1] ? 'd' + win[0] : 'custom'; } segFrom = win[0] * 4; segTo = win[1] * 4 + 3; if(m) m.value = 'qpf_rain'; }
+    return fn(selected);
+  }finally{ [selected, forecastModel, _pickedCounty, winKey, segFrom, segTo] = k; if(m) m.value = mv; }
+}
+function _askChart(kind, p, win){
+  const C = ASK_CHART[kind], log = document.getElementById('ask-log'); if(!C) return;
+  const f = document.createElement('figure'), h = document.createElement('figcaption'), cv = document.createElement('canvas');
+  cv.id = 'ask-cv-' + (++_askN); h.textContent = `${p.c}${p.t}　${C[0]}`;
+  if(kind === 'county') cv.style.height = '250px';
+  cv.onclick = ()=>_askWith(p, win, ()=>toggleChartZoom(C[1]));
+  f.append(h, cv); log.appendChild(f);
+  try{ _askWith(p, win, t=>C[2](t, cv.id, win)); }catch(e){ console.warn('對話圖表繪製失敗：', e); f.remove(); }
+}
+function _askSay(text, more, me, place, chart, win){
   const log = document.getElementById('ask-log'), p = document.createElement('p');
   p.textContent = text; if(me) p.className = 'me';
   log.appendChild(p);
+  if(chart && place) _askChart(chart, place, win);
   const B = (more || []).map(m=>[m, ()=>askSend(m)]);
   if(place && place.t) B.unshift(['在地圖上看', ()=>{ focusTownship(place.c, place.t); if(innerWidth < 700) askToggle(); }]);
   if(B.length){ const d = document.createElement('div'); B.forEach(([t, f])=>{ const b = document.createElement('button'); b.textContent = t; b.onclick = f; d.appendChild(b); }); log.appendChild(d); }
@@ -2943,8 +3035,8 @@ async function askSend(q){
     await _askLib();
     const r = await AskFormosa.ask(q, _askLoad, _askLast);
     if(r.place) _askLast = r.place;
-    _askSay(r.text, r.more, false, r.place);
-  }catch(e){ console.warn('查詢失敗：', e); _askSay('目前讀不到查詢資料，請稍後再試。'); }
+    _askSay(r.text, r.more, false, r.place, r.chart, r.win);
+  }catch(e){ console.warn('查詢失敗：', e); _askSay('我現在讀不到資料，不好意思，等一下再問我一次。'); }
   _askBusy = false;
 }
 
@@ -3024,6 +3116,35 @@ const TRANS_ITEMS = [
   ['airport', '機場'],
   ['port',    '碼頭／漁港'],
 ];
+//  道路風險（road_risk.json，roads_net.py 產生）：通過坡地災害影響範圍的路段、公路局監控路段與橋梁
+const RR_ITEMS = [['haz', '通過坡地災害影響範圍的路段', '#ff3b1f'], ['mon', '公路局監控路段與橋梁', '#b020d0']];
+const _rr = {on:{}, data:null, layer:null};
+async function _rrLoad(){ if(!_rr.data) try{ _rr.data = await _loadJsonOnce('road_risk.json', '道路風險圖資'); }catch(e){ console.warn('道路風險圖資還沒建立：', e.message); _rr.data = {haz:[], mon:[], out:[]}; } }      // 還沒建立時，選單直接寫明
+async function _rrSet(k, v){
+  _rr.on[k] = v;
+  if(v) await Promise.all([_rrLoad(), _loadDebrisGeo(), _loadLsGeo()]);
+  renderRoadRisk();
+  const b = document.getElementById('bTrans'); if(b) b.classList.toggle('on', _roadOn || Object.values(_tr.on).some(Boolean) || Object.values(_rr.on).some(Boolean));
+}
+function renderRoadRisk(){
+  if(_rr.layer){ map.removeLayer(_rr.layer); _rr.layer = null; }
+  if(!_rr.data || !Object.values(_rr.on).some(Boolean)){ _renderOverlayLegend(); return; }
+  if(!map.getPane('rrPtPane')){ map.createPane('rrPtPane'); map.getPane('rrPtPane').style.zIndex = 405; }
+  const g = L.layerGroup(), rend = _rr.rend || (_rr.rend = L.svg({pane:'rrPtPane', padding:.3})), ll = l=>l.map(c=>[c[1], c[0]]);
+  const add = (l, c, tip)=>L.polyline(l, {pane:'rrPtPane', renderer:rend, color:c, weight:4, opacity:.95}).bindTooltip(tip, {sticky:true, direction:'top', className:'tr-tip'}).addTo(g);
+  if(_rr.on.haz) _rr.data.haz.forEach(([no, n, , km, L0])=>{
+    const f = (((_debrisGeo && _debrisGeo.streams) || {})[no] || (_lsGeo || {})[no] || {}).i || {};
+    add(L0.map(ll), RR_ITEMS[0][2], `<b>${n || '未命名道路'}</b>　${km} 公里<br>${_zoneTxt([no])}<br>${(f.County01 || '') + (f.Town01 || '') + (f.Vill01 || '')}`);
+  });
+  if(_rr.on.mon) (_rr.data.mon || []).forEach(m=>add([ll(m.p)], RR_ITEMS[1][2], `<b>${m.n}</b><br>${m.lv}${m.area ? `　${m.area}` : ''}${m.unit ? `<br>管轄：${m.unit}` : ''}${m.stn ? `<br>參考雨量站：${m.stn}` : ''}`
+    + Object.entries(m.rule || {}).map(([k, v])=>`<br>${k}值：${v}`).join('') + (m.z ? `<br><span style="color:#c2410c;font-weight:600">${_zoneTxt(m.z)}</span>` : '')));
+  _rr.layer = g.addTo(map);
+  _renderOverlayLegend();
+}
+function _rrLegendHtml(){
+  const R = RR_ITEMS.filter(x=>_rr.on[x[0]]);
+  return R.length ? '<div style="font-weight:700;margin-bottom:3px">聯外道路風險</div>' + R.map(x=>`<div>${_ln(x[2], 4)}${x[1]}</div>`).join('') : '';
+}
 // ★ 2026-11-08 路線改用各營運機構官方路線色（顏色存在 transport.json 每條線的 c 欄，
 //   由 build_static_layers.py 依官方色表寫入；查無官方色者為中性灰，不自編）。
 //   線型只用來區分「種類」：鐵路＝色線＋白色間斷（傳統鐵路符號）、高鐵＝色線＋白色中線、
@@ -3050,8 +3171,13 @@ let _tr = {on:{}, data:null, line:null, pt:null, bounds:null};
 function openTransMenu(btn){
   _ddMenu('ddTrans', TRANS_ITEMS.map(([k, v])=>
     `<label class="dd-it"><input type="checkbox" ${(k === 'road' ? _roadOn : _tr.on[k]) ? 'checked' : ''}
-      onchange="_trSet('${k}', this.checked)">${v}</label>`).join(''));
+      onchange="_trSet('${k}', this.checked)">${v}</label>`).join('') + '<div class="dd-h">聯外道路風險</div><div id="ddRr"></div>');
+  const fill = ()=>{ const e = document.getElementById('ddRr'); if(e) e.innerHTML = RR_ITEMS.map(([k, v])=>{
+    const no = _rr.data && !(_rr.data[k] || []).length;
+    return `<label class="dd-it"${no ? ' style="opacity:.45"' : ''}><input type="checkbox" ${no ? 'disabled' : _rr.on[k] ? 'checked' : ''} onchange="_rrSet('${k}', this.checked)">${v}${no ? '（資料建立中）' : ''}</label>`; }).join(''); };
+  fill();
   _ddToggle('ddTrans', btn);
+  if(!_rr.data) _rrLoad().then(fill);
 }
 async function _trSet(k, v){
   _bindNewLayerMoves();
@@ -3064,7 +3190,7 @@ async function _trSet(k, v){
     }
     renderTransLayer();
   }
-  const any = _roadOn || Object.values(_tr.on).some(Boolean);
+  const any = _roadOn || Object.values(_tr.on).some(Boolean) || Object.values(_rr.on).some(Boolean);
   const b = document.getElementById('bTrans'); if(b) b.classList.toggle('on', any);
 }
 function _trLineColor(f){ return f.c || TR_NO_OFFICIAL; }
@@ -3267,8 +3393,9 @@ function _transLegendHtml(){
 //   新增警察機關、海嘯警報臺、醫院（官方資料下載後自動出現）與地下水／地層下陷監測。
 //   選單只列出「實際有資料」的項目，沒有資料的類別不顯示空選項。
 const FAC_GROUPS = [
-  ['防災據點', [['rainstn', '雨量測站'], ['shelter', '避難收容所'], ['eoc', '災害應變中心'], ['fire', '消防單位'],
-               ['police', '警察機關'], ['hosp', '醫院'], ['siren', '海嘯警報臺']]],
+  ['防災據點', [['shelter', '避難收容所'], ['eoc', '災害應變中心'], ['hosp', '醫院'], ['fire', '消防單位'], ['police', '警察機關'], ['heli', '直升機起降場'], ['siren', '海嘯警報臺'], ['rainstn', '雨量測站']]],
+  ['優先撤離對象', [['iso', '易成孤島地區與聯外路線'], ['tribe', '原住民族部落'], ['care', '老人福利機構（長照、安養）'], ['nurse', '護理之家'], ['disab', '身心障礙福利機構'], ['child', '兒少安置機構']]],
+  ['維生設施', [['power', '發電廠與變電所'], ['water', '淨水場'], ['fuel', '加油站']]],
   ['學校與營地', [['school', '各級學校'], ['camp', '露營場']]],
   ['地下水與地層下陷監測（水利署）', [['gw', '地下水觀測井'], ['lsw', '地層下陷監測井'], ['lsst', '地層下陷監測站'], ['bm', '深層水準樁']]],
 ];
@@ -3280,6 +3407,16 @@ const FAC_STYLE = {
   fire:   {fill:'#ef4444', stroke:'#7f1d1d', r:3.8, w:1.2},
   police: {fill:'#2563eb', stroke:'#172554', r:3.6, w:1.2},
   hosp:   {glyph:'醫', bg:'#0f766e'},
+  heli:   {glyph:'H', bg:'#334155'},
+  iso:    {glyph:'孤', bg:'#b45309'},
+  tribe:  {fill:'#f5d0a9', stroke:'#7c2d12', r:3.6, w:1.2},
+  care:   {glyph:'老', bg:'#7e22ce'},
+  nurse:  {glyph:'護', bg:'#be185d'},
+  disab:  {glyph:'障', bg:'#1d4ed8'},
+  child:  {glyph:'童', bg:'#c2410c'},
+  power:  {glyph:'電', bg:'#a16207'},
+  water:  {glyph:'水', bg:'#0284c7'},
+  fuel:   {fill:'#475569', stroke:'#0f172a', r:3.2, w:1},
   siren:  {fill:'#f59e0b', stroke:'#78350f', r:4, w:1.2},
   camp:   {fill:'#16a34a', stroke:'#14532d', r:3.6, w:1.2},
   gw:     {fill:'#22d3ee', stroke:'#155e75', r:3, w:1},
@@ -3289,8 +3426,9 @@ const FAC_STYLE = {
 };
 const FAC_LEG = {
   fire:'消防單位（消防局、大隊、分隊）', police:'警察機關（警察局、分局、分駐／派出所）', siren:'海嘯警報臺',
-  gw:'地下水觀測井', lsw:'地層下陷監測井', lsst:'地層下陷監測站', bm:'深層水準樁',
+  gw:'地下水觀測井', lsw:'地層下陷監測井', lsst:'地層下陷監測站', bm:'深層水準樁', tribe:'原住民族部落', fuel:'加油站',
 };
+const ISO_COL = n=>n == null ? '#64748b' : n === 0 ? '#2563eb' : n <= 2 ? '#f59e0b' : '#dc2626';      // 聯外路線：至少要經過幾處坡地災害影響範圍
 function _facHas(k){
   if(k === 'rainstn' || k === 'shelter' || k === 'school') return true;
   return !!(_fac.data && Array.isArray(_fac.data[k]) && _fac.data[k].length);
@@ -3302,14 +3440,12 @@ function _facAnyOn(){ return FAC_ITEMS.some(([k])=>_facIsOn(k)); }
 const SCHOOL_POLY_ZOOM = 14;
 let _fac = {on:{}, school:null, data:null, poly:null, pt:null, bounds:null};
 function _facMenuHtml(){
-  return FAC_GROUPS.map(([g, items])=>{
-    const its = items.filter(([k])=>_facHas(k));
-    if(!its.length) return '';
-    return `<div style="color:#8a9aaa;font-size:10px;margin:4px 0 1px">${g}</div>`
-      + its.map(([k, v])=>`<label class="dd-it"><input type="checkbox" ${_facIsOn(k) ? 'checked' : ''}
-          onchange="_facSet('${k}', this.checked)">${v}${k !== 'rainstn' && k !== 'shelter' && k !== 'school'
-            && _fac.data && _fac.data[k] ? `<span style="color:#8a9aaa">（${_fac.data[k].length}）</span>` : ''}</label>`).join('');
-  }).join('');
+  return FAC_GROUPS.map(([g, items])=>`<div style="color:#8a9aaa;font-size:10px;margin:4px 0 1px">${g}</div>`
+    + items.map(([k, v])=>{
+      const has = _facHas(k), n = _fac.data && _fac.data[k];           // 還沒有資料的項目直接寫明，不讓人勾了沒反應
+      return `<label class="dd-it"${has || !_fac.data ? '' : ' style="opacity:.45"'}><input type="checkbox" ${has ? _facIsOn(k) ? 'checked' : '' : 'disabled'}
+          onchange="_facSet('${k}', this.checked)">${v}${has ? Array.isArray(n) ? `<span style="color:#8a9aaa">（${n.length}）</span>` : '' : _fac.data ? '（資料建立中）' : ''}</label>`;
+    }).join('')).join('');
 }
 async function openFacMenu(btn){
   _ddMenu('ddFac', _facMenuHtml());
@@ -3338,11 +3474,28 @@ async function _facSet(k, v){
     try{ _fac.data = await _loadJsonOnce('facilities.json', '公共設施圖資'); }
     catch(e){ _fac.on[k] = false; _setOverlayMsg('公共設施圖資尚未部署：缺 facilities.json'); return; }
   }
+  if((k === 'iso' || k === 'tribe') && v) await Promise.all([_rrLoad(), _loadDebrisGeo(), _loadLsGeo()]);
   _facBtnState();
   renderFacLayer();
 }
 function _facBtnState(){
   const b = document.getElementById('bFac'); if(b) b.classList.toggle('on', _facAnyOn());
+}
+const _zoneTxt = z=>`位於${z.some(x=>/LL/.test(x)) ? '大規模崩塌' : '土石流'}影響範圍內（${z.join('、')}）`;
+//  聯外路線：往最近醫院至少要經過幾處影響範圍，以及這幾處所在鄉鎮市區未來 72 小時的 ETR2% 預估
+function _outTxt(f){
+  if(f.out == null) return '';
+  const T = new Map();
+  (f.via || []).forEach(no=>{
+    const g = (((_debrisGeo && _debrisGeo.streams) || {})[no] || (_lsGeo || {})[no] || {}).i;
+    const t = g && TOWNSHIPS.find(t=>t.county === g.County01 && t.township.startsWith(g.Town01)), e = t && t.etr_rng && t.etr_rng['72h'];
+    if(e) T.set(t.county + t.township, e);
+  });
+  const m = [...T].sort((a, b)=>b[1][1] - a[1][1])[0];
+  return `<div style="margin-top:4px;padding-top:4px;border-top:1px solid #d5dde5">往最近的醫院：${f.hosp || '—'}，約 ${f.km} 公里<br>`
+    + (f.out ? `不管走哪條路，至少要經過 <b style="color:${ISO_COL(f.out)}">${f.out} 處</b>坡地災害影響範圍<br><span style="color:#64748b">${f.via.slice(0, 8).join('、')}${f.via.length > 8 ? ` 等 ${f.via.length} 處` : ''}</span>`
+        + (m ? `<br>沿線未來 72 小時 ETR2% 最高 ${Math.round(m[1][0])}–${Math.round(m[1][2])}%（${m[0]}）` : '')
+      : '有路可以完全避開坡地災害影響範圍') + '</div>';
 }
 function _facRow(lbl, v){ return v ? `<div><span style="color:#8a9aaa">${lbl}</span>　${v}</div>` : ''; }
 function _facTip(k, f){
@@ -3368,7 +3521,13 @@ function _facTip(k, f){
       + _facRow('井口高程', m(f.el)) + _facRow('設置日期', f.since)
       + _facRow('資料來源', '經濟部水利署');
   }
-  return h + _facRow('類別', f.lv) + _facRow('位置', f.tw) + _facRow('地址', f.a) + _facRow('電話', f.tel)
+  const zone = f.z ? `<div style="color:#c2410c;font-weight:600">${_zoneTxt(f.z)}</div>` : '';
+  if(k === 'iso') return h + zone + _facRow('位置', f.tw) + _facRow('人口', `${f.hh ?? '—'} 戶、${f.pop ?? '—'} 人（65 歲以上 ${f.p65 ?? '—'} 人${f.sick ? `、需緊急就醫 ${f.sick} 人` : ''}）`)
+    + _facRow('可能成因', (f.why || []).join('、')) + _facRow('曾發生災例', f.hist ? '是' : '否') + _facRow('步行到公所', f.walk ? `約 ${f.walk} 小時` : '') + _outTxt(f);
+  if(k === 'tribe') return h + zone + _facRow('族別', f.lv) + _facRow('位置', f.tw + (f.v || '')) + _outTxt(f);
+  if(k === 'water') return h + zone + _facRow('位置', f.tw) + _facRow('供水轄區', f.area) + _facRow('原水來源', f.src);
+  return h + zone + _facRow('類別', f.lv) + _facRow('位置', f.tw) + _facRow('地址', f.a) + _facRow('電話', f.tel)
+    + _facRow('床位', f.beds ? `${f.beds} 床${f.now ? `（目前收容 ${f.now} 人）` : ''}` : '') + _facRow('營業時間', f.t)
     + (k === 'eoc' ? _facRow('與消防局同址', f.note) : '');
 }
 function renderFacLayer(){
@@ -3390,6 +3549,10 @@ function renderFacLayer(){
   // ★ 與交通同一規則：勾選即顯示，不設縮放門檻；拉遠只縮小符號
   const prend = _ensurePtPane('facPtPane', 612);
   _fac.pt = L.layerGroup();
+  if(_fac.on.iso && _rr.data){                                       // 聯外路線（往最近的醫院）
+    const rr = _paneCanvas('rrPane', 401);
+    _rr.data.out.forEach(([, n, l])=>L.polyline(l.map(c=>[c[1], c[0]]), {renderer:rr, pane:'rrPane', interactive:false, color:ISO_COL(n), weight:z >= 10 ? 3 : 1.8, opacity:.85}).addTo(_fac.pt));
+  }
   FAC_ITEMS.forEach(([k])=>{
     if(FAC_EXT[k] || !_fac.on[k]) return;
     const list = k === 'school' ? (_fac.school && _fac.school.feats) : (_fac.data && _fac.data[k]);
@@ -3398,15 +3561,15 @@ function renderFacLayer(){
       const ll = L.latLng(f.c[1], f.c[0]);
       if(!vb.contains(ll)) return;
       let m;
-      if(st.glyph){
-        const px = Math.round(18 * sc);
+      if(st.glyph && (z >= 11 || list.length < 420)){
+        const px = Math.round(18 * sc), bg = k === 'iso' ? ISO_COL(f.out) : st.bg;
         m = L.marker(ll, {pane:'facPtPane', icon:L.divIcon({className:'tr-badge',
-              html:`<span style="background:${st.bg};width:${px}px;height:${px}px;line-height:${px}px;`
-                 + `font-size:${Math.round(px*0.6)}px">${st.glyph}</span>`, iconSize:[px, px], iconAnchor:[px/2, px/2]})});
+              html:`<span style="background:${bg};width:${px}px;height:${px}px;line-height:${px}px;`
+                 + `font-size:${Math.round(px*0.6)}px${f.z ? ';outline:2px solid #ff5a1f' : ''}">${st.glyph}</span>`, iconSize:[px, px], iconAnchor:[px/2, px/2]})});
       }else{
-        const r = (k === 'school' && z >= 14) ? 5 : st.r * sc;
-        m = L.circleMarker(ll, {pane:'facPtPane', renderer:prend, radius:r, weight:st.w, color:st.stroke,
-              fillColor:(k === 'camp' && !f.legal) ? '#facc15' : st.fill, fillOpacity:1});
+        const r = (k === 'school' && z >= 14) ? 5 : (st.r || 3.4) * sc;
+        m = L.circleMarker(ll, {pane:'facPtPane', renderer:prend, radius:r, weight:f.z ? 2 : st.w || 1, color:f.z ? '#ff5a1f' : st.stroke || '#fff',
+              fillColor:(k === 'camp' && !f.legal) ? '#facc15' : st.fill || st.bg, fillOpacity:1});
       }
       m.bindTooltip(_facTip(k, f), {direction:'top', opacity:0.95, className:'tr-tip'}).addTo(_fac.pt);
     });
@@ -3421,11 +3584,19 @@ function _facLegendHtml(){
       ? `<span style="color:#8a9aaa">（淺藍範圍＝校地）</span>` : ''}</div>`);
   if(_fac.on.eoc) rows.push(`<div><span style="display:inline-block;width:14px;height:14px;line-height:14px;border-radius:50%;`
       + `background:#b91c1c;color:#fff;font-size:9px;text-align:center;margin-right:6px">應</span>災害應變中心</div>`);
-  ['fire', 'police', 'siren'].forEach(k=>{
+  ['fire', 'police', 'siren', 'tribe', 'fuel'].forEach(k=>{
     if(_fac.on[k]) rows.push(`<div>${_dot(FAC_STYLE[k].fill, FAC_STYLE[k].stroke)}${FAC_LEG[k]}</div>`);
   });
-  if(_fac.on.hosp) rows.push(`<div><span style="display:inline-block;width:14px;height:14px;line-height:14px;border-radius:50%;`
-      + `background:#0f766e;color:#fff;font-size:9px;text-align:center;margin-right:6px">醫</span>醫院</div>`);
+  const nm = Object.fromEntries(FAC_ITEMS);
+  ['hosp', 'heli', 'care', 'nurse', 'disab', 'child', 'power', 'water'].forEach(k=>{
+    if(_fac.on[k]) rows.push(`<div><span style="display:inline-block;width:14px;height:14px;line-height:14px;border-radius:50%;`
+      + `background:${FAC_STYLE[k].bg};color:#fff;font-size:9px;text-align:center;margin-right:6px">${FAC_STYLE[k].glyph}</span>${nm[k]}</div>`);
+  });
+  const _hasOut = !!(_rr.data && (_rr.data.out || []).length);
+  if(_fac.on.iso && !_hasOut) rows.push('<div style="margin-top:2px">易成孤島地區<br><span style="color:#64748b">聯外路線要等影響範圍圖資建好才算得出來</span></div>');
+  if(_fac.on.iso && _hasOut) rows.push('<div style="margin-top:2px">易成孤島地區與往最近醫院的路線<br>至少要經過的坡災影響範圍</div>'
+    + [[0, '沒有'], [1, '1–2 處'], [3, '3 處以上']].map(([n, t])=>`<div>${_ln(ISO_COL(n), 3)}${t}</div>`).join(''));
+  if(FAC_ITEMS.some(([k])=>_fac.on[k] && Array.isArray((_fac.data || {})[k]) && _fac.data[k].some(f=>f.z))) rows.push('<div><span style="display:inline-block;width:10px;height:10px;border:2px solid #ff5a1f;border-radius:50%;margin:0 7px 0 1px;vertical-align:-1px"></span>橘框：位於坡地災害影響範圍內</div>');
   if(_fac.on.camp) rows.push(`<div>${_dot('#16a34a', '#14532d')}露營場（合法）　${_dot('#facc15', '#14532d')}違反相關法規</div>`);
   ['gw', 'lsw', 'lsst', 'bm'].forEach(k=>{
     if(_fac.on[k]) rows.push(`<div>${_dot(FAC_STYLE[k].fill, FAC_STYLE[k].stroke)}${FAC_LEG[k]}</div>`);
@@ -3536,8 +3707,7 @@ function _bindNewLayerMoves(){
   // ★ 2026-11-08 圖例（交通、颱風、雨量色階…）是蓋在地圖上的獨立元件，層級高於地圖內的 tooltip，
   //   車站 tooltip 一長（出入口清單）就被圖例蓋住。tooltip 開啟時，與它重疊的圖例暫時淡出，關閉即恢復。
   const _legSel = '#bl-legends > *, #map-panel-body > *, .leaflet-control-container .leaflet-control';
-  map.on('tooltipopen', e=>{
-    const el = e.tooltip && e.tooltip.getElement && e.tooltip.getElement();
+  const fade = el=>{
     if(!el) return;
     requestAnimationFrame(()=>{
       const r = el.getBoundingClientRect();
@@ -3547,10 +3717,12 @@ function _bindNewLayerMoves(){
         if(hit){ g.dataset.tipFade = '1'; g.style.opacity = '0.1'; }
       });
     });
-  });
-  map.on('tooltipclose', ()=>{
-    document.querySelectorAll('[data-tip-fade]').forEach(g=>{ g.style.opacity = ''; delete g.dataset.tipFade; });
-  });
+  };
+  const back = ()=>document.querySelectorAll('[data-tip-fade]').forEach(g=>{ g.style.opacity = ''; delete g.dataset.tipFade; });
+  map.on('tooltipopen', e=>fade(e.tooltip && e.tooltip.getElement && e.tooltip.getElement()));
+  map.on('popupopen', e=>setTimeout(()=>fade(e.popup.getElement()), 300));          // 等地圖自動移動完再判斷
+  map.on('tooltipclose', ()=>{ if(!document.querySelector('.has-pin')) back(); });
+  map.on('popupclose', back);
   map.on('zoomend', ()=>{
     clearTimeout(window._nlZ);
     window._nlZ = setTimeout(()=>{
@@ -3589,7 +3761,7 @@ function _renderOverlayLegend(){
       + ((_shelterData.features || []).some(f=>f.properties.z) ? `<div>${dot('#ff7a5c')}位於坡地災害影響範圍內</div>` : ''));
   }
   //  2026-11-08 新增圖層的圖例
-  [_hazLegendHtml(), _ar6LegendHtml(), _transLegendHtml(), _facLegendHtml()].forEach(h=>{
+  [_hazLegendHtml(), _ar6LegendHtml(), _transLegendHtml(), _rrLegendHtml(), _facLegendHtml()].forEach(h=>{
     if(h) parts.push((parts.length ? '<div style="height:6px"></div>' : '') + h);
   });
   el.innerHTML = parts.join('');
@@ -3656,8 +3828,8 @@ function renderShelterLayer(){
   const HAZ_COLOR = {水災:'#5ad88a', 土石流:'#5ad88a'};
   const mark = v=>{
     const t = String(v || '').trim();
-    return t === '是' ? '<span style="color:#5ad88a">是</span>'
-         : t === '否' ? '<span style="color:#8aa8c0">否</span>'
+    return t === '是' ? '<span style="color:#15803d">是</span>'
+         : t === '否' ? '<span style="color:#64748b">否</span>'
          : '<span style="color:#667">—</span>';
   };
   let drawn = 0;
@@ -3681,17 +3853,18 @@ function renderShelterLayer(){
     rows.push(`<b>${p.name || '（無名稱）'}</b>`
       + `<span style="color:#8a9aaa;font-size:10px">　${(p.cty||'') + (p.twn||'')}`
       + `${p.vil ? ' ' + p.vil : ''}</span>`);
-    if(p.z) rows.push(`<span style="color:#ff9a80">位於${p.z.some(z=>/LL/.test(z)) ? '大規模崩塌' : '土石流'}影響範圍內（${p.z.join('、')}），坡地災害時不宜使用</span>`);
+    if(p.z) rows.push(`<span style="color:#c2410c;font-weight:600">位於${p.z.some(z=>/LL/.test(z)) ? '大規模崩塌' : '土石流'}影響範圍內（${p.z.join('、')}），坡地災害時不宜使用</span>`);
     if(p.addr) rows.push(`地址：${p.addr}`);
     rows.push(`適用災害：${haz.length
       ? haz.map(h=>HAZ_COLOR[h]
-          ? `<span style="color:#5ad88a">${h}</span>` : h).join('、')
+          ? `<span style="color:#15803d;font-weight:600">${h}</span>` : h).join('、')
       : '<span style="color:#667">—</span>'}`);
     rows.push(`預計收容人數：${p.cap != null
       ? '<b>' + p.cap + '</b> 人' : '<span style="color:#667">—</span>'}`);
     if(p.cvil) rows.push(`預計收容村里：${p.cvil}`);
     rows.push(`室內 ${mark(p.ind)}｜室外 ${mark(p.out)}`
       + `｜適合避難弱者安置 ${mark(p.weak)}`);
+    rows.push(`<span style="color:#64748b">資料：${p.src ? `${p.cty}政府名單${/^\d/.test(p.src) ? `（${p.src} 更新）` : ''}` : '消防署'}${p.chk ? '。<b style="color:#b45309">縣市政府的名單裡找不到這處，使用前請先確認</b>' : ''}</span>`);
     // ★ 管理人姓名、電話屬個人資料，圖資已移除，這裡也不顯示（舊檔殘留時亦不輸出）
     m.bindTooltip(rows.join('<br>'), {direction:'top', opacity:0.95});
     m.on('click', ()=>{
@@ -3934,6 +4107,43 @@ const map = L.map('map', {
   //   否則它會搶先平移地圖（先前快捷鍵無效的原因）。
   keyboard:false
 });
+
+// ── 提示框共用規則（所有圖層一體適用）──
+//   ① 內容太長自動換行；靠近地圖邊緣時自動移回畫面內，上方放不下就改放下方
+//   ② 點一下就固定在畫面上（可捲動、可選取文字），點別處或按 ✕ 才關閉
+const _tipPos0 = L.Tooltip.prototype._setPosition;
+L.Tooltip.prototype._setPosition = function(pos){
+  _tipPos0.call(this, pos);
+  const c = this._container, m = this._map;
+  if(!c || !m || this.options.permanent) return;
+  const s = m.getSize(), o = m.containerPointToLayerPoint([0, 0]), q = L.DomUtil.getPosition(c), w = c.offsetWidth, h = c.offsetHeight;
+  let y = q.y;
+  if(y < o.y + 6 && pos.y + 20 + h < o.y + s.y) y = pos.y + 20;
+  y = Math.max(o.y + 6, Math.min(y, o.y + s.y - h - 6));
+  const x = Math.max(o.x + 6, Math.min(q.x, o.x + s.x - w - 6)), mv = x !== q.x || y !== q.y;
+  c.classList.toggle('tip-clamp', mv);
+  if(mv) L.DomUtil.setPosition(c, L.point(Math.round(x), Math.round(y)));
+};
+let _hoverTip = null, _pinDown = null;
+map.on('tooltipopen', e=>{ if(!e.tooltip.options.permanent && e.tooltip.options.className !== 'town-tip') _hoverTip = e.tooltip; });
+map.on('tooltipclose', e=>{ if(e.tooltip === _hoverTip) _hoverTip = null; });
+function _pinTip(html, ll){
+  const s = map.getSize(), box = map.getContainer();
+  const pop = L.popup({className:'pin-tip', minWidth:150, maxWidth:Math.min(360, s.x - 60), maxHeight:Math.max(150, Math.round(s.y * .6)), autoPanPadding:[14, 54]});
+  pop.on('remove', ()=>box.classList.remove('has-pin'));
+  pop.setLatLng(ll).setContent(html).openOn(map);
+  box.classList.add('has-pin');
+  return pop;
+}
+(box=>{
+  box.addEventListener('pointerdown', e=>{ _pinDown = [e.clientX, e.clientY]; }, true);
+  box.addEventListener('click', e=>{                                    // 先記下目前的提示框；等圖層自己的點選動作跑完再固定
+    if(!_hoverTip || e.target.closest('.leaflet-control,.leaflet-popup,button,select,input,a')) return;
+    if(_pinDown && Math.hypot(e.clientX - _pinDown[0], e.clientY - _pinDown[1]) > 6) return;                // 拖曳地圖不算點選
+    const c = _hoverTip.getContent(), html = typeof c === 'string' ? c : c && c.outerHTML, ll = map.mouseEventToLatLng(e);
+    if(html) setTimeout(()=>_pinTip(html, ll), 0);
+  }, true);
+})(map.getContainer());
 
 // 「回到台灣本島」按鈕：接在放大縮小控制下方，一鍵拉回全島視野
 //   （含外海海警範圍；避免不小心拖飛地圖後找不到）
@@ -5189,7 +5399,9 @@ function _fitCanvas(cv, fallbackW, fallbackH){
 function _drawScaleLegend(ctx, CW, CH, bands, fs, isZoom, note){
   ctx.font = `${fs}px sans-serif`;
   const items = bands.slice(0, isZoom ? 8 : 6);
-  const wU = items.map(b=>ctx.measureText(b.label || String(b.max)).width
+  const T = b=>b.label || String(b.max), full = items.reduce((a, b)=>a + ctx.measureText(T(b)).width + (isZoom ? 30 : 18), 0);
+  const lab = b=>full > CW - 8 ? T(b).replace(/ ?mm/, '') : T(b);           // 圖太窄時省略單位，色塊與文字才不會超出兩側
+  const wU = items.map(b=>ctx.measureText(lab(b)).width
                         + (isZoom ? 30 : 18));
   let lx = (CW - wU.reduce((a, b)=>a + b, 0)) / 2;
   // note 為 null 時仍要留出下一行給呼叫端（例如地形色塊列）
@@ -5200,7 +5412,7 @@ function _drawScaleLegend(ctx, CW, CH, bands, fs, isZoom, note){
     ctx.strokeStyle = '#0a1a28'; ctx.lineWidth = 1;
     ctx.strokeRect(lx, ly - fs * 0.8, isZoom ? 12 : 8, isZoom ? 10 : 7);
     ctx.fillStyle = '#7a94ac'; ctx.textAlign = 'left';
-    ctx.fillText(b.label || String(b.max), lx + (isZoom ? 16 : 11), ly);
+    ctx.fillText(lab(b), lx + (isZoom ? 16 : 11), ly);
     lx += wU[i];
   });
   if(note){
@@ -6315,7 +6527,8 @@ function drawCountyTowns(canvasId){
   }
   const fs = isZoom ? 15 : 10;
   const pL = isZoom ? 210 : 86, pR = isZoom ? 80 : 42;
-  const pT = isZoom ? 40 : 14, pB = isZoom ? 72 : 38;
+  const _note = /^margin_/.test(metric) ? metName : null, _nh = _note ? fs + 4 : 0;      // 警戒餘裕要寫明門檻；自成一行，不和地形圖例疊在一起
+  const pT = isZoom ? 40 : 14, pB = (isZoom ? 72 : 38) + _nh;
   const iw = CW - pL - pR, ih = CH - pT - pB;
   // ★ 以絕對值定尺度：警戒餘裕會有負值，用 shown[0].v 會得到負的 vMax，
   //   長條寬度就變成負數或超出畫面。
@@ -6387,9 +6600,9 @@ function drawCountyTowns(canvasId){
   }
     hits.push({y, h: bh, t: r.t});
   });
-  _drawScaleLegend(ctx, CW, CH, _SCALE, fs, isZoom,
-    `${metName}`);
-  try{ _drawTerrainLegend(ctx, pL, CH - 4, fs); }catch(e){}
+  _drawScaleLegend(ctx, CW, CH - _nh, _SCALE, fs, isZoom, null);
+  try{ _drawTerrainLegend(ctx, pL, CH - _nh - 4, fs); }catch(e){}
+  if(_note){ ctx.font = `${fs}px sans-serif`; ctx.fillStyle = '#8ab4cc'; ctx.textAlign = 'center'; ctx.fillText(_note, CW / 2, CH - 4); }
 
   cv._ctHits = hits;
   if(!cv._ctBound){
@@ -9402,7 +9615,7 @@ const TERR_TOP_OP    = 0.86;  // 上方色彩增值陰影（原 0.55）。實測
 //   同時平均亮度 233.9 > 226.9、純白區 56.8% > 42.5% ——
 //   也就是「更不灰、更亮、起伏還更清楚」三者同時成立。
 function _townFill(t, isSel){
-  if(_haz.risk) return {fillColor:'#FFFFFF', fillOp:0.02, hideFill:true};   // 顯示村里風險時，雨量著色先讓開（見 renderHazLayer）
+  if(_haz.risk || _haz.flood) return {fillColor:'#FFFFFF', fillOp:0.02, hideFill:true};   // 顯示村里風險、淹水潛勢時，雨量著色先讓開（見 renderHazLayer）
   // 渲染模式下本島由內插色帶層顯示，polygon 僅留 hover 熱區；
   // 金馬在內插範圍外，維持原色塊。
   const _outIsland = !!t && (t.county==='金門縣' || t.county==='連江縣');
@@ -10507,22 +10720,23 @@ function _hourlyAvailable(t){
 
 // 鄉鎮逐時組體圖（小圖與zoom共用）：過去48h（模式回算，暗色）+未來72h，
 // 左軸時雨量/右軸ETR2%（逐時折線，全程），橫軸-48h~+72h
-function _drawHourlyChart(t, canvasId, isZoom){
+function _drawHourlyChart(t, canvasId, isZoom, mini){          // mini：「FORMOSA 說」附的小圖，直接以顯示大小作圖，字才看得清楚
   const cv=document.getElementById(canvasId);
   if(!cv||!t) return;
   if(isZoom===undefined) isZoom=(canvasId==='chart-zoom-canvas');
   const {vals, hFrom, nowIdx}=_hourlyBars(t);
   const n=vals.length;
-  const W=isZoom?2048:1440, H=isZoom?1024:340;   // 小圖高解析內部畫布（CSS縮放）
-  cv.width=W; cv.height=H;
+  const F=mini?_fitCanvas(cv,340,170):null;
+  const W=F?F.w:isZoom?2048:1440, H=F?F.h:isZoom?1024:340;   // 小圖高解析內部畫布（CSS縮放）
+  if(!F){ cv.width=W; cv.height=H; }
   const ctx=cv.getContext('2d');
   ctx.clearRect(0,0,W,H);
   ctx.fillStyle='#040c14'; ctx.fillRect(0,0,W,H);
 
-  const fs=isZoom?54:30, xFs=isZoom?25:20, axFs=isZoom?30:20;
-  const xLabelH=(isZoom?56:30)+xFs, axTitleH=isZoom?44:26;
-  const pL=isZoom?170:100, pR=isZoom?160:96, pT=isZoom?130:56;
-  const pB=xLabelH+axTitleH+(isZoom?30:8);
+  const fs=F?10:isZoom?54:30, xFs=F?9.5:isZoom?25:20, axFs=F?9.5:isZoom?30:20;
+  const xLabelH=(F?14:isZoom?56:30)+xFs, axTitleH=F?14:isZoom?44:26;
+  const pL=F?28:isZoom?170:100, pR=F?32:isZoom?160:96, pT=F?18:isZoom?130:56;
+  const pB=xLabelH+axTitleH+(F?2:isZoom?30:8);
   const cw=W-pL-pR, ch=H-pT-pB;
   const bw=cw/n;
   const axisMax=_axisMaxOfNullable(vals, 10);      // 上限可被 4 等分，刻度才不會出現 3、8 這種四捨五入後不等距的值
@@ -10531,7 +10745,7 @@ function _drawHourlyChart(t, canvasId, isZoom){
   // 逐時 ETR2%（全程 120 點）
   const etr=_etr2HourlySeries(t, hFrom, hFrom+n-1);
   //  ★ 登記幾何與本次實際使用的資料，供 tooltip 讀取（不再各寫一份座標）
-  _registerChartGeom(canvasId, {kind:'hourly', pL, pR, itemW:bw, nItems:n,
+  if(!F) _registerChartGeom(canvasId, {kind:'hourly', pL, pR, itemW:bw, nItems:n,
                                 hFrom, nowIdx, vals, etr, town:t});
   const axisMaxEtr=_axisMaxOfNullable(etr, 10);
 
@@ -10539,21 +10753,21 @@ function _drawHourlyChart(t, canvasId, isZoom){
   ctx.fillStyle='#d0e8ff'; ctx.font=`bold ${fs}px sans-serif`; ctx.textAlign='left';
   const modeTag = forecastModel==='hi'?'（強降雨）':forecastModel==='lo'?'（弱降雨）':
                   forecastModel==='cwa'?'（純CWA）':forecastModel==='cwaf'?'（CWA+FORMOSA）':'';
-  ctx.fillText(`${t.county}${t.township}　逐時降雨 −48h~+72h${modeTag}`, pL, isZoom?78:40);
+  if(!F) ctx.fillText(`${t.county}${t.township}　逐時降雨 −48h~+72h${modeTag}`, pL, isZoom?78:40);
 
   // 左軸+格線
   ctx.font=`${fs}px sans-serif`; ctx.textAlign='right';
   ctx.strokeStyle='#1a3048'; ctx.lineWidth=1;
   for(let i=0;i<=4;i++){
     const y=pT+ch-ch*i/4;
-    ctx.fillStyle='#9fc8e8'; ctx.fillText((axisMax*i/4).toFixed(0), pL-12, y+fs*0.35);
+    ctx.fillStyle='#9fc8e8'; ctx.fillText((axisMax*i/4).toFixed(0), pL-(F?5:12), y+fs*0.35);
     ctx.beginPath(); ctx.moveTo(pL,y); ctx.lineTo(pL+cw,y); ctx.stroke();
   }
   // 右軸
   ctx.textAlign='left';
   for(let i=0;i<=4;i++){
     const y=pT+ch-ch*i/4;
-    ctx.fillStyle='#e8e8e8'; ctx.fillText((axisMaxEtr*i/4).toFixed(0)+'%', pL+cw+12, y+fs*0.35);
+    ctx.fillStyle='#e8e8e8'; ctx.fillText((axisMaxEtr*i/4).toFixed(0)+'%', pL+cw+(F?5:12), y+fs*0.35);
   }
 
   // 長條（過去=暗色；≥40mm/h 紅框警示，zoom才有數值標籤）
@@ -10590,7 +10804,7 @@ function _drawHourlyChart(t, canvasId, isZoom){
   // ETR2% 逐時白色折線（全程；zoom每12h一個數值標籤）
   if(etr){
     // ★ ETR2 折線改用該鄉鎮所屬分署色（原為白色）
-  ctx.strokeStyle=districtColor; ctx.lineWidth=isZoom?5:3;
+  ctx.strokeStyle=districtColor; ctx.lineWidth=F?1.8:isZoom?5:3;
     //  ★ null＝沒有官方值，必須斷線留白（與測站圖、分署圖同一支）
     _strokeNullableSeries(ctx, etr,
       i => pL+i*bw+bw/2,
@@ -10613,7 +10827,7 @@ function _drawHourlyChart(t, canvasId, isZoom){
   const step=isZoom?6:12;
   _drawTimeTicks(ctx, {n, step, xOf:i=>pL+i*bw+bw/2,
     timeOf:i=>new Date(ep.getTime()+(hFrom+i)*3600e3),
-    yTick:pT+ch+(isZoom?38:xFs+6), yDate:pT+ch+(isZoom?38:xFs+6)+xFs+6,
+    yTick:pT+ch+(isZoom?38:F?xFs+2:xFs+6), yDate:pT+ch+(isZoom?38:F?xFs:xFs+6)+xFs+(F?3:6),
     fsPx:xFs, colTick:'#5a88aa', colDate:'#8ab8d8'});
   // 軸標題（位置同前）
   const axTitleY=pT+ch+xLabelH+axTitleH*0.72;
@@ -10626,36 +10840,38 @@ function _drawHourlyChart(t, canvasId, isZoom){
     :_bObj.nObs>0?`※過去48h：官方逐時觀測 ${_bObj.nObs}h，另 ${_bObj.nGap}h 以官方日總量平均分配（較暗）`
     :'※過去48h以官方日總量平均分配（逐時觀測累積中）';
   //  ★ 量測後再排版，左字串變長時不會與右標題疊字
-  _drawAxisTitles(ctx, `左軸：時雨量(mm/h)${approxTag}　${pastTag}`,
-                  '右軸：ETR2%（逐時）', pL, pL+cw, axTitleY, axFs,
+  _drawAxisTitles(ctx, F ? '長條：時雨量（mm/h）' : `左軸：時雨量(mm/h)${approxTag}　${pastTag}`,
+                  F ? '折線：ETR2%' : '右軸：ETR2%（逐時）', pL, pL+cw, axTitleY, axFs,
                   '#9fc8e8', districtColor);
 
   // 現在線（槽48）
   const x=pL+nowIdx*bw;
-  ctx.strokeStyle='#ffcc44'; ctx.lineWidth=isZoom?3:2; ctx.setLineDash([12,8]);
+  ctx.strokeStyle='#ffcc44'; ctx.lineWidth=F?1:isZoom?3:2; ctx.setLineDash(F?[4,3]:[12,8]);
   ctx.beginPath(); ctx.moveTo(x,pT); ctx.lineTo(x,pT+ch); ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle='#ffcc44'; ctx.font=`${xFs}px sans-serif`; ctx.textAlign='center';
-  ctx.fillText('現在', x, pT-10);
+  ctx.fillText('現在', x, pT-(F?5:10));
 }
 
-function _drawTownChart(t, canvasId, isZoom, type){
+function _drawTownChart(t, canvasId, isZoom, type, mini){      // mini：「FORMOSA 說」附的小圖，值＝要畫的天數
   // 統一逐時視圖：組體圖（小圖與zoom）一律 -48h~+72h 逐時
   if(type==='hyeto'){
-    return _drawHourlyChart(t, canvasId, isZoom);
+    return _drawHourlyChart(t, canvasId, isZoom, mini);
   }
   const cv=document.getElementById(canvasId);
   if(!cv||!t) return;
-  const W=isZoom?2048:(cv.offsetWidth||260);
-  const H=isZoom?1024:150;
-  cv.width=W; cv.height=H;
+  const F=mini?_fitCanvas(cv,340,170):null;
+  const W=F?F.w:isZoom?2048:(cv.offsetWidth||260);
+  const H=F?F.h:isZoom?1024:150;
+  if(!F){ cv.width=W; cv.height=H; }
   const ctx=cv.getContext('2d');
   const qpfField=MODEL_FIELD[forecastModel]||'qpf_best';
   const data=_townChartData(t,type,qpfField);
+  if(mini){ ['rain','etr','labels'].forEach(k=>{ data[k]=data[k].slice(0,mini); }); data.nItems=data.rain.length; if(mini<=8) data.labels=data.labels.map(x=>x.replace(/[（(].*/,'')); }
   const {rain,etr,labels,nItems,splitAfter}=data;
   const g=_townChartGeom(W,H,isZoom,nItems);
   //  ★ 登記幾何（tooltip 原本寫死 pL=34/72，與本圖的 52/210 不符）
-  _registerChartGeom(canvasId, {kind:'town-'+type, pL:g.pL, pR:g.pR,
+  if(!mini) _registerChartGeom(canvasId, {kind:'town-'+type, pL:g.pL, pR:g.pR,
                                 itemW:g.itemW, nItems, rain, etr, labels,
                                 splitAfter, town:t});
   const {fs,xFs,xLabelH,legendH,pL,pR,pT,pB,cw,ch,itemW}=g;
@@ -10709,7 +10925,7 @@ function _drawTownChart(t, canvasId, isZoom, type){
   const xLabelY=pT+ch+xLabelH*0.75;
   ctx.fillStyle='#ccddee';ctx.font=`${xFs}px sans-serif`;ctx.textAlign='center';
   labels.forEach((lb,i)=>{
-    if(!isZoom&&i%2!==0) return;
+    if(!isZoom&&(mini?itemW<30:true)&&i%2!==0) return;
     ctx.fillText(lb,pL+i*itemW+itemW/2,xLabelY);
   });
 
@@ -10745,7 +10961,7 @@ function _drawTownChart(t, canvasId, isZoom, type){
     if(v==null || !isFinite(v)) return;          // 無值不畫節點、不標數字
     const x=_xEtr(i),y=_yEtr(v);
     ctx.beginPath();ctx.arc(x,y,isZoom?9:2.2,0,Math.PI*2);ctx.fillStyle=districtColor;ctx.fill();
-    if(v>0){
+    if(v>0 && (!mini || v===Math.max(...etr) && i===etr.indexOf(v))){      // 小圖只標最高的一點，不和雨量數字疊在一起
       ctx.fillStyle='#ffffff';ctx.font=`${lblFs}px sans-serif`;ctx.textAlign='center';
       ctx.fillText(v+'%',x,y-(isZoom?18:5));
     }
@@ -10757,7 +10973,8 @@ function _drawTownChart(t, canvasId, isZoom, type){
   const sq=isZoom?34:9;
   ctx.font=`${legFs}px sans-serif`;ctx.textAlign='left';
   let lx=pL;
-  ctx.fillStyle=districtColor;ctx.fillRect(lx,legY-sq+2,sq,sq);
+  const _mx=Math.max(0,...rain.map(v=>v||0));
+  ctx.fillStyle=(RAIN_SCALE.find(b=>_mx<b.max)||RAIN_SCALE[RAIN_SCALE.length-1]).color;ctx.fillRect(lx,legY-sq+2,sq,sq);      // 長條用雨量色階，圖例取最大那根的顏色
   ctx.fillStyle='#ccddee';
   const lbl1=type==='daily'?'逐日累積雨量(左軸)':'6h累積雨量(左軸)';
   ctx.fillText(lbl1,lx+sq+(isZoom?14:4),legY);
@@ -10805,6 +11022,12 @@ function _legendSwatch(scale, i){
 }
 
 function renderLegend(){
+  if(_haz.risk || _haz.flood){                                       // 底圖換成淹水深度、村里風險時，色條跟著換
+    const it = _haz.flood ? FLOOD_PAL.map(x=>[x[1], x[0]]) : RISK_PAL.map((c, i)=>[c, `${i * 2}–${i * 2 + 2}`]), T = document.getElementById('cb-title'), I = document.getElementById('cb-items');
+    if(T) T.textContent = _haz.flood ? '淹水深度（公尺）' : '坡地災害風險';
+    if(I) I.innerHTML = it.map(([c, l])=>`<div style="display:flex;align-items:center;gap:5px;margin:0"><div style="width:16px;height:16px;background:${c};border:1px solid rgba(0,0,0,.25);border-bottom-width:0;flex-shrink:0"></div><span style="color:#111;font-size:10px;font-weight:600">${l}</span></div>`).join('');
+    return;
+  }
   const isFuture6h = false;  // fut6 已改回累積雨量色階
   // 風力預測：以蒲福風級色階呈現（與 BF_BANDS 同一組定義，避免兩處分歧）
   const WIND_SCALE = BF_BANDS.map(b=>({max:b.max, color:b.color, label:b.name}));

@@ -1,17 +1,16 @@
-FORMOSA 2026-12-26（l）　災害潛勢範圍、收容所更新、村里風險、問 FORMOSA
+上傳方式：解壓縮後，把所有檔案與資料夾直接拖進儲存庫首頁的上傳畫面，保留資料夾結構。.github 不用動。
+影響範圍的四個官方檔（網址在 opendata/raw/moa/README.txt）也放進 opendata/raw/moa/ 一起上傳。
 
-上傳方式：把這包裡的檔案和資料夾（ask、line、archive）整批拖進儲存庫首頁一起上傳。不需要動 .github。
-上傳後第一個整點 23 分，GitHub 會自動抓 115 年影響範圍圖資（impact_geo.json）。在那之前，選單裡的四個影響範圍會顯示「圖資準備中」。
-
-修改　index.html　　　　　　　— 災害潛勢選單、村里風險圖層、右上角「問 FORMOSA」、收容所是否位於影響範圍
-修改　shelters.geojson　　　　— 避難收容處所 5,815 處（消防署現行版），清除 5 筆夾帶的姓名與電話
-修改　fetch_rainfall.py　　　　— 每次主排程多產出一份查詢摘要
-修改　probe_api_latency.py　　— 每天比對收容所、每月更新人口
-修改　convert_gis.py　　　　　— 修正多邊形被縮成一個點的錯誤
-修改　verify_html.py、audit_frontend.py、test_tw_terms.py　— 檢查清單跟上目前的程式
-新增　base_data.py　　　　　　— 官方基礎資料：收容所、村里人口、影響範圍、村里風險
-新增　brief.py、archive/brief.json　— 查詢摘要
-新增　ask.js、ask/　　　　　　— 問答引擎與查詢資料（網頁與 LINE 共用）
-新增　risk_vill.json　　　　　— 702 個有坡地災害潛勢的村里
-新增　line/　　　　　　　　　— LINE 問答程式與設定步驟（README.md）；要用 LINE 時才需要設定
-新增　test_ask.js、test_base_data.py、test_hazard_ui.js　— 測試
+修改 index.html　— 水保署分類、淹水藍色色條、提示框自動換行與點選固定、設施與聯外道路圖層、「FORMOSA 說」與對話附圖、縣市圖例重疊修正
+修改 ask.js　— 說話方式、只打招呼、附圖對應、新增風力／氣溫／浪高／醫院／長照／易成孤島
+修改 brief.py　— 對話用的摘要多帶逐日風力、氣溫、浪高
+修改 base_data.py　— 影響範圍可讀人工下載檔、收容所併入縣市政府名單
+新增 infra_data.py　— 醫院、警察、直升機起降場、長照、護理之家、身障與兒少機構、易成孤島、部落、電廠變電所、淨水場、加油站、公路局監控路段
+新增 roads_net.py　— 通過影響範圍的路段、易成孤島地區往最近醫院的路線
+修改 probe_api_latency.py　— 每小時排程接上前兩支
+修改 requirements.txt　— 固定兩個新套件的版本
+修改 facilities.json　— 先放醫院 314 家、海嘯警報臺 369 處、易成孤島地區 184 處
+新增 ask/fac.json　— 對話用的設施清單（不含電話與聯絡人）
+新增 opendata/raw/moa/README.txt　— 影響範圍下載網址
+修改 line/worker.js、line/README.md　— 與 ask.js 同步，之後接 LINE 再用
+修改 verify_html.py、test_ask.js、test_hazard_ui.js、test_base_data.py；新增 test_infra.py　— 檢查與測試

@@ -1,6 +1,6 @@
 # LINE 問答設定
 
-`worker.js` 是現成的程式（由 `ask.js` 與 `webhook.js` 合併，和網頁右上角「問 FORMOSA」同一套回答）。照下面做一次即可，約需一個 LINE 官方帳號和一個 Cloudflare 免費帳號。
+`worker.js` 是現成的程式（由 `ask.js` 與 `webhook.js` 合併，和網頁右上角「FORMOSA 說」同一套回答）。照下面做一次即可，約需一個 LINE 官方帳號和一個 Cloudflare 免費帳號。
 
 密鑰與權杖只填在 Cloudflare 的設定頁，不要放進 GitHub，也不要貼到任何對話。
 
