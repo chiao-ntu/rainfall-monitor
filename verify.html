@@ -56,10 +56,6 @@ select,input[type=date]{background:#061220;color:var(--ink);border:1px solid #24
 svg{display:block;width:100%;height:auto}
 svg text{font-family:inherit;fill:var(--ink3);font-size:12px;font-variant-numeric:tabular-nums}
 svg .ttl{fill:var(--ink)}
-#s-prog{padding:4px 16px 12px}#s-prog summary{cursor:pointer;color:var(--ink2);font-size:14px;padding:6px 0}
-.pg{display:grid;grid-template-columns:minmax(12em,1.1fr) 2fr 9em;gap:2px 14px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
-.pg small{display:block;color:var(--ink3);font-size:12.5px}.pg i{display:block;height:9px;border-radius:5px;background:var(--line);overflow:hidden}.pg i b{display:block;height:100%;background:#1fae6e;border-radius:5px}.pg em{grid-column:3;font-style:normal;text-align:right;color:var(--ink2);font-variant-numeric:tabular-nums}
-@media(max-width:620px){.pg{grid-template-columns:1fr auto}.pg i{grid-column:1/-1;grid-row:2}.pg em{grid-column:2}}
 .note{color:var(--ink3);font-size:13px;margin:6px 0 0;max-width:66em}
 table{border-collapse:collapse;font-size:13px}
 .scroll{overflow-x:auto}
@@ -139,7 +135,7 @@ table{border-collapse:collapse;font-size:13px}
 
   <section id="s-day">
     <h2>近期逐日校驗</h2>
-    <p class="what">以各模式前一日的預報對照實測，反映近期天氣型態下各模式的相對表現。近期誤差明顯偏大的模式，會暫時退出 FORMOSA 融合。</p>
+    <p class="what">以各模式前一日的預報對照實測，呈現近期天氣型態下各模式的相對表現。近期誤差明顯偏大的模式，會暫時退出 FORMOSA 融合。</p>
     <div class="ctl">
       <select id="vf-scope" aria-label="範圍" onchange="renderVerify()">
         <option value="全臺">全臺</option><option value="山區">山區</option><option value="淺山區">淺山區</option>
@@ -154,7 +150,7 @@ table{border-collapse:collapse;font-size:13px}
         <option value="basic">CSI（相對誤差 30% 以內視為命中）</option></select>
       <select id="vf-view" aria-label="圖的種類" onchange="renderVerify()">
         <option value="trend">逐日趨勢</option><option value="dist">名次分布</option>
-        <option value="top3">名次前三次數與占比</option><option value="best">單日最佳次數</option></select>
+        <option value="top3">名次前三次數與比例</option><option value="best">單日最佳次數</option></select>
       <select id="vf-days" aria-label="期間" onchange="setVfDays()">
         <option value="7">近 7 日</option><option value="14">近 14 日</option><option value="30" selected>近 30 日</option>
         <option value="60">近 60 日</option><option value="120">近 120 日</option><option value="1">最近一日</option><option value="c">自訂起訖日期</option></select>
@@ -163,12 +159,6 @@ table{border-collapse:collapse;font-size:13px}
     <canvas id="cv-verify" role="img" aria-label="逐日校驗圖"></canvas>
     <div id="vf-table"></div>
   </section>
-
-  <details id="s-prog" style="display:none">
-    <summary>歷史資料蒐集進度</summary>
-    <div id="pg-fig"></div>
-    <p class="note" id="pg-note"></p>
-  </details>
 </main>
 <div id="tip" role="status"></div>
 <script>
@@ -230,7 +220,7 @@ const SEDI = r => { const [n, h, m, f] = r, c = n - h - m - f; if(h + m < 1 || f
   return (Math.log(F) - Math.log(H) - Math.log(1 - F) + Math.log(1 - H)) / (Math.log(F) + Math.log(H) + Math.log(1 - F) + Math.log(1 - H)); };
 const MET = {
   fss: {n: '分數技術得分 FSS', s: 'FSS', better: 1, cat: 1, f: r => r[5] > 0 ? 1 - r[4] / r[5] : null, max: 1,
-        t: '在 50 公里鄰域內，預報與實測達門檻的面積比例有多接近，反映落雨區位置的可用程度。1 為完全相符、0 為完全不符；高於虛線（可用技術門檻）時，落雨區位置可供參考，低於虛線時只宜判讀降雨趨勢。'},
+        t: '在 50 公里鄰域內，預報與實測達門檻的面積比例有多接近，代表落雨區位置的可用程度。1 為完全相符、0 為完全不符；高於虛線（可用技術門檻）時，落雨區位置可供參考，低於虛線時只宜判讀降雨趨勢。'},
   ets: {n: '公正預兆得分 ETS', s: 'ETS', better: 1, cat: 1, f: ETS, t: '預報與實測達門檻的鄉鎮重疊程度，並扣除隨機命中的部分。1 為完全相符，0 代表與隨機預報無異。'},
   sedi:{n: '對稱極端相依指數 SEDI', s: 'SEDI', better: 1, cat: 1, f: SEDI, t: '適用於大雨等低頻率事件，分數不會隨事件稀少而趨近於 0。越接近 1，代表越能分辨哪些鄉鎮會達到門檻。'},
   csi: {n: '臨界成功指數 CSI', s: 'CSI', better: 1, cat: 1, f: r => r[1] + r[2] + r[3] ? r[1] / (r[1] + r[2] + r[3]) : null, t: '預報或實測達門檻的鄉鎮之中，兩者同時達到的比例（又稱預兆得分 TS）。越高越好。'},
@@ -238,7 +228,7 @@ const MET = {
   far: {n: '誤報率 FAR', s: 'FAR', better: -1, cat: 1, pct: 1, f: r => r[1] + r[3] ? r[3] / (r[1] + r[3]) : null, max: 1, t: '預報達門檻的鄉鎮之中，實測未達門檻的比例。越低代表空報越少；須與命中率一併判讀。'},
   fb:  {n: '偏倚得分 BIAS', s: 'BIAS', better: 0, cat: 1, f: r => r[1] + r[2] ? (r[1] + r[3]) / (r[1] + r[2]) : null, t: '預報達門檻的鄉鎮數除以實測達門檻的鄉鎮數。1 代表降雨範圍大小相符，大於 1 為過度預報，小於 1 為預報不足。'},
   mae: {n: '平均絕對誤差 MAE', s: 'MAE', better: -1, f: r => r[6] / r[0], u: ' mm', t: '各鄉鎮預報與實測雨量差值的平均大小。越低越好。'},
-  rmse:{n: '均方根誤差 RMSE', s: 'RMSE', better: -1, f: r => Math.sqrt(r[7] / r[0]), u: ' mm', t: '對較大的誤差加重計算，反映是否出現嚴重偏離。越低越好；與平均絕對誤差差距越大，代表少數個案的誤差越大。'},
+  rmse:{n: '均方根誤差 RMSE', s: 'RMSE', better: -1, f: r => Math.sqrt(r[7] / r[0]), u: ' mm', t: '對較大的誤差加重計算，可看出是否出現嚴重偏離。越低越好；與平均絕對誤差差距越大，代表少數個案的誤差越大。'},
   amt: {n: '總雨量比（預報／實測）', s: '總雨量比', better: 0, f: r => r[9] > 0 ? r[8] / r[9] : null, t: '校驗範圍內預報總雨量除以實測總雨量。1 代表總量相符，小於 1 為整體低估，大於 1 為整體高估。'},
 };
 const good = (k, v) => v == null || !isFinite(v) ? null : MET[k].better === 1 ? v : MET[k].better === -1 ? -v : -Math.abs(Math.log(Math.max(v, 1e-3)));
@@ -947,7 +937,7 @@ function renderVerify(){
             ｜平均誤差 ME <b>${amt.me >= 0 ? '+' : ''}${amt.me.toFixed(1)}mm</b>
             ｜樣本 ${amt.n}</div>` : ''}
           <div style="color:#5a7a95;margin-top:2px;line-height:1.45">
-            偏倚得分為預報達門檻的鄉鎮數除以實測達門檻的鄉鎮數，反映降雨範圍大小，不代表準確度。
+            偏倚得分為預報達門檻的鄉鎮數除以實測達門檻的鄉鎮數，表示降雨範圍大小，不代表準確度。
             多模式融合在低門檻的偏倚通常大於 1；準確度請參考 ETS、SEDI 與 MAE。</div>
         </div>`;
     })()}
@@ -962,7 +952,7 @@ function renderVerify(){
         <table style="width:100%;border-collapse:collapse;font-size:9px">
           <tr style="color:#6bc8e8">
             <th style="text-align:left;padding:1px 3px;width:26%">指標</th>
-            <th style="text-align:left;padding:1px 3px;width:44%">反映的預報特性</th>
+            <th style="text-align:left;padding:1px 3px;width:44%">代表的預報特性</th>
             <th style="text-align:left;padding:1px 3px">判讀方向</th></tr>
           <tr><td style="padding:1px 3px"><b>命中率 POD</b></td>
             <td>實測達門檻的鄉鎮中，預報也達門檻的比例</td><td>越高越好（1−POD 為漏報率）</td></tr>
@@ -1222,7 +1212,7 @@ function _drawVerifyRank(ctx, CW, CH, isZoom, view){
     ctx.fillStyle = '#5a88aa'; ctx.textAlign = 'center';
     ctx.font = `${Math.max(8, fs - 1)}px sans-serif`;
     //  不用括號補釋：灰色代表什麼，直接寫成圖例式的標示
-    ctx.fillText(_oth > 0 ? `占比　灰＝其餘 ${rows.length - PIE_TOP} 個模式` : '占比',
+    ctx.fillText(_oth > 0 ? `比例　灰＝其餘 ${rows.length - PIE_TOP} 個模式` : '比例',
                  pieX, pT + ih / 2 + pieR + (isZoom ? 20 : 11));
     return;
   }
@@ -1567,14 +1557,6 @@ async function boot(){
   else console.warn('verify.json 讀取失敗', b.reason || '');
   renderVerify();
   get('archive/verify/etr.json').then(bootEtr).catch(()=>{});
-  //  歷史資料蒐集進度（progress.py，每小時更新）：[名稱, 用途, 已完成, 全部, 單位, 最近更新, 停止原因]
-  get('archive/progress.json').then(p=>{
-    $('pg-fig').innerHTML = p.rows.map(([n, u, d, all, un, at, stop])=>`<div class="pg"><span>${esc(n)}<small>${esc(u)}</small></span>`
-      + (all ? `<i><b style="width:${Math.min(100, d / all * 100).toFixed(1)}%"></b></i>` : '')
-      + `<em>${all ? d.toLocaleString() + ' / ' + all.toLocaleString() : '已累積 ' + d.toLocaleString()} ${esc(un)}${stop ? `<small>${esc(stop)}</small>` : ''}</em></div>`).join('');
-    $('pg-note').textContent = `更新時間 ${p.at}。蒐集完成並通過校驗的資料，才會用於預報。`;
-    $('s-prog').style.display = '';
-  }).catch(()=>{});
   window.VERIFY_READY = true;
 }
 let _rz = 0;

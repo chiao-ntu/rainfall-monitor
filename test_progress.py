@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""progress.py 與校驗頁的進度表。執行：python3 test_progress.py"""
+"""歷史資料蒐集進度（後端紀錄，不顯示在頁面）。執行：python3 test_progress.py"""
 import json
 import os
 import sys
@@ -27,7 +27,5 @@ finally:
     P.HERE = keep
 S = open(os.path.join(P.HERE, 'probe_api_latency.py'), encoding='utf-8').read()
 ok("'progress.py'" in S and "'archive/progress.json'" in S, '每小時更新並提交')
-V = open(os.path.join(P.HERE, 'verify.html'), encoding='utf-8').read()
-ok("get('archive/progress.json')" in V and '<details id="s-prog"' in V, '校驗頁預設收合，點開才看得到')
 print('全過' if not bad else f'{bad} 項不符')
 sys.exit(1 if bad else 0)

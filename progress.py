@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""歷史資料蒐集進度 → archive/progress.json，供校驗頁最下方查看（2026-12-26）。只數檔案，不連網。"""
+"""歷史資料蒐集進度 → archive/progress.json，供查核抓取狀況，不顯示在頁面（2026-12-26）。只數檔案，不連網。"""
 import glob
 import json
 import os

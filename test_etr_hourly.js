@@ -12,7 +12,7 @@
 //   這與 _etr2HourlySeries 註解裡記載、早已修過的「差 6~8 倍」是同一個病。
 //
 // 修法：_etrAtHour 改為與 _etr2HourlySeries 完全相同的作法
-//   （calcEtr2AtSeg 逐段 + 段內線性內插）。本測試守住這個不變量。
+//   （calcEtr2AtSeg 逐段 + 段內平滑內插 _segCurve）。本測試守住這個不變量。
 
 const puppeteer=require('puppeteer');
 (async()=>{
@@ -58,7 +58,7 @@ const puppeteer=require('puppeteer');
     const a=_etrAtHour(t, h, MODEL_FIELD.best);
     const hAbs=nowH+h;
     const s=_etr2HourlySeries(t, hAbs, hAbs);
-    const bv=(s && s.length) ? Math.round(s[0]*10)/10 : null;
+    const bv=(s && s.length) ? Math.round(s[0]) : null;      // 圖上留小數給曲線用，顯示時取整數
     if(a==null||bv==null) continue;
     const d=Math.abs(a-bv);
     if(d>maxDiff){ maxDiff=d; worst=`h=${h}: _etrAtHour=${a}% vs 逐時圖=${bv}%`; }
@@ -102,8 +102,8 @@ const puppeteer=require('puppeteer');
   //    若程式用的是 getHours() 也會動 —— 這裡只驗「不會拋錯且仍與逐時圖一致」。
   const a1=_etrAtHour(t, 6, MODEL_FIELD.best);
   const s1=_etr2HourlySeries(t, nowH+6, nowH+6);
-  ok(s1 && Math.abs(a1 - Math.round(s1[0]*10)/10) <= 0.15,
-     `⑤+6h 與逐時圖同源（${a1}% vs ${s1?Math.round(s1[0]*10)/10:'—'}%）`);
+  ok(s1 && Math.abs(a1 - Math.round(s1[0])) <= 0.15,
+     `⑤+6h 與逐時圖同源（${a1}% vs ${s1?Math.round(s1[0]):'—'}%）`);
 
   // ── ⑥ 使用者情境重現：南澳型（警戒 400mm、三日雨 14/83/25）不得衝到 80% ──
   //    逐日圖經官方公式驗算為 ~38%。這裡用相同量級的雨驗證不會再出現 2 倍以上高估。

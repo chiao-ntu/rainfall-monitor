@@ -32,6 +32,16 @@ ok(!/未來7天|（7天）/.test(src.slice(src.indexOf('function drawWindDayChar
 const bfF = new Function(src.match(/const BF_MS = [^;]+;/)[0] + fn(src, '_bfFine') + 'return _bfFine;')();
 ok([[5.5, 4], [7.9, 4], [8, 5], [11, 6], [70, 17], [0, 0]].every(([ws, bf])=>Math.floor(bfF({ws, bf}).bf) === bf) && bfF({ws: 7.9, bf: 4}).bf > bfF({ws: 5.6, bf: 4}).bf + .8 && bfF({ws: null, bf: 3}).bf === 3, '帶小數的風級：整數部分永遠等於官方風級，色帶不會錯');
 console.log('── 平滑曲線 ──');
+const seg6 = new Function(fn(src, '_segCurve') + 'return _segCurve;')(); let sgBad = 0, kink = 0, kinkLin = 0;
+for(let k = 0; k < 400; k++){
+  const e = Array.from({length: 8}, ()=>Math.random() < .3 ? 0 : Math.random() ** 2 * 300), y = [], z = [];
+  for(let i = 2; i < 6; i++) for(let h = 0; h < 6; h++){ const u = (h + 1) / 6; y.push(seg6(e[i-2], e[i-1], e[i], e[i+1], u)); z.push(e[i-1] + (e[i] - e[i-1]) * u);
+    if(y[y.length-1] < Math.min(e[i-1], e[i]) - 1e-9 || y[y.length-1] > Math.max(e[i-1], e[i]) + 1e-9) sgBad++; if(h === 5 && Math.abs(y[y.length-1] - e[i]) > 1e-9) sgBad++; }
+  const bend = v => Math.max(...[5, 11, 17].map(i=>Math.abs(v[i+1] - 2*v[i] + v[i-1]))); kink += bend(y); kinkLin += bend(z);
+}
+ok(!sgBad, '逐時 ETR2%：每 6 小時的官方值不變，段內不高於也不低於兩端');
+ok(kink < kinkLin * .75, `逐時 ETR2%：每 6 小時交界處的轉折比走直線時平順（${(kink / kinkLin * 100).toFixed(0)}%）`);
+ok(['_etrAtHour', '_etr2HourlySeries'].every(n=>fn(src, n).includes('_segCurve(')), '圖、地圖、面板的逐時 ETR2% 同一支算法');
 let worst = 0, miss = 0;
 for(let k = 0; k < 300; k++){
   const p = Array.from({length: 12}, (_, i)=>({ms: i * H, bf: Math.random() < .4 ? 0 : Math.random() ** 3 * 200})), c = G._curvePts(p, 20);

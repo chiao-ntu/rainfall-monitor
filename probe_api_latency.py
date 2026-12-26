@@ -429,7 +429,7 @@ def slow_jobs():
     os.makedirs(os.path.join(HERE, 'archive'), exist_ok=True)
     with open(os.path.join(HERE, 'archive', 'slow_log.json'), 'w', encoding='utf-8') as f:
         json.dump(log, f, ensure_ascii=False, indent=1)
-    if os.path.exists(os.path.join(HERE, 'progress.py')):                                           # 蒐集進度（校驗頁最下方）
+    if os.path.exists(os.path.join(HERE, 'progress.py')):                                           # 蒐集進度（只供查核）
         print(_sub([sys.executable, 'progress.py'], 60))
     for d in sorted({d for x in jobs for d in x[3]} | {'archive/slow_log.json', 'archive/progress.json'}):                  # 全部做完才加入，由 workflow 的回寫步驟一起提交
         if os.path.exists(os.path.join(HERE, d)):

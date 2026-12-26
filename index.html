@@ -582,7 +582,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       </select>
       <button class="b" onclick="stepWin(-1)" style="padding:1px 8px;font-size:12px">◀</button>
       <span id="time-nav-label" onclick="openTimePicker(event)"
-        title="點擊選擇時段"
+        title="點選時段"
         style="font-size:11px;color:#9fc8e8;min-width:140px;
         text-align:center;cursor:pointer;text-decoration:underline dotted"></span>
       <button class="b" onclick="stepWin(1)" style="padding:1px 8px;font-size:12px">▶</button>
@@ -691,7 +691,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       onmouseleave="hideChartTooltip()"
       style="max-width:92vw;max-height:85vh;background:#040c14;border-radius:6px;
       box-shadow:0 6px 30px rgba(0,0,0,.6)"></canvas>
-    <div style="font-size:11px;color:#5a8aaa;margin-top:8px">點擊任意處關閉</div>
+    <div style="font-size:11px;color:#5a8aaa;margin-top:8px">點一下任意處關閉</div>
   </div>
   <div id="hyeto-popup" style="display:none;position:fixed;z-index:2000;
     background:#0a1828;border:1px solid #2a5a8a;border-radius:8px;
@@ -1369,7 +1369,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-26T00:30Z';
+const FORMOSA_BUILD = '2026-12-26T03:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -8837,9 +8837,9 @@ function _etrAtHour(t, h, qpfField){
     const v = calcEtr2AtSeg(t, s, f);
     return (v == null || !isFinite(v)) ? null : v;
   };
-  const e0 = segE(sg - 1), e1 = segE(sg);      // 由上一段 end 線性走到本段 end
+  const e0 = segE(sg - 1), e1 = segE(sg);      // 由上一段 end 走到本段 end
   if(e0 == null || e1 == null) return null;    // 任一端沒有官方值 → 不給值
-  const e = e0 + (e1 - e0) * (fr + 1/6);
+  const e = _segCurve(segE(sg - 2), e0, e1, segE(sg + 1), fr + 1/6);
   return Math.round(Math.max(0, e / den * 100));   // ★ ETR2% 取整數
 }
 
@@ -10111,6 +10111,16 @@ function _curvePts(pts, sub){
   return out;
 }
 
+// 每 6 小時一個值 → 段內任一時刻（u＝0～1）的平滑內插。兩端必等於官方值，中間不會高於或低於兩端。
+//   a、b 是前一段與後一段的值（沒有就給 null）。所有逐時 ETR2% 都由這一支算，圖、地圖、面板的數字才會一致。
+//   先前段內走直線：逐時點本身就排成折線，曲線再怎麼平滑，看起來還是折線。
+function _segCurve(a, e0, e1, b, u){
+  const d = e1 - e0;
+  const tan = q => q * d <= 0 ? 0 : 2 * q * d / (q + d);          // 相鄰兩段斜率的調和平均；轉折處水平
+  const m0 = a == null ? d : tan(e0 - a), m1 = b == null ? d : tan(b - e1), v = 1 - u;
+  return e0 * (1 + 2*u) * v*v + m0 * u * v*v + e1 * u*u * (3 - 2*u) - m1 * u*u * v;
+}
+
 // 逐時 ETR2 序列（hFrom..hTo，h=距今天00的小時數，可負）——前綴和優化+觀測錨定+權重連續內插
 // ★★ 2026-10-09：可含 null 的折線畫法，三張逐時圖共用。
 //   為什麼必須共用：null 在 Math.min(null, max) 會被算成 0，於是
@@ -10261,7 +10271,7 @@ function _gateByCoverage(vals, cnts){
 function _etr2HourlySeries(t, hFrom, hTo, outFill){
   if(!(t.alert_val>0)) return null;
   // ★ 資料一致性：一律以 calcEtr2AtSeg()（全系統唯一權威，含官方錨點與情境超額）
-  //   逐段取值，再於段內線性內插成逐時序列。
+  //   逐段取值，再於段內平滑內插成逐時序列（_segCurve，與 _etrAtHour 同一支）。
   //   舊版自成一套逐時 ETR2 公式（無官方錨點、已過時段僅用觀測折算），
   //   與地圖／面板差到 6~8 倍——正是「其他地方的 ETR2% 是這張圖的六倍」的原因。
   const qpfField = MODEL_FIELD[forecastModel] || 'qpf_best';
@@ -10283,7 +10293,7 @@ function _etr2HourlySeries(t, hFrom, hTo, outFill){
   for(let h=hFrom; h<=hTo; h++){
     const sg = Math.floor(h/6);
     const fr = (h - sg*6) / 6;                 // 段內進度 0~1
-    const e0 = segEtr(sg - 1), e1 = segEtr(sg); // 段end值：由上一段end線性走到本段end
+    const e0 = segEtr(sg - 1), e1 = segEtr(sg); // 段end值：由上一段end走到本段end
     if(e1 == null){                             // 本段沒有值 → 真的不知道，留白
       out.push(null); if(outFill) outFill.push(false); continue;
     }
@@ -10297,10 +10307,10 @@ function _etr2HourlySeries(t, hFrom, hTo, outFill){
       //    不知道的只有段內怎麼變化，不是值本身。
       e = e1; isFill = true;
     }else{
-      e = e0 + (e1 - e0) * (fr + 1/6);
+      e = _segCurve(segEtr(sg - 2), e0, e1, segEtr(sg + 1), fr + 1/6);
       isFill = false;
     }
-    out.push(Math.round(Math.max(0, e/den*100)));   // ★ ETR2% 取整數（與 _etrAtHour 同）
+    out.push(Math.max(0, e/den*100));           // 不取整數：取了曲線會變成一階一階；顯示時才取
     if(outFill) outFill.push(isFill);
   }
   return out;
@@ -10332,7 +10342,7 @@ function _drawHourlyChart(t, canvasId, isZoom){
   const pB=xLabelH+axTitleH+(isZoom?30:8);
   const cw=W-pL-pR, ch=H-pT-pB;
   const bw=cw/n;
-  const axisMax=Math.max(ceilTo10(Math.max(...vals.map(v=>v||0), 1)), 10);
+  const axisMax=_axisMaxOfNullable(vals, 10);      // 上限可被 4 等分，刻度才不會出現 3、8 這種四捨五入後不等距的值
   const districtColor=getDistrictColor(t.county);
 
   // 逐時 ETR2%（全程 120 點）
@@ -10380,11 +10390,18 @@ function _drawHourlyChart(t, canvasId, isZoom){
       ctx.strokeRect(x+bw*0.12, pT+ch-bh, bw*0.76, bh);
     }
     ctx.globalAlpha=1.0;
-    if(isZoom && v>=1){
+  }
+  //  長條上的數字：由大到小放，會疊到已放好的就不放（逐時長條很窄，每根都標會糊成一片）
+  if(isZoom){
+    ctx.font=`${xFs}px sans-serif`; ctx.textAlign='center';
+    const put=[];
+    vals.map((v,h)=>[v||0,h]).filter(a=>a[0]>=1).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).forEach(([v,h])=>{
+      const s=v>=10?v.toFixed(0):v.toFixed(1), x=pL+h*bw+bw/2, y=pT+ch-ch*v/axisMax-6, w=ctx.measureText(s).width/2+5;
+      if(put.some(p=>Math.abs(p[0]-x)<p[2]+w && Math.abs(p[1]-y)<xFs*1.6)) return;
+      put.push([x,y,w]);
       ctx.fillStyle = v>=40 ? '#ff6666' : '#cfe6ff';
-      ctx.font=`${xFs}px sans-serif`; ctx.textAlign='center';
-      ctx.fillText(v>=10?v.toFixed(0):v.toFixed(1), x+bw/2, pT+ch-bh-6);
-    }
+      ctx.fillText(s, x, y);
+    });
   }
 
   // ETR2% 逐時白色折線（全程；zoom每12h一個數值標籤）
@@ -12570,7 +12587,7 @@ function showChartTooltip(evt, canvasId){
     if(i<0){ hideChartTooltip(); return; }
     const t=_G.town;
     const v=_G.vals[i];
-    const ep=(_G.etr||[])[i];
+    const e1=(_G.etr||[])[i], ep=e1==null?null:Math.round(e1);
     const isPast=i<_G.nowIdx;
     const srcTag=isPast?'<span style="color:#7a9ab0;font-size:9px">官方觀測</span>'
                        :'<span style="color:#7a9ab0;font-size:9px">預測</span>';
@@ -12597,7 +12614,7 @@ function showChartTooltip(evt, canvasId){
     DISTRICT_ORDER.forEach((d,di)=>{
       const c=DISTRICT_COLOR[d]||'#aaccee';
       const rv=(_G.rows[di]||[])[i];
-      const ev=(_G.etrRows[di]||[])[i];
+      const e1=(_G.etrRows[di]||[])[i], ev=e1==null?null:Math.round(e1);
       const cn=((_G.covRows||[])[di]||[])[i];
       html+=`<span style="color:${c};font-weight:700">${d.replace('分署','')}</span>：`+
         `<b>${rv!=null?Math.round(rv*10)/10:0}mm</b>`+
@@ -15441,7 +15458,7 @@ function updateDisasterPanel(){
       if(!(m1 > 0)) return null;
       return {z, rain: m1, ratio: z.t1h ? m1/z.t1h : 0};
     }).filter(Boolean).sort((a,b)=>b.ratio-a.ratio).slice(0,3);
-    let eh = `<div style="color:#8a6a58;font-size:10px;padding:4px 0">目前無達警戒值站點（${srcTag0}）</div>`;
+    let eh = `<div style="color:#8a6a58;font-size:10px;padding:4px 0">目前無達警戒值測站（${srcTag0}）</div>`;
     if(near.length){
       eh += `<div style="color:#6a5040;font-size:8px;margin-top:2px">最接近警戒：</div>`;
       near.forEach(({z,rain})=>{
@@ -15463,7 +15480,7 @@ function updateDisasterPanel(){
     byDistrict[d][h.z.county][h.z.township].push(h);
   });
 
-  let h = `<div style="font-size:9px;color:#c89878;margin-bottom:4px">依當前時段${srcTag}累積雨量，顯示達 1h/3h/6h 任一注意值之站點</div>`;
+  let h = `<div style="font-size:9px;color:#c89878;margin-bottom:4px">依當前時段${srcTag}累積雨量，顯示達 1h/3h/6h 任一注意值之測站</div>`;
   DISTRICT_ORDER.forEach(district=>{
     const cMap = byDistrict[district];
     if(!cMap) return;
@@ -15627,7 +15644,7 @@ function copyDisasterPanel(btn){
       htmlStr += `<div>${county}：${parts.join('、')}</div>`;
     });
   });
-  if(!text){ text = '目前無達警戒值站點'; htmlStr = text; }
+  if(!text){ text = '目前無達警戒值測站'; htmlStr = text; }
   _copyRich(btn, text.trim(), htmlStr);
 }
 function downloadEtrCsv(){

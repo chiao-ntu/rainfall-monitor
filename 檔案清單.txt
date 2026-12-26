@@ -1,21 +1,11 @@
-FORMOSA 2026-12-26 折線圖、歷史資料抓取修正
+FORMOSA 2026-12-26 組體雨量圖折線與臺灣用語
 解壓縮後，把所有檔案一起拖到 repo 根目錄上傳。不需要動 .github。
 
-修改  index.html　— 風力、氣溫、浪高：逐時圖給未來 3 天，逐日圖有多長畫多長、一天一點；所有折線改為平滑曲線
-修改  verify.html　— 折線改為平滑曲線；頁面最下方可點開「歷史資料蒐集進度」
-修改  fetch_rainfall.py　— 第 4 天以後的最高溫、最低溫原本會遺失，已修正
-修改  hist_fc.py　— 來源逾時或限流時會重試，或先抓其他來源，不再整輪中止
-修改  codis_obs.py　— 週六、週日改為整天抓取（平日仍為 22 時至隔日 5 時）
-修改  reforecast.py　— 汛期補完後，接著補 11 月至隔年 4 月
-修改  probe_api_latency.py　— 每小時更新蒐集進度，並留存最近一輪各項目的執行訊息
-新增  progress.py　— 統計歷史資料蒐集進度
-新增  test_progress.py　— 測試
-新增  test_wind_charts.js　— 測試
-修改  test_chart_integrity.js　— 測試
-修改  test_etr_nullgap.js　— 測試
-修改  test_frontend_jsdom.js　— 測試
-修改  test_hist_fc.py　— 測試
-修改  test_codis_obs.py　— 測試
-修改  test_reforecast.py　— 測試
-
-停用個別項目：在根目錄放 codis_stop、hist_stop、ncdr_stop 或 reforecast_stop。
+修改  index.html　— 各分署、鄉鎮市區組體雨量圖的 ETR2% 改為平滑曲線；放大圖的長條數字不再重疊、左軸刻度等距；用語修正
+修改  verify.html　— 用語修正；移除歷史資料蒐集進度
+修改  progress.py　— 蒐集進度只留後端紀錄
+修改  probe_api_latency.py　— 註解
+新增  test_tw_terms.py　— 測試：頁面與程式輸出的文字都用臺灣用語
+修改  test_etr_hourly.js　— 測試
+修改  test_wind_charts.js　— 測試
+修改  test_progress.py　— 測試
