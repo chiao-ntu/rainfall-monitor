@@ -6,7 +6,8 @@ var AskFormosa = (function(){
   'use strict';
   const DAY = '日一二三四五六', norm = s=>String(s || '').replace(/台/g, '臺').replace(/[０-９]/g, c=>String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/[\s　,，。？?！!、~～]/g, '');
   const TOPIC = [['care', /長照|護理之家|安養|養護|老人|身障|身心障礙|教養院|育幼|兒少|社福/], ['iso', /孤島|聯外|對外道路|出得去|出不去|路.{0,4}(中斷|會斷|斷掉)|部落/], ['hosp', /醫院|急診|就醫/], ['heli', /直升機|起降/],
-    ['shelter', /收容|避難(?!小屋)|躲|安置/], ['margin', /餘裕|餘量|達標|(離|距|差).{0,8}(警戒|達標)|警戒.{0,6}(還差|差多少|差幾|多久|多遠|距離)|(快|接近|逼近|多久|何時|什麼時候).{0,8}警戒|(還|再)(能|可以|要|會)?再?(下|累積)多少.{0,8}(警戒|才)/], ['risk', /風險|危險|脆弱|優先|哪些村|哪個村|保全/], ['alert', /土石流|警戒|崩塌|ETR|坡地|疏散|撤離|大崩/i], ['ty', /颱風|熱帶性低氣壓/],
+    ['shelter', /收容|避難(?!小屋)|躲|安置/], ['road', /封路|道路|公路|省道|縣道|路況|坍方|落石|搶通|通行|[哪那這山](條|些|段)?路(?!徑)|路(?!徑).{0,3}(封|走|過得|能開)|(的|條|段)路$|臺\d+(臨\d+)?[甲乙丙丁]?線/],
+    ['res', /發電機|抽水機|衛星電話|挖土機|怪手|沙包|砂包|淨水設備|機具|救災資源/], ['supply', /物資|超商|便利商店|超市|量販|賣場|五金|糧食|存糧|泡麵|補給|幾天份|買(得到|東西|水|吃)/], ['life', /台電|臺電|停電|供電|電力公司|自來水|停水|瓦斯|天然氣|停氣|電信|通訊|訊號|基地[台臺]|服務(據點|所)/], ['margin', /餘裕|餘量|達標|(離|距|差).{0,8}(警戒|達標)|警戒.{0,6}(還差|差多少|差幾|多久|多遠|距離)|(快|接近|逼近|多久|何時|什麼時候).{0,8}警戒|(還|再)(能|可以|要|會)?再?(下|累積)多少.{0,8}(警戒|才)/], ['risk', /風險|危險|脆弱|優先|哪些村|哪個村|保全/], ['alert', /土石流|警戒|崩塌|ETR|坡地|疏散|撤離|大崩/i], ['ty', /颱風|熱帶性低氣壓/],
     ['warn', /特報|警報/], ['wave', /浪/], ['temp', /氣溫|溫度|幾度|冷|熱(?!帶)/], ['wind', /風(?!險)/], ['obs', /(現在|目前|剛|已經|今天到現在|觀測|實測|累積到).*雨|雨.*(排行|最大|最多|哪裡大)|哪裡.*雨/], ['rain', /雨|天氣|毫米|mm/i]];
   const CN = {一:1, 二:2, 兩:2, 三:3, 四:4, 五:5, 六:6, 七:7, 八:8, 九:9, 十:10};
   const short = t=>t.length > 2 ? t.slice(0, -1) : t;
@@ -213,6 +214,60 @@ var AskFormosa = (function(){
     return `${p ? nick(p) : '全臺'}列管的易成孤島地區有 ${A.length} 處，${A.some(x=>x[6] != null) ? '聯外道路最容易受影響的是' : '聯外路線還沒有算出來，先列人口比較多的'}：\n${A.slice(0, 6).map(x=>`${x[0]}${x[1]}（${x[3] ?? '—'} 人）${x[6] ? `，出去至少要經過 ${x[6]} 處坡災影響範圍` : ''}`).join('\n')}`;
   }
 
+  // ── 道路：公路局監控路段占官方雨量門檻的比例、鄉鎮市區道路災害潛勢（formosa_now.json 的 road，後端算好）──
+  const RLV = ['', '預警', '警戒', '行動'], TEN = '零一二三四五六七八九十';
+  const odds = (a, b)=>b < 10 ? '很少' : a >= 90 ? '九成以上' : Math.round(a / 10) === Math.round(b / 10) || b - a < 5 ? `約${TEN[Math.max(1, Math.round((a + b) / 20))]}成` : a < 10 ? `${TEN[Math.round(b / 10)]}成以下` : `${TEN[Math.round(a / 10)]}到${TEN[Math.round(b / 10)]}成`;
+  function roadText(b, p, q, R, ms){
+    if(!R || !R.mon) return '道路預警的資料我還在整理，不好意思。';
+    const t0 = Date.parse(R.at + ':00+08:00'), at = h=>{ const d = new Date(t0 + h * 36e5 + 288e5); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${d.getUTCHours()} 時`; };
+    const line = (q.match(/臺\d+(臨\d+)?[甲乙丙丁]?線/) || [''])[0], up = x=>Math.max(0, ...x.f.map((y, i)=>y && y[2] >= 100 ? i + 1 : 0)), pk = x=>Math.max(...x.f.map(y=>y ? y[2] : 0), ...x.p.map(y=>y || 0));
+    const A = Object.entries(R.mon).map(([k, x])=>[k.split('|')[0], x]).filter(([k, x])=>line ? k.startsWith(line) : !p || (x.tw || '').startsWith(name(p))).sort((x, y)=>y[1].lv - x[1].lv || up(y[1]) - up(x[1]) || pk(y[1]) - pk(x[1]));
+    const one = ([k, x])=>{ const u = up(x), f = u && x.f[u - 1];
+      return `${k}（${(x.tw || '').slice(3)}）${x.lv ? `雨量已經到${RLV[x.lv]}門檻` : u ? `未來 72 小時可能到${RLV[u]}門檻${f[4] ? `，最快 ${at(f[4])}` : ''}` : `目前 ${x.p.find(v=>v != null) ?? 0}%，72 小時內最高約 ${pk(x)}%`}`; };
+    const L = [], hot = A.filter(([, x])=>x.lv || up(x));
+    if(line && !A.length) return `${line}沒有公路局訂雨量門檻的監控路段。`;
+    if(hot.length) L.push(`${line || (p ? nick(p) : '全臺')}要留意的監控路段有 ${hot.length} 段：\n${hot.slice(0, 6).map(one).join('\n')}`);
+    else if(A.length) L.push(`${line || (p ? nick(p) : '全臺')}的公路局監控路段，未來 72 小時雨量看起來都到不了預警門檻。${A.length > 1 ? '最接近的是' : ''}\n${A.slice(0, line || p ? 3 : 4).map(one).join('\n')}`);
+    else if(p) L.push(`${nick(p)}沒有公路局監控路段。`);
+    if(!line && R.town){
+      const T = Object.entries(R.town).filter(([k])=>!p || k.startsWith(name(p))).map(([k, D])=>[k, ...[0, 2].map(i=>D.slice(0, 3).reduce((m, d, n)=>d && d[i + 1] > m[1] ? [d[i], d[i + 1], n] : m, [0, 0, 0]))]);
+      if(p && p.t && T.length) L.push(`未來 3 天道路坡災${odds(T[0][1][0], T[0][1][1])}、道路積淹水${odds(T[0][2][0], T[0][2][1])}（過去颱風下到同樣雨量時，有傳出災情的鄉鎮比例）。`);
+      else [['道路坡災', 1], ['道路積淹水', 2]].forEach(([n, i])=>{ const X = T.filter(x=>x[i][1] >= 15).sort((x, y)=>y[i][1] - x[i][1] || y[i][0] - x[i][0]).slice(0, 5); if(X.length) L.push(`未來 3 天比較可能有${n}的：${X.map(x=>`${p ? x[0].slice(3) : x[0]}（${odds(x[i][0], x[i][1])}）`).join('、')}`); });
+    }
+    L.push(`（資料時間 ${+R.at.slice(5, 7)}/${+R.at.slice(8, 10)} ${R.at.slice(11, 16)}）`);
+    return L.join('\n');
+  }
+  // ── 物資、維生服務、救災資源（ask/supply.json）──
+  const SUPN = {cvs:'便利商店', super:'超市、量販店', hw:'五金行', market:'市場', psvc:'台電', wsvc:'自來水', gsvc:'天然氣、瓦斯行', tsvc:'電信門市'}, RESN = ['發電機', '抽水機', '衛星電話與偏鄉無線電', '供水與淨水設備', '搶通機具', '沙包'], RESU = ['臺', '臺', '支（套）', '臺', '輛', '包'];
+  const sumSup = (S, p)=>Object.entries(S).filter(([k])=>!p || k.startsWith(name(p)));
+  function supplyText(S, F, p, topic, H){
+    if(!Object.keys(S).length) return '這份資料我還在整理，過一陣子再問我。';
+    const A = sumSup(S, p), w = p ? nick(p) : '全臺', L = [];
+    const cnt = k=>A.reduce((n, [, t])=>n + ((t[k] || [0])[0] || 0), 0), ex = k=>[...new Set(A.flatMap(([, t])=>(t[k] || [0, []])[1]))].slice(0, 5), built = ['cvs', 'super', 'psvc', 'tsvc'].some(k=>Object.values(S).some(t=>t[k]));
+    if(topic === 'res'){
+      const q = A.reduce((m, [, t])=>t.res ? m.map((v, i)=>v + t.res[0][i]) : m, [0, 0, 0, 0, 0, 0]);
+      if(!q.some(Boolean)) return `${w}在消防署的救災資源資料庫裡沒有登記這類設備。`;
+      const T = A.flatMap(([k, t])=>t.res ? t.res[1].map(x=>[k, ...x]) : []).sort((x, y)=>y[2][4] * 5 + y[2][0] + y[2][1] - x[2][4] * 5 - x[2][0] - x[2][1]).slice(0, p && p.t ? 5 : 4);
+      return `${w}登記的救災資源：${q.map((v, i)=>v ? `${RESN[i]} ${v.toLocaleString()} ${RESU[i]}` : '').filter(Boolean).join('、')}。\n數量比較多的單位：\n${T.map(x=>`${x[1]}：${x[2].map((v, i)=>v ? `${RESN[i]} ${v.toLocaleString()}` : '').filter(Boolean).join('、')}`).join('\n')}`;
+    }
+    if(topic === 'supply'){
+      if(!built) L.push(`${w}的商店點位我還在整理。`);
+      else {
+        const reg = A.reduce((n, [, t])=>n + (t.reg || 0), 0);
+        L.push(`${w}地圖上查得到${['cvs', 'super', 'hw', 'market'].map(k=>`${SUPN[k]} ${cnt(k)} 處`).join('、')}${reg ? `；五大超商登記有 ${reg} 家` : ''}。`);
+        if(p && p.t && ex('super').length) L.push(`超市、量販店：${ex('super').join('、')}`);
+      }
+      const I = Object.entries(F).filter(([k])=>!p || k.startsWith(name(p))).flatMap(([k, t])=>(t.iso || []).map(x=>[k, ...x])), pop = I.reduce((n, x)=>n + (x[3] || 0), 0);
+      if(pop) L.push(`易成孤島地區 ${I.length} 處共 ${pop.toLocaleString()} 人，照衛福部的標準要備 10 日份：主食約 ${Math.round(pop * 4).toLocaleString()} 公斤、水約 ${Math.round(pop * 30).toLocaleString()} 公升。`);
+      return L.join('\n');
+    }
+    const h = A.length ? Object.entries(H || {}).filter(([k])=>!p || k.startsWith(name(p))).reduce((m, [, v])=>m.map((x, i)=>x + (v[i + 2] || 0)), [0, 0, 0, 0]) : [0, 0, 0, 0];
+    L.push(built ? `${w}查得到的服務據點：${['psvc', 'wsvc', 'gsvc', 'tsvc'].map(k=>`${SUPN[k]} ${cnt(k)} 處`).join('、')}。` : `${w}的服務據點我還在整理。`);
+    if(p && p.t) ['psvc', 'wsvc', 'gsvc', 'tsvc'].forEach(k=>{ if(ex(k).length) L.push(`${SUPN[k]}：${ex(k).slice(0, 3).join('、')}`); });
+    if(h.some(Boolean)) L.push(`111 到 113 年颱風期間通報過${[['停電或電桿受損', 0], ['停水', 1], ['瓦斯管線受損', 2], ['電信中斷', 3]].filter(([, i])=>h[i]).map(([n, i])=>`${n} ${h[i].toLocaleString()} 件`).join('、')}。`);
+    return L.join('\n');
+  }
+
   // 閒聊與緊急狀況
   const SOS = /救命|受困|被困|困住|淹進來|淹上來|快淹|土石流來|有人受傷|埋住|沖走/;
   const TALK = [
@@ -261,6 +316,8 @@ var AskFormosa = (function(){
     else if(topic === 'alert'){ text = alertText(b, p); chart = p && p.t ? etr(b.t[name(p)]) ? 'hyeto' : null : p && /目前 ETR2%/.test(text) ? 'countyEtr' : null; }
     else if(topic === 'shelter') text = !p ? '你要看哪個鄉鎮市區的收容所？跟我說地名就好。' : !p.t ? `${nick(p)}的哪個鄉鎮市區？跟我說地名就好。` : shelterText(await load(`ask/${idx[p.c][0]}.json`), p, q);
     else if(topic === 'risk') text = riskText(b, await load('ask/risk.json'), p);
+    else if(topic === 'road') text = roadText(b, p, q, ((await load('formosa_now.json').catch(()=>null)) || {}).road, ms);
+    else if(['supply', 'life', 'res'].includes(topic)) text = supplyText(await load('ask/supply.json').catch(()=>({})), topic === 'supply' ? await load('ask/fac.json').catch(()=>({})) : {}, p, topic, topic === 'life' ? (await load('road_curve.json').catch(()=>({}))).town : null);
     else if(topic === 'iso') text = isoText(b, await load('ask/fac.json').catch(()=>({})), p);
     else if(topic === 'care') text = facText(await load('ask/fac.json').catch(()=>({})), p, ['care', 'nurse', 'disab'], '長照與社福住宿機構');
     else if(topic === 'hosp') text = facText(await load('ask/fac.json').catch(()=>({})), p, ['hosp'], '醫院');

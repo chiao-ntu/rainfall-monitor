@@ -113,7 +113,7 @@ def getx(u, *a):
 
 
 M, lo = I.r_mon(getx, T)
-ok(len(M) == 24 >= lo and M[0]['rule'] == {'警戒': '10分鐘15mm'} and M[0]['lv'] == '一級監控路段', f'監控路段 {M[:1]}')
+ok(len(M) == 24 >= lo and M[0]['rule'] == {'警戒': '10 分鐘 15 毫米'} and M[0]['lv'] == '一級監控路段', f'監控路段 {M[:1]}')
 try:
     B.HERE = tmp
     os.remove(os.path.join(tmp, 'road_risk.json'))

@@ -417,7 +417,7 @@ def orog_slow():
 SLOW = (('歷史預報', hist_slow, 'hist_fc.py', ('archive/hist', 'archive/ens')), ('NCDR 測站日雨量', ncdr_slow, 'ncdr_obs.js', ('archive/ncdr',)),
         ('CODiS 逐站日雨量', codis_slow, 'codis_obs.py', ('archive/obs',)), ('再預報', reforecast_slow, 'reforecast.py', ()),
         ('迎風坡因子', orog_slow, 'orog.py', ('archive/verify/orog.json',)),
-        ('官方基礎資料', base_slow, 'base_data.py', ('archive/base', 'shelters.geojson', 'risk_vill.json', 'impact_geo.json', 'ask', 'facilities.json', 'road_risk.json')))
+        ('官方基礎資料', base_slow, 'base_data.py', ('archive/base', 'shelters.geojson', 'risk_vill.json', 'impact_geo.json', 'ask', 'facilities.json', 'road_risk.json', 'supply.json', 'road_curve.json')))
 
 
 def slow_jobs():

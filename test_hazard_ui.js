@@ -31,6 +31,13 @@ ok(FP.length === 5 && FP.every(x=>blue(x[1])) && /淹水深度（公尺）/.test
 { const M = [...'20 0 -20 0 -12.4'.split(' ').map(Number)], a = (r, g, b)=>M[0] * r + M[2] * b + M[4]; ok(fn('_floodFilter').includes('20 0 -20 0 -12.4') && [[254, 246, 4], [254, 191, 8], [251, 120, 0], [252, 2, 0], [177, 2, 3]].every(c=>a(...c.map(x=>x / 255)) > .5) && a(0, 0, 0) < 0 && a(1, 1, 1) < 0, '濾鏡保留官方五級、去掉黑白文字'); }
 { const lv = new Function('return ' + fn('_floodFilter').match(/const lv = (i=>[^;]*);/)[1])(), at = (r, g)=>lv(Math.min(19, Math.floor((r + g) / 2 / 255 * 20))); ok([[254, 246], [254, 191], [251, 120], [252, 2], [177, 2]].map(c=>at(...c)).join() === '0,1,2,3,4', '官方配色 → 深度級別'); }
 ok(/L\.tileLayer\.wms\(FLOOD_WMS/.test(fn('_floodLayer')) && !/imageOverlay/.test(fn('_floodLayer')) && /_try=/.test(fn('_floodLayer')) && /載入中/.test(fn('_floodLayer')) && /\.flood-img img\{filter:url\(#floodBlue\)\}/.test(s), '淹水圖要切磚、失敗重試、載入中要有提示；不可改回整個畫面要一張大圖（水利署會逾時）');
+ok(/in2="SourceAlpha" operator="in"/.test(fn('_floodFilter')) && /operator="dilate" radius="[6-9]"/.test(fn('_floodFilter')), '深度文字去掉後要用周圍的深度補滿，而且只補在原圖有畫東西的地方（否則會出現文字形狀的破洞）');
+// 道路預警：級別、可能達到的級別
+{ const R = new Function('window', '_tpeMs', 'Date', `const RR_LV = ['', '預警', '警戒', '行動'];${s.match(/const _roadNow = [^\n]+/)[0]}\n${fn('_rrMon')};return _rrMon;`);
+  const at = '2026-09-01T06:00', ms = Date.UTC(2026, 7, 31, 22), N = {road:{at, mon:{'臺7線|一級監控路段':{lv:1, p:[120, 80, 40], f:[[120, 130, 150, 0, 0], [80, 95, 110, null, 5], [40, 50, 60, null, null]]}}}};
+  const f = R({FORMOSA_NOW:N}, ()=>ms, {now:()=>ms + 36e5}), g = R({FORMOSA_NOW:N}, ()=>ms, {now:()=>ms + 9 * 36e5});
+  ok(f({n:'臺7線', lv:'一級監控路段'}).slice(0, 2).join() === '1,2', '目前達預警、72 小時內可能到警戒'); ok(g({n:'臺7線', lv:'一級監控路段'})[2] === null, '資料太舊就不顯示'); ok(f({n:'臺8線', lv:'一級監控路段'})[2] === null, '沒有門檻的路段不判斷'); }
+{ const o = new Function(`${s.match(/const _roadOdds = [^\n]+/)[0]}; return _roadOdds;`)(); ok(o(1, 4) === '很少' && o(33, 52) === '三到五成' && o(91, 100) === '九成以上' && o(6, 38) === '四成以下' && !/undefined|零/.test([[0, 12], [4, 18], [13, 19], [23, 39], [46, 57], [75, 86], [75, 100]].map(x=>o(...x)).join()), '比例說成幾成'); }
 // 提示框：不超出畫面、可點選固定
 ok(/L\.Tooltip\.prototype\._setPosition/.test(s) && /_pinTip/.test(s) && /max-width:min\(340px/.test(s), '提示框自動換行、夾在畫面內、可點選固定');
 const lum = h=>{ const [r, g, b] = [1, 3, 5].map(i=>parseInt(h.slice(i, i + 2), 16)); return .3 * r + .59 * g + .11 * b; };

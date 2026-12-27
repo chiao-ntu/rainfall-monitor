@@ -140,7 +140,7 @@ def monitored(mon, zones, N=None):
     return out
 
 
-def build(F, zones, ways=None, mon=None):
+def build(F, zones, ways=None, mon=None, sup=None):
     full = ways is not None
     old = {}
     try:
@@ -184,13 +184,24 @@ def build(F, zones, ways=None, mon=None):
         for h, a, b in zip(F['hosp'], d, i):
             if a < .5:
                 tn.setdefault(int(b), h['n'])
+        #  對外中斷時還走得到的範圍：拿掉通過影響範圍的路段後，和聚落連在一起的道路上有哪些物資與加油站
+        comp, near_ = None, {}
+        if sup and full:
+            from scipy.sparse import coo_matrix
+            from scipy.sparse.csgraph import connected_components
+            k_ = pen == 0
+            comp = connected_components(coo_matrix((np.ones(int(k_.sum())), (N.u[k_], N.v[k_])), shape=(len(N.xy),) * 2), directed=False)[1]
+            for k, v in sup.items():
+                if v:
+                    d, i = N.near([r[1:3] for r in v])
+                    near_[k] = [(int(comp[b]), r) for r, a, b in zip(v, d, i) if a < .5]
         for kind in ('iso', 'tribe'):
             L = F.get(kind) or []
             if not L:
                 continue
             d, i = N.near([x['c'] for x in L])
             for x, a, b in zip(L, d, i):
-                for q in ('out', 'via', 'km', 'hosp'):
+                for q in ('out', 'via', 'km', 'hosp', 'self'):
                     x.pop(q, None)
                 if a > SNAP or not np.isfinite(cost[b]):
                     continue
@@ -202,6 +213,8 @@ def build(F, zones, ways=None, mon=None):
                         if k not in via:
                             via.append(k)
                 q = {'out': len(via), 'via': via, 'km': round(km, 1), 'hosp': tn.get(p[-1], '')}
+                if via and comp is not None:
+                    q['self'] = {k: sum(int(c) == int(comp[b]) and (k != 'res' or r[4][0] > 0) for c, r in v) for k, v in near_.items()}      # res 只算有發電機的地方
                 x.update(q)
                 if kind == 'iso':
                     out['iso'][x['tw'] + x['n']] = q

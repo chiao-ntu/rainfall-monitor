@@ -55,6 +55,18 @@ const L = (c, t)=>({c, t});
     t[2] = 125; r = await Q2('南澳警戒餘裕'); ok(r.text.includes('超過警戒值 25%') && r.text.includes('100 毫米') && !/還差|預報/.test(r.text), '已經超過：' + r.text);
     r = await Q2('宜蘭縣警戒餘裕'); ok(/南澳鄉　已經超過 25%/.test(r.text.split('\n')[1]), '超過的排最前面：' + r.text); t[2] = u; t[4] = a; }
   for(const q of ['南澳餘裕', '南澳離警戒多遠', '南澳多久會到警戒', '南澳接近警戒了嗎']) ok((await Q2(q)).topic === 'margin', `看得懂：${q}`);
+  // 道路、物資、維生服務、救災資源
+  { const X = {road:{at:'2026-09-01T06:00', mon:{'臺7線1K~2K|一級監控路段':{tw:'宜蘭縣大同鄉', s:'甲', r:[], lv:2, p:[130, 105, 60], f:[[130, 140, 160, 0, 0], [105, 110, 130, 0, 0], [60, 80, 120, null, 7]]}, '臺8線3K~4K|一級監控路段':{tw:'花蓮縣秀林鄉', s:'乙', r:[], lv:0, p:[5, 3, 2], f:[[5, 9, 20, null, null], [3, 5, 9, null, null], [2, 3, 5, null, null]]}},
+      town:{'宜蘭縣大同鄉':[[33, 52, 13, 31], 0, 0, 0, 0, 0, 0], '花蓮縣秀林鄉':[0, 0, 0, 0, 0, 0, 0]}}};
+    const S = {'宜蘭縣大同鄉':{cvs:[2, []], super:[1, ['大同農會超市']], psvc:[1, ['台電某服務所']], res:[[3, 1, 2, 0, 4, 100], [['大同鄉公所', [3, 1, 2, 0, 4, 100]]]], reg:2}}, C = {town:{'宜蘭縣大同鄉':[1, 2, 30, 4, 0, 5]}}, Fa = {'宜蘭縣大同鄉':{iso:[['甲村', 10, 100, 5, 2, 1, ['x'], 'h']]}};
+    const L = async f=>f === 'formosa_now.json' ? X : f === 'ask/supply.json' ? S : f === 'road_curve.json' ? C : f === 'ask/fac.json' ? Fa : load(f), Q3 = q=>A.ask(q, L, null, '2026-09-01T07:00');
+    r = await Q3('哪些路可能會封'); ok(r.topic === 'road' && /臺7線1K~2K（大同鄉）雨量已經到警戒門檻/.test(r.text) && !/臺8線/.test(r.text) && /宜蘭縣大同鄉（三到五成）/.test(r.text), r.text);
+    r = await Q3('台8線'); ok(r.topic === 'road' && r.text.includes('到不了預警門檻') && r.text.includes('72 小時內最高約 20%'), r.text);
+    r = await Q3('大同鄉道路'); ok(r.text.includes('道路坡災三到五成') && r.text.includes('9/1 06:00'), r.text);
+    r = await Q3('大同鄉有超市嗎'); ok(r.topic === 'supply' && r.text.includes('便利商店 2 處') && r.text.includes('大同農會超市') && r.text.includes('主食約 400 公斤、水約 3,000 公升'), r.text);
+    r = await Q3('大同鄉停電'); ok(r.topic === 'life' && r.text.includes('台電某服務所') && r.text.includes('停電或電桿受損 30 件') && !r.text.includes('瓦斯管線受損'), r.text);
+    r = await Q3('大同鄉有挖土機嗎'); ok(r.topic === 'res' && r.text.includes('搶通機具 4 輛') && r.text.includes('大同鄉公所'), r.text);
+    for(const [q, t] of [['颱風路徑', 'ty'], ['大同鄉聯外道路會不會中斷', 'iso'], ['大同鄉收容所', 'shelter'], ['大同鄉警戒餘裕', 'margin']]) ok((await Q3(q)).topic === t, `${q} 仍要回答 ${t}`); }
   { const t = E.t['臺北市大安區'], a = t[4]; t[4] = null; r = await Q2('臺北市大安區警戒餘裕'); ok(r.text.includes('沒有訂土石流警戒值') && !r.chart, r.text); t[4] = a; }
   ok((await Q2('南澳土石流警戒')).topic === 'alert' && (await Q2('南澳今天會下多少雨')).topic === 'rain', '原本的問法不受影響');
   r = await Q2('南澳風大嗎'); ok(r.text.includes('12/29（二）　最大 7 級'), r.text);

@@ -11,6 +11,7 @@
                     disab 身心障礙福利機構、child 兒少安置機構、iso 易成孤島地區、tribe 原住民族部落、
                     power 電廠與變電所、water 淨水場、fuel 加油站
                     每筆 {n 名稱, c [經度, 緯度], tw 縣市鄉鎮市區, …, z 所在的坡地災害影響範圍}
+  supply.json       物資與維生服務據點、救災資源（supply_data.py）；road_curve.json 雨量與道路災情的關係（road_hist.py）
   road_risk.json    haz 通過坡地災害影響範圍的路段、mon 公路局監控路段與橋梁、out 易成孤島地區往最近醫院的路線
   ask/fac.json      查詢助理用（不含電話）
   archive/base/infra.json  各來源狀態（筆數、日期、失敗原因）
@@ -41,7 +42,7 @@ HERE = B.HERE
 STATE = os.path.join('archive', 'base', 'infra.json')
 PBF = 'https://download.geofabrik.de/asia/taiwan-latest.osm.pbf'
 RAW = os.path.join(HERE, 'opendata', 'raw', 'datagov')
-DAYS = {'osm': 30}                                  # 其餘來源每 7 天
+DAYS = {'osm': 30, 'curve': 30}                                  # 其餘來源每 7 天
 CPC = 'https://vipmbr.cpc.com.tw/openData/getStationInfo'
 
 
@@ -72,7 +73,7 @@ def fetch(url, tries=2):
 
 
 LOCAL = os.path.join('opendata', 'raw', 'infra')
-VER = '20261227o'                              # 解析方式有改時換號：下一輪排程就重做一次
+VER = '20261227p'                              # 解析方式有改時換號：下一輪排程就重做一次
 SIGN = (('165355', '社福機構代碼'), ('115950', '一般護理之家'), ('8572', '核定總床位數'))
 
 
@@ -80,7 +81,7 @@ def local(did):
     """GitHub 主機連不到的來源（衛福部、公路局）：人工下載後放在 opendata/raw/infra/，不用改檔名，看內容判斷是哪一種。→ [內容]"""
     out = []
     for f in sorted(glob.glob(os.path.join(HERE, LOCAL, '*'))):
-        if not re.search(r'\.(csv|xml)$', f, re.I):
+        if not re.search(r'\.(csv|xml)$', f, re.I) or re.search('歷史|災情|示警|高風險', os.path.basename(f)):      # 檔名有「橋梁」的歷史災情不是監控橋梁
             continue
         with open(f, 'rb') as h:
             raw = h.read()
@@ -379,9 +380,9 @@ def kml_rows(raw):
 
 
 def rule_text(s):
-    """「1小時雨量(mm)大於等於55或24小時雨量(mm)大於等於350」→「1 小時 55 或 24 小時 350 毫米」；未設定的略過。"""
-    s = re.sub(r'(\d+)小時雨量\(mm\)(大於等於|小於等於)(\d+)(\.0+)?', lambda m: f" {m[1]} 小時 {'不超過 ' if m[2][0] == '小' else ''}{m[3]} ", norm(s)).strip()
-    return '' if not s or s == '未設定' else re.sub(r'\s+', ' ', s) + (' 毫米' if ' 小時 ' in s else '')
+    """公路局的門檻寫法不一（「1小時雨量(mm)大於等於55或…」「10分鐘雨量(mm)大於等於15.0」），統一由 road_now.parse 解析後重寫；未設定的回空字串。"""
+    import road_now as R
+    return R.text(R.parse(norm(s)))
 
 
 def xml_rows(raw):
@@ -421,7 +422,8 @@ def r_mon(get, T):
             for k, e in (('預警', 'earlywarning'), ('警戒', 'warning'), ('行動', 'action')):
                 V = [x for i in (1, 2, 3) for x in dict.fromkeys(rule_text(y) for y in r.get(f'rule_{e}{i}', '').split('|')) if x]
                 if V:
-                    rule[k] = '；或 '.join(dict.fromkeys(V))
+                    import road_now as R
+                    rule[k] = R.text(R.parse(' 或 '.join(V)))
             out.append({'n': norm(r.get('route')), 'lv': lv, 'a': a, 'b': b, 'tw': T.at(*a), 'area': norm(r.get('area')), 'unit': norm(r.get('unit')).replace('交通部公路局', ''), 'stn': '、'.join(stn), 'rule': rule, **({'line': r['line']} if len(r.get('line') or []) > 1 else {})})
     return out, 20
 
@@ -433,7 +435,8 @@ DRIVE = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified'
 def osm_parse(path):
     """→ (道路 [(座標, 屬性)], 點位 {hosp, police, heli, power})。只取公眾可通行的道路，不含步道、農路專用道。"""
     import osmium
-    ways, pt = [], {'hosp': [], 'police': [], 'heli': [], 'power': []}
+    import supply_data as SD
+    ways, pt = [], {'hosp': [], 'police': [], 'heli': [], 'power': [], **{k: [] for k in SD.KIND}}
     zh = lambda t: norm(re.match(r'[\u3400-\u9fff0-9A-Za-z（）()·．\-]*', t.get('name:zh') or t.get('name') or '')[0])
 
     def kind(t):
@@ -446,9 +449,9 @@ def osm_parse(path):
             return 'heli'
         if t.get('power') in ('plant', 'substation'):
             return 'power' if n and re.search('發電廠|電廠|變電所|開閉所|超高壓', n) else ''
-        return ''
+        return SD.kind(t, n) if t.get('shop') or t.get('office') or t.get('amenity') == 'marketplace' else ''
 
-    for o in osmium.FileProcessor(path).with_locations().with_areas(osmium.filter.KeyFilter('amenity', 'healthcare', 'aeroway', 'power')).with_filter(osmium.filter.EmptyTagFilter()):      # 沒有屬性的點（占絕大多數）在讀檔時就略過
+    for o in osmium.FileProcessor(path).with_locations().with_areas(osmium.filter.KeyFilter('amenity', 'healthcare', 'aeroway', 'power', 'shop', 'office')).with_filter(osmium.filter.EmptyTagFilter()):      # 沒有屬性的點（占絕大多數）在讀檔時就略過
         t = o.tags
         if o.is_node():
             if len(t) and (k := kind(t)):
@@ -600,29 +603,29 @@ def ask_file(F):
     B.wr('ask/fac.json', A)
 
 
-FLOOD_SRC = {'檔案': 'https://gic.wra.gov.tw/gis/gic/API/Google/DownLoad.aspx?fname=flood_500mm_24hr&filetype=SHP',
-             '清單': 'https://opendata.wra.gov.tw/api/v2/de9578fe-b014-4f00-b8ca-e6280324f08d?format=JSON',
-             '圖磚': 'https://maps.wra.gov.tw/arcgis/services/WMS/GIC_WMS/MapServer/WMSServer?service=WMS&version=1.1.1&request=GetMap&layers=flood_500mm_24hr&styles='
-                     '&srs=EPSG:3857&bbox=13384000,2628000,13403568,2647568&width=512&height=512&format=image/png&transparent=true'}
+PROBE = {'107483': '省道管制路段', '15221': '警廣即時路況', '77182': '應變中心道路災情', '77165': '應變中心停電', '77175': '應變中心停水', '77164': '應變中心停氣', '77346': '應變中心電信',
+         '32086': '五大超商', '86110': '台水廠所', '6570': '台電服務據點', '84947': '臺中物資存放點', '133979': '嘉義縣物資儲備所', '79982': '臺南物資清冊'}
 
 
-def flood_probe(st, ts):
-    """淹水潛勢圖目前由瀏覽器直接向水利署取圖，速度受該署主機影響。每版只試一次 GitHub 主機連不連得到官方檔案與圖磚，
-    把結果（秒數、大小、種類）記進狀態檔；連得到，下一版就能改成自己先轉好圖磚。不影響其他項目。"""
-    if (st.get('flood') or {}).get('ver') == VER:
+def probe(st, ts):
+    """還沒接進來的官方來源：每版只試一次 GitHub 主機連不連得到，記下回應與開頭一小段內容（archive/base/probe.json），下一版依實際格式接。不影響其他項目。"""
+    if st.get('probe') == VER:
         return
     import requests
-    R = {'ver': VER, 'try': ts}
-    for k, u in FLOOD_SRC.items():
+    R = {'ver': VER, 'at': ts}
+    for did, n in PROBE.items():
         t0 = time.time()
         try:
-            with requests.get(u, stream=True, timeout=(10, 40), headers={'User-Agent': 'Mozilla/5.0 (FORMOSA)'}) as r:
-                b = next(r.iter_content(65536), b'')
-                R[k] = [r.status_code, r.headers.get('content-type', '')[:40], r.headers.get('content-length') or len(b), round(time.time() - t0, 1), b[:4].hex()]
-        except requests.RequestException as e:
-            R[k] = [type(e).__name__, round(time.time() - t0, 1)]
-    st['flood'] = R
-    print('  淹水潛勢來源：', R)
+            u = dataset(did)[0][0]
+            with requests.get(u, stream=True, timeout=(10, 30), headers={'User-Agent': 'Mozilla/5.0 (FORMOSA)'}) as r:
+                b = next(r.iter_content(4096), b'')
+            h = b.decode('utf-8', 'replace') if b'\xef\xbf\xbd' not in b.decode('utf-8', 'replace').encode() else b.decode('cp950', 'replace')
+            R[n] = [r.status_code, r.headers.get('content-type', '')[:40], round(time.time() - t0, 1), re.sub(r'\d{2,4}-?\d{6,8}', '（電話）', h)[:900]]
+        except Exception as e:
+            R[n] = [type(e).__name__, round(time.time() - t0, 1)]
+    B.wr('archive/base/probe.json', R)
+    st['probe'] = VER
+    print('  來源探測：', {k: v[0] for k, v in R.items() if isinstance(v, list)})
 
 
 def main(force=(), get=fetch, pbf=None, now=None):
@@ -634,11 +637,13 @@ def main(force=(), get=fetch, pbf=None, now=None):
     fs = [VER] + [f'{os.path.basename(p)}:{os.path.getsize(p)}' for p in sorted(glob.glob(os.path.join(HERE, LOCAL, '*'))) if not p.lower().endswith('.txt')]
     if fs != st.get('files', []):
         st['files'] = fs
-        for k in ('nurse', 'care', 'disab', 'child', 'mon'):
+        for k in ('nurse', 'care', 'disab', 'child', 'mon', 'osm', 'relief', 'reg5', 'wsvc', 'curve'):
             st.pop(k, None)
     F = B.rd('facilities.json')
     F.pop('child', None)
     T, did, ts = Towns(), [], now.strftime('%Y-%m-%d %H:%M')
+    import supply_data as SD
+    SUP, sup0 = SD.read(), 0
 
     def run(k, fn):
         if not (k in force or 'all' in force or due(st, k, now)):
@@ -690,6 +695,23 @@ def main(force=(), get=fetch, pbf=None, now=None):
             if r is not None:
                 F[k] = r
     mon = run('mon', lambda: atleast(r_mon(get, T)))
+    #  物資與維生服務據點（supply_data.py）、道路災情與雨量的關係（road_hist.py）
+    for k, fn in (('relief', lambda: atleast((SD.relief(get, T), 1200))), ('reg5', lambda: SD.registered(get, T)), ('wsvc', lambda: SD.water(get, T))):
+        r = run(k, fn)
+        if r:
+            sup0 = 1
+            if k == 'wsvc':
+                SUP['k'][k] = r
+            else:
+                SUP['res' if k == 'relief' else 'reg'] = r
+    import road_hist as RH
+    if RH.years() and RH.years() != (st.get('curve') or {}).get('years'):                 # 測站雨量補進新的年度就重算
+        st.setdefault('curve', {}).pop('ok', None)
+    if RH.years():
+        cv = run('curve', lambda: RH.build(get, T))
+        if cv:
+            st['curve']['years'] = RH.years()
+            B.wr('road_curve.json', cv)
     ways = None
     try:
         ig = B.rd('impact_geo.json')
@@ -716,6 +738,10 @@ def main(force=(), get=fetch, pbf=None, now=None):
             if len(ways) < (0 if pbf else 100000):
                 raise RuntimeError(f'道路只有 {len(ways)} 條')
             F.update({k: v for k, v in osm_points(P, T).items() if v and len(v) >= .7 * len(F.get(k) or [])})      # 筆數突然少很多時，保留原有的
+            nonlocal sup0
+            for k, v in SD.points(P, T).items():
+                if v and len(v) >= .7 * len(SUP['k'].get(k) or []) and not (k == 'wsvc' and (st.get('wsvc') or {}).get('ok')):      # 自來水有官方座標時以官方為準
+                    SUP['k'][k], sup0 = v, 1
             H, miss = hospitals(get, T, P['hosp'])
             if len(H) >= max(1, .9 * len(F.get('hosp') or [])):
                 F['hosp'] = H
@@ -725,6 +751,10 @@ def main(force=(), get=fetch, pbf=None, now=None):
                 print(f'    醫院位置只對到 {len(H)} 家，沿用原有的')
             return [0] * len(ways)
         run('osm', osm)
+    if sup0:
+        SUP['at'] = ts
+        SD.write(SUP)
+        print('物資與維生服務：' + '、'.join(f'{SD.KIND[k]} {len(v)}' for k, v in SUP['k'].items()) + f"、救災資源 {len(SUP['res'])}")
     if did or ig != st.get('impact') or force:
         z = B.Zones() if ig else None
         for k in ('hosp', 'police', 'heli', 'care', 'nurse', 'disab', 'child', 'iso', 'tribe', 'power', 'water', 'fuel', 'fire', 'eoc'):
@@ -736,7 +766,7 @@ def main(force=(), get=fetch, pbf=None, now=None):
         try:
             if ig:
                 import roads_net
-                roads_net.build(F, z, ways, mon)
+                roads_net.build(F, z, ways, mon, {**{k: v for k, v in SUP['k'].items() if k in ('cvs', 'super', 'hw')}, 'fuel': [[f['n'], *f['c']] for f in F.get('fuel') or []], 'res': SUP['res']})
                 print('  聯外道路分析完成')
         except Exception as e:
             print(f'  聯外道路分析略過：{type(e).__name__} {str(e)[:120]}')
@@ -746,7 +776,7 @@ def main(force=(), get=fetch, pbf=None, now=None):
         ask_file(F)
         print('重要設施：' + '、'.join(f'{k} {n}' for k, n in F['counts'].items()))
     if get is fetch:
-        flood_probe(st, ts)
+        probe(st, ts)
     B.wr(STATE, st)
 
 

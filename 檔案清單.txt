@@ -1,9 +1,11 @@
 上傳方式：解壓縮後，把所有檔案與資料夾直接拖進儲存庫首頁的上傳畫面，保留資料夾結構。.github 不用動。
 
-修改 index.html　— 淹水潛勢圖改回分塊載入、CWA+F 移到融合、對話附圖（警戒餘裕、縣市 ETR2%、過去 24 小時雨量）、半夜換日時的日期標示
-修改 layout.js　— 新舊版面切換按鈕、自訂範圍與自訂色階放在一起
-修改 ask.js、line/worker.js　— FORMOSA 說看得懂警戒餘裕（網頁與 LINE 同一份）
-修改 brief.py　— 對話用的警戒值改成與地圖同一個官方值
-修改 infra_data.py、roads_net.py　— 讀取社福機構座標檔與公路局監控路段；記錄淹水潛勢官方檔案連不連得到
-修改 facilities.json、road_risk.json、ask/fac.json　— 用你上傳的檔案重做一次，上傳後立即生效；露營場電話欄裡夾帶的一個人名已拿掉
-修改 test_ask.js、test_layout.js、test_hazard_ui.js、test_infra.py、test_base_data.py　— 測試
+修改 index.html　— 淹水潛勢圖破洞修正；道路預警圖層與面板；物資、維生服務據點、救災資源圖層；提示框不再被時間列蓋住
+新增 road_now.py　— 公路局監控路段與雨量門檻比對、鄉鎮市區道路災害潛勢（每 10 分鐘）
+新增 road_hist.py、road_curve.json　— 過去颱風期間雨量與道路災情的關係
+新增 supply_data.py、supply.json、ask/supply.json　— 物資、維生服務據點、救災資源
+修改 fetch_qpesums_hourly.py　— 每 10 分鐘呼叫道路預警，並取用官方 10 分鐘與 6 小時雨量
+修改 infra_data.py、roads_net.py　— 門檻寫法統一、讀取商店與服務據點、算出聚落對外中斷時還走得到哪些據點、探測還沒接的官方來源
+修改 probe_api_latency.py　— 排程會存入新的兩個檔案
+修改 ask.js、line/worker.js　— FORMOSA 說看得懂道路、物資、水電瓦斯電信、救災機具
+新增 test_road_now.py；修改 test_infra.py、test_ask.js、test_hazard_ui.js　— 測試

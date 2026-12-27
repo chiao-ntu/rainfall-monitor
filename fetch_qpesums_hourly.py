@@ -285,6 +285,9 @@ def _latlng(st):
     return None, None
 
 
+OBS_NOW = {}
+
+
 def fetch_cwa_hourly():
     """CWA O-A0002：取各站 Past1hr（與 Now/3h/24h 供交叉檢查）。
     回傳 {站名: {'r1':mm,'r3':mm,'r24':mm,'now':mm}}；失敗回 {}。"""
@@ -331,8 +334,11 @@ def fetch_cwa_hourly():
             el = st.get('RainfallElement', {}) or {}
             rows.append((nm, (st.get('StationId') or '').strip(), *_latlng(st),
                          {'r1': gp(el, 'Past1hr'), 'r3': gp(el, 'Past3hr'),
+                          'r6': gp(el, 'Past6hr'), 'r10': gp(el, 'Past10Min'),
                           'r24': gp(el, 'Past24hr'), 'now': gp(el, 'Now')}))
         out = split_same_name(rows)
+        OBS_NOW.clear()
+        OBS_NOW.update({r[1]: r[4] for r in rows if r[1]})          # 道路預警用：站號 → 官方 10 分鐘、1、3、6、24 小時雨量
     except Exception as e:
         print(f"    解析失敗：{e}"); return {}
     n_val = sum(1 for v in out.values() if v['r1'] is not None)
@@ -928,6 +934,14 @@ def write_formosa_now(now_tpe, out_file='formosa_now.json'):
     r = FL.nowcast(data, z.get('zones', z), now_tpe, hourly, read(RADAR_FILE))
     if not r:
         print("    data.json 不是今天的，本輪略過"); return
+    try:
+        import road_now
+        if not OBS_NOW:                          # 逐時快照每小時只抓一次；道路門檻有 10 分鐘與 1 小時雨量，每輪都要用最新的
+            fetch_cwa_hourly()
+        r['road'] = road_now.build(data, hourly or {}, OBS_NOW, now_tpe.replace(tzinfo=None))
+        print(f"    道路預警：{len(r['road']['mon'])} 段，達到門檻 {sum(q['lv'] > 0 for q in r['road']['mon'].values())} 段")
+    except Exception as e:
+        print(f"    道路預警略過：{type(e).__name__} {str(e)[:120]}")
     with open(out_file, 'w', encoding='utf-8') as f:
         json.dump(r, f, ensure_ascii=False, separators=(',', ':'))
     v = list(r['t'].values())
