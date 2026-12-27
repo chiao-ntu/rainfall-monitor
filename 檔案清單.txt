@@ -1,13 +1,7 @@
 上傳方式：解壓縮後，把所有檔案與資料夾直接拖進儲存庫首頁的上傳畫面，保留資料夾結構。.github 不用動。
-這一包已經包含上一包（20261227q）的全部內容，上一包不用再上傳。
 
-新增 flood 資料夾、flood_pack.py　— 水利署第三代淹水潛勢原始圖資（十種情境，共 28 MB），不再向水利署取圖；各鄉鎮市區淹水面積
-修改 index.html　— 淹水潛勢改用原始圖資、滑鼠移過去顯示深度、可依預報雨量顯示；收容所與設施標示淹水深度；「交通」新增省道容易落石坍方的路段；商店點位很多時不再卡頓
-修改 shelters.geojson、facilities.json；新增 ask/flood.json　— 收容所、醫院、長照等位置在四種雨量下的淹水深度
-新增 road_learn.py、road_seg.json、ask/road_seg.json、opendata/road_events.json　— 公路局歷年災情與雨量的學習結果，級別換算成雨量，並與公路局因雨封路對照
-修改 road_now.py、fetch_qpesums_hourly.py　— 每 10 分鐘算出省道路段級別、預報雨量對應到哪一個淹水情境
-新增 stock_sites.py、opendata/stock_sites.json　— 物資存放點（只採用嘉義縣 114 年的清單，已去掉姓名、電話）
-修改 supply_data.py、supply.json、ask/supply.json、ask/fac.json　— 應備物資改用幾人份
-修改 infra_data.py、roads_net.py、codis_obs.py、probe_api_latency.py　— 定期重算與存檔；先補 2020 到 2023 年雨量
-修改 ask.js、line/worker.js　— FORMOSA 說看得懂淹水、省道落石坍方、級別怎麼評估、物資幾人份；收容所會提醒周邊淹水
-新增 test_flood.py；修改 verify_html.py 與其他測試
+修改 index.html　— 省道落石坍方改看縣市機率（今天、明天、後天），路段只排先後順序；「很容易、容易、要留意」全部拿掉
+修改 road_learn.py、road_seg.json、ask/road_seg.json　— 縣市機率的學習與校準，文獻依據寫在程式開頭
+修改 road_now.py　— 每 10 分鐘用弱降雨、預報、強降雨三種雨量算縣市機率與路段順序
+修改 ask.js、line/worker.js　— FORMOSA 說改用縣市機率與路段順序回答，問「機率是怎麼算的」會附文獻依據
+修改 test_road_now.py、test_ask.js、test_hazard_ui.js　— 測試更新

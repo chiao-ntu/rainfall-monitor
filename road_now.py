@@ -6,7 +6,7 @@
    ・達成度＝目前雨量占門檻的比例（一個條件裡要同時成立的幾項取最低、任一成立即可的取最高），100% 即達到
    ・目前：參考雨量站的實測 10 分鐘、1、3、6、24 小時雨量（氣象署）
    ・未來 72 小時：前 24 小時實測接上 FORMOSA 逐時預報（弱降雨、中間值、強降雨三種），逐時滾動累加，找出最高達成度與最早達到的時間
-2. 省道容易落石坍方的路段（今天起 3 天）：歷年災情與雨量學到的關係（road_seg.json，road_learn.py 產生）套上實測與預報雨量
+2. 省道容易落石坍方的路段（今天起 3 天）：歷年災情與雨量學到的關係（road_seg.json，road_learn.py 產生）套上實測與預報雨量，得到各縣市當天至少一段傳出較嚴重災情的機率，與縣市內的路段先後順序
 3. 鄉鎮市區道路災害潛勢（今天起 7 天）：預報日雨量（中間值～強降雨）對照過去颱風期間的實際通報（road_curve.json，road_hist.py 產生）
 
 只整理官方門檻與預報的關係，不判斷是否封路。
@@ -145,33 +145,42 @@ def segments(mon, data, hourly, cur, now):
 
 # ── 省道容易落石坍方的路段 ──────────────────────────────
 def slopes(data, RS):
-    """→ {路段序號: [中間值級別, 強降雨級別, 第幾天]}：1 要留意、2 容易、3 很容易（門檻與各級別過去實際發生的比例在 road_seg.json 的 cls、cal）；兩種情境都在平常程度的不列"""
+    """→ prob {縣市: [今天, 明天, 後天 至少一段傳出較嚴重落石坍方的機率 %]}、rank [各路段在自己縣市內的先後順序，1 最優先]、
+    peak {縣市: 機率最高的是第幾天}。作法與文獻依據見 road_learn.py"""
+    from road_learn import W3
     T = {t['county'] + t['township']: t for t in data.get('townships') or []}
-    w, out = RS['w'], {}
+    w, g = RS['w'], RS['reg']['w']
+    sg = lambda z: 1 / (1 + math.exp(-max(-30, min(30, z))))
 
     def p(r2, ante, h):
         a = math.log1p(max(0, r2))
-        z = w[0] + w[1] * a + w[2] * a * a + w[3] * math.log1p(max(0, ante)) + w[4] * h + w[5] * h * a
-        return 1 / (1 + math.exp(-max(-30, min(30, z))))
+        return sg(w[0] + w[1] * a + w[2] * a * a + w[3] * math.log1p(max(0, ante)) + w[4] * h + w[5] * h * a)
+    S = {}
     for i, s in enumerate(RS['seg']):
         t = T.get(s['tw'])
         if not t or len(t.get('qpf_blend') or []) < 12:
             continue
         past = [x or 0 for x in (t.get('daily_rain') or [])[1:7]][::-1]                     # 昨天以前 6 天（舊到新）
-        got = (t.get('daily_rain') or [0])[0] or 0
-        best = None
-        for q, f in ((0, t['qpf_blend']), (1, t.get('qpf_hi') or t['qpf_blend'])):
-            D = [max(got, sum(x or 0 for x in f[k:k + 4])) if k == 0 else sum(x or 0 for x in f[k:k + 4]) for k in (0, 4, 8)]
-            A = past + D
-            n = len(past)
-            P = [p(A[n + d] + (A[n + d - 1] if n + d else 0), sum(A[max(0, n + d - 6):max(0, n + d - 1)]), s['h']) for d in range(3)]
-            d = max(range(3), key=lambda z: P[z])
-            best = (best or []) + [(P[d], d)]
-        lo, hi = best[0], max(best)
-        c = [sum(x[0] >= k for k in RS['cls']) for x in (lo, hi)]
-        if c[1]:
-            out[i] = [c[0], c[1], hi[1]]
-    return out
+        got, m, n = (t.get('daily_rain') or [0])[0] or 0, t['qpf_blend'], len(past)
+        P = []
+        for f in (t.get('qpf_lo') or m, m, t.get('qpf_hi') or m):
+            A = past + [max(got, sum(x or 0 for x in f[:4])), *(sum(x or 0 for x in f[k:k + 4]) for k in (4, 8))]
+            P.append([p(A[n + d] + (A[n + d - 1] if n + d else 0), sum(A[max(0, n + d - 6):max(0, n + d - 1)]), s['h']) for d in range(3)])
+        S.setdefault(s['tw'][:3], []).append((i, P))
+    prob, peak, rank = {}, {}, [0] * len(RS['seg'])
+    for c, L in S.items():
+        q = []
+        for d in range(3):
+            x = 0
+            for k, a in enumerate(W3):                                                   # 同一種雨量情境下整個縣市一起算，再依權重合併
+                z = sum(math.log1p(-min(.999, P[k][d])) for _, P in L)
+                r = min(1 - 1e-6, max(1e-6, 1 - math.exp(z)))
+                x += a * sg(g[0] + g[1] * math.log(r / (1 - r)))
+            q.append(x)
+        prob[c], peak[c] = [round(100 * x) for x in q], max(range(3), key=lambda d: q[d])
+        for n, (i, _) in enumerate(sorted(L, key=lambda v: -sum(a * v[1][k][peak[c]] for k, a in enumerate(W3)))):
+            rank[i] = n + 1
+    return {'prob': prob, 'peak': peak, 'rank': rank}
 
 
 # ── 鄉鎮市區道路災害潛勢 ──────────────────────────────────
@@ -207,7 +216,7 @@ def build(data, hourly, cur, now, here=HERE):
     r = {'at': now.strftime('%Y-%m-%dT%H:%M'), 'mon': segments((rd('road_risk.json').get('mon') or []), data, hourly, cur or {}, now)}
     rs = rd('road_seg.json')
     if rs:
-        r['seg'] = slopes(data, rs)
+        r.update(slopes(data, rs))
         r['segv'] = rs['asof']                                  # 網頁的路段清單要是同一版才對得上序號
     cv = rd('road_curve.json')
     if cv:

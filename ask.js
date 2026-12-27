@@ -4,7 +4,7 @@
 var AskFormosa = (function(){
   'use strict';
   const DAY = '日一二三四五六', norm = s=>String(s || '').replace(/台/g, '臺').replace(/[０-９]/g, c=>String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/[\s　,，。？?！!、~～]/g, '');
-  const TOPIC = [['how', /(很容易|容易|要留意|級別|等級).{0,14}(怎麼|標準|依據|評估|意思|定義|[訂算])|(怎麼|如何).{0,4}(評估|判斷|[算訂分]).{0,10}(很容易|容易|要留意|落石|坍方|級|路段)/], ['care', /長照|護理之家|安養|養護|老人|身障|身心障礙|教養院|育幼|兒少|社福/], ['iso', /孤島|聯外|對外道路|出得去|出不去|路.{0,4}(中斷|會斷|斷掉)|部落/], ['hosp', /醫院|急診|就醫/], ['heli', /直升機|起降/],
+  const TOPIC = [['how', /(機率|級別|等級|順序|一成|[四七]成).{0,14}(怎麼|標準|依據|評估|意思|定義|[訂算])|(怎麼|如何).{0,4}(評估|判斷|[算訂分排]).{0,10}(機率|落石|坍方|級|路段|順序)/], ['care', /長照|護理之家|安養|養護|老人|身障|身心障礙|教養院|育幼|兒少|社福/], ['iso', /孤島|聯外|對外道路|出得去|出不去|路.{0,4}(中斷|會斷|斷掉)|部落/], ['hosp', /醫院|急診|就醫/], ['heli', /直升機|起降/],
     ['shelter', /收容|避難(?!小屋)|躲|安置/], ['road', /封路|道路|公路|省道|縣道|路況|坍方|落石|搶通|通行|[哪那這山](條|些|段)?路(?!徑)|路(?!徑).{0,3}(封|走|過得|能開|注意|小心|留意|危險|出事)|(的|條|段)路$|臺\d+(臨\d+)?[甲乙丙丁]?線/],
     ['flood', /淹水|積水|淹[多到大]|[會水]淹|淹得|淹掉/], ['res', /發電機|抽水機|衛星電話|挖土機|怪手|沙包|砂包|淨水設備|機具|救災資源/], ['supply', /物資|超商|便利商店|超市|量販|賣場|五金|糧食|存糧|泡麵|補給|幾天份|人份|存量|買(得到|東西|水|吃)/], ['life', /台電|臺電|停電|供電|電力公司|自來水|停水|瓦斯|天然氣|停氣|電信|通訊|訊號|基地[台臺]|服務(據點|所)/], ['margin', /餘裕|餘量|達標|(離|距|差).{0,8}(警戒|達標)|警戒.{0,6}(還差|差多少|差幾|多久|多遠|距離)|(快|接近|逼近|多久|何時|什麼時候).{0,8}警戒|(還|再)(能|可以|要|會)?再?(下|累積)多少.{0,8}(警戒|才)/], ['risk', /風險|危險|脆弱|優先|哪些村|哪個村|保全/], ['alert', /土石流|警戒|崩塌|ETR|坡地|疏散|撤離|大崩/i], ['ty', /颱風|熱帶性低氣壓/],
     ['warn', /特報|警報/], ['wave', /浪/], ['temp', /氣溫|溫度|幾度|冷|熱(?!帶)/], ['wind', /風(?!險)/], ['obs', /(現在|目前|剛|已經|今天到現在|觀測|實測|累積到).*雨|雨.*(排行|最大|最多|哪裡大)|哪裡.*雨/], ['rain', /雨|天氣|毫米|mm/i]];
@@ -219,16 +219,16 @@ var AskFormosa = (function(){
   // ── 道路：公路局監控路段占官方雨量門檻的比例、鄉鎮市區道路災害潛勢（formosa_now.json 的 road，後端算好）──
   const RLV = ['', '預警', '警戒', '行動'], TEN = '零一二三四五六七八九十';
   const odds = (a, b)=>b < 10 ? '很少' : a >= 90 ? '九成以上' : Math.round(a / 10) === Math.round(b / 10) || b - a < 5 ? `約${TEN[Math.max(1, Math.round((a + b) / 20))]}成` : a < 10 ? `${TEN[Math.round(b / 10)]}成以下` : `${TEN[Math.round(a / 10)]}到${TEN[Math.round(b / 10)]}成`;
-  const SLV = ['', '要留意', '容易', '很容易'];
+  const PB = ['一成以下', '一到四成', '四到七成', '七成以上'], pcls = v=>[10, 40, 70].filter(x=>v >= x).length;
   //  省道級別怎麼來的：road_learn.py 的檢驗結果（ask/road_seg.json）
   function howText(G){
-    if(!G || !G.cal || !G.base) return '省道級別的說明資料還沒更新，晚一點再問我。';
-    const s = G.s.find(x=>x[0] === '臺18線' && x[1] >= 75 && x[1] < 80) || G.s.find(x=>x[7] && x[7][2]), n = x=>Math.round(100 / x / 100) * 100;
-    return [`看的是過去在同樣的雨量、同樣的路段條件下，一天之內有多少機會傳出較嚴重的落石坍方：`, ...[2, 1, 0].map(i=>`${SLV[i + 1]}：約每 ${G.cal[i][0]} 段有 1 段`), `平常：約每 ${n(G.base[0]).toLocaleString()} 段有 1 段`,
-      `算法是把公路局 ${G.from} 年以來的災情，對上氣象署的兩天雨量、再往前 5 天的雨量，還有那一段過去出事的次數。`,
-      s && s[7] ? `像${s[0]} ${Math.floor(s[1])}–${Math.ceil(s[2])} 公里，兩天雨量大約 ${s[7][0]} 毫米是要留意、${s[7][1]} 毫米是容易、${s[7][2]} 毫米是很容易。` : '',
-      `級別的切點是我們自己訂的，不是官方標準。${G.clo ? `另外拿公路局因雨封路來對照，平常的日子封路比例是 ${G.clo[0]}%，往上三級是 ${G.clo.slice(1).join('%、')}%，方向一致。` : ''}`,
-      `要注意，較嚴重的災情有 ${100 - G.cal[0][1]}% 發生在「平常」的路段，沒有列出來不代表不會出事。`].filter(Boolean).join('\n');
+    const g = G && G.reg; if(!g) return '省道落石坍方機率的說明資料還沒更新，晚一點再問我。';
+    return [`先算縣市，再排路段。機率是「這個縣市當天至少有一段省道傳出較嚴重落石坍方」，用公路局 ${G.from} 年以來的災情，對上氣象署的兩天雨量、再往前 5 天的雨量，還有各路段過去出事的次數算出來。`,
+      `拿沒參與計算的年份回頭檢查，各區間實際發生的比例是：`, ...[3, 2, 1, 0].map(i=>`${PB[i]}：${g.cal[i][1]}%（每個縣市一年${g.cal[i][2] < 1 ? '不到 1' : `約 ${Math.round(g.cal[i][2])}`} 天）`),
+      `預報雨量有誤差，所以弱降雨、預報、強降雨三種都算，再加權合併。`,
+      `路段順序是同一天、同一個縣市裡比先後，出事的路段有 ${g.top}% 排在前四分之一。`,
+      `切點 10%、40%、70% 取自 Taggart 與 Wilke 2025 年的警特報分級研究；以區域為預警單位參考 Guzzetti 等人 2020 年對 26 套系統的回顧；三種雨量的加權是 Keefer 與 Bodily 1983 年的方法。`,
+      `要注意，還是有 ${g.cal[0][4]}% 的災情發生在一成以下的日子。`].join('\n');
   }
   //  淹水潛勢：水利署第三代模擬（ask/flood.json）＋預報對應的情境（formosa_now.json 的 flood）
   const FK = {shelter:'收容所', hosp:'醫院', care:'老人福利機構', nurse:'護理之家', disab:'身障機構', fire:'消防單位', police:'警察機關'};
@@ -261,12 +261,14 @@ var AskFormosa = (function(){
     const one = ([k, x])=>{ const u = up(x), f = u && x.f[u - 1];
       return `${k}（${(x.tw || '').slice(3)}）${x.lv ? `雨量已經到${RLV[x.lv]}門檻` : u ? `未來 72 小時可能到${RLV[u]}門檻${f[4] ? `，最快 ${at(f[4])}` : ''}` : `目前 ${x.p.find(v=>v != null) ?? 0}%，72 小時內最高約 ${pk(x)}%`}`; };
     const L = [], hot = A.filter(([, x])=>x.lv || up(x));
-    //  省道每 5 公里一段：歷年災情與雨量（ask/road_seg.json），未來 3 天級別在 R.seg
-    const S = G && G.s ? G.s.map((s, i)=>({r:s[0], a:s[1], b:s[2], tw:s[3], n:s[4], m:s[5], v:(G.asof === R.segv && R.seg && R.seg[i]) || [0, 0, 0]})).filter(s=>line ? s.r === line : !p || s.tw.startsWith(name(p))) : [];
+    //  省道每 5 公里一段：歷年災情與雨量（ask/road_seg.json），縣市機率在 R.prob、路段在縣市內的順序在 R.rank
+    const same = G && G.asof === R.segv && R.prob, S = G && G.s ? G.s.map((s, i)=>({r:s[0], a:s[1], b:s[2], tw:s[3], n:s[4], m:s[5], k:same ? R.rank[i] : 0})).filter(s=>line ? s.r === line : !p || s.tw.startsWith(name(p))) : [];
     const sn = s=>`${s.r} ${Math.floor(s.a)}–${Math.ceil(s.b)} 公里${line || !p ? `（${s.tw}）` : p.t ? '' : `（${s.tw.slice(3)}）`}`, day = n=>{ const d = addDay(new Date(ms + 288e5).toISOString().slice(0, 10), n); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
     const segs = ()=>{
-      const H = S.filter(s=>s.v[1]).sort((x, y)=>y.v[1] - x.v[1] || y.v[0] - x.v[0] || y.m - x.m), W = [...S].sort((x, y)=>y.m - x.m || y.n - x.n).filter(s=>s.m).slice(0, 3);
-      if(H.length) L.push(`未來 3 天省道比較容易落石坍方的路段：\n${H.slice(0, 5).map(s=>`${sn(s)}：${SLV[s.v[1]]}，${day(s.v[2])}`).join('\n')}`);
+      const W = [...S].sort((x, y)=>y.m - x.m || y.n - x.n).filter(s=>s.m).slice(0, 3), cs = same ? [...new Set(S.map(s=>s.tw.slice(0, 3)))].sort((x, y)=>Math.max(...R.prob[y] || [0]) - Math.max(...R.prob[x] || [0])) : [];
+      const hi = cs.filter(c=>R.prob[c] && Math.max(...R.prob[c]) >= 10), days = c=>{ const q = R.prob[c].map(pcls); return q.every(x=>x === q[0]) ? `都是${PB[q[0]]}` : q.map((x, n)=>`${day(n)} ${PB[x]}`).join('、'); };
+      if(cs.length) L.push(hi.length ? `未來 3 天縣市內省道傳出較嚴重落石坍方的機率：\n${hi.slice(0, 6).map(c=>`${c}：${days(c)}`).join('\n')}` : `未來 3 天${cs.length > 3 ? '各縣市' : cs.join('、')}省道傳出較嚴重落石坍方的機率都在一成以下。`);
+      if(hi.length && (p || line)){ const X = S.filter(s=>hi.includes(s.tw.slice(0, 3))).sort((x, y)=>x.k - y.k).slice(0, 5); if(X.length) L.push(`${line || nick(p)}路段順序（縣市內排名）：\n${X.map(s=>`${line && hi.length > 1 ? s.tw.slice(0, 3) : ''}第 ${s.k}　${sn(s)}`).join('\n')}`); }
       if((line || p) && W.length) L.push(`${G.from} 年以來最常出狀況的路段（只算坍方、土石流或封路較久的落石）：\n${W.map(s=>`${sn(s)}：${s.m} 天`).join('\n')}`);
     };
     if(line && !A.length){ if(!S.length) return `${line}沒有公路局訂雨量門檻的監控路段，也沒有查到落石坍方的紀錄。`; segs(); if(!L.length) return `${line}沒有公路局訂雨量門檻的監控路段，過去也很少有較嚴重的落石坍方。`; L.push(`（資料時間 ${+R.at.slice(5, 7)}/${+R.at.slice(8, 10)} ${R.at.slice(11, 16)}）`); return L.join('\n'); }

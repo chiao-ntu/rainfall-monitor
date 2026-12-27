@@ -48,11 +48,14 @@ ok(FP.length === 5 && FP.every(x=>blue(x[1])) && /淹水深度（公尺）/.test
 ok(/L\.Tooltip\.prototype\._setPosition/.test(s) && /_pinTip/.test(s) && /max-width:min\(340px/.test(s), '提示框自動換行、夾在畫面內、可點選固定');
 const lum = h=>{ const [r, g, b] = [1, 3, 5].map(i=>parseInt(h.slice(i, i + 2), 16)); return .3 * r + .59 * g + .11 * b; };
 ok(m[4].every((c, i)=>!i || lum(c) < lum(m[4][i - 1]) - 15), '風險色階由淺到深');
-// 省道容易落石坍方的路段：級別的說法、路段清單與後端不是同一版時不顯示級別
+// 省道落石坍方：縣市機率區間、路段在縣市內的順序；清單與後端不是同一版時不顯示；沒有「容易」這類名稱
 { const line = nm=>s.match(new RegExp('const ' + nm + ' = [^\\n]+'))[0];
-  const M = new Function('_roadNow', '_rr', 'SEG_EPOCH', `${line('RS_LV')}\n${line('_rrSeg')}\n${line('_rrDay')}\n${line('_segTxt')}; return [_rrSeg, _segTxt];`);
-  const [g, t] = M(()=>({segv:'v1', seg:{3:[1, 3, 1]}}), {segv:'v1'}, ()=>new Date(2026, 8, 1)), [g2] = M(()=>({segv:'v2', seg:{3:[1, 3, 1]}}), {segv:'v1'}, ()=>new Date(2026, 8, 1));
-  ok(t(g(3)) === '未來 3 天要留意落石坍方，強降雨時很容易（9/2）' && t(g(4)) === '未來 3 天在平常程度', t(g(3))); ok(g2(3)[1] === 0, '不同版不顯示級別'); }
+  const M = (segv, prob)=>new Function('_roadNow', '_rr', `${line('PB_TX')}\n${line('_pbCls')}\n${fn('_rrSeg')}; return [_rrSeg, PB_TX, PB_COL, _pbCls];`)(()=>({segv, prob, peak:{南投縣:1}, rank:[2, 1]}), {segv:'v1', data:{seg:[{tw:'南投縣信義鄉'}, {tw:'花蓮縣秀林鄉'}]}, cnt:{南投縣:48}});
+  const [g, tx, col, k] = M('v1', {南投縣:[5, 72, 40]}); const v = g(0);
+  ok(v.c === 3 && v.d === 1 && v.k === 2 && v.n === 48 && g(1) === null && M('v2', {南投縣:[5, 72, 40]})[0](0) === null, JSON.stringify(v));
+  ok([0, 9, 10, 39, 40, 69, 70, 100].map(k).join('') === '00112233' && tx.length === 4 && new Set(col).size === 4, '切點 10、40、70');
+  const lum = h=>[1, 3, 5].reduce((a, i, n)=>a + parseInt(h.slice(i, i + 2), 16) * [.2126, .7152, .0722][n], 0); ok(col.map(lum).every((x, i, a)=>!i || x < a[i - 1]), '機率愈高顏色愈深');
+  ok(!/很容易|要留意落石|RS_LV/.test(s) && !/很容易/.test(fs.readFileSync('ask.js', 'utf8')), '不再使用容易、很容易的說法'); }
 // 物資用幾人份，不用日份
 { const n1 = new Function(`${s.match(/const _needTxt = [^\n]+/)[0]}; return _needTxt;`)();
   ok(n1(98) === '食物、水各 980 人份' && !/日份/.test(s), '物資用幾人份表示'); }

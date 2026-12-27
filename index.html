@@ -1409,7 +1409,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-27T07:00Z';
+const FORMOSA_BUILD = '2026-12-27T08:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -3198,9 +3198,11 @@ const TRANS_ITEMS = [
 ];
 //  道路風險（road_risk.json，roads_net.py 產生）：通過坡地災害影響範圍的路段、公路局監控路段與橋梁
 //  道路預警（formosa_now.json 的 road，road_now.py 每 10 分鐘算好）：監控路段目前與未來 72 小時占官方雨量門檻的比例、省道容易落石坍方的路段、鄉鎮市區道路災害潛勢
-//  省道路段（road_seg.json，road_learn.py 產生）：每 5 公里一段的線形與歷年落石坍方，級別由雨量與該段過去的頻率決定
-const RR_ITEMS = [['mon', '公路局監控路段與橋梁（依雨量門檻）'], ['seg', '省道容易落石坍方的路段（歷年災情與雨量）'], ['haz', '通過坡地災害影響範圍的路段（依 ETR2% 預估）']];
-const RS_LV = ['平常', '要留意', '容易', '很容易'];
+//  省道路段（road_seg.json，road_learn.py 產生）：每 5 公里一段的線形與歷年落石坍方；預警看縣市機率，路段只排先後順序（依據見 road_learn.py）
+const RR_ITEMS = [['mon', '公路局監控路段與橋梁（依雨量門檻）'], ['seg', '省道落石坍方機率與路段順序（依縣市）'], ['haz', '通過坡地災害影響範圍的路段（依 ETR2% 預估）']];
+//  縣市當天至少一段省道傳出較嚴重落石坍方的機率區間（切點 10%、40%、70%：Taggart & Wilke 2025）；單一色相由淺到深，不用紅黃綠，才不會和官方的預警、警戒混在一起
+const PB_TX = ['一成以下', '一到四成', '四到七成', '七成以上'], PB_COL = ['#a9b4be', '#d3a27f', '#9c5426', '#451a03'], PB_CUT = [10, 40, 70];
+const _pbCls = v=>PB_CUT.filter(x=>v >= x).length;
 const RR_LV = ['', '預警', '警戒', '行動'], RR_COL = ['#7f9bb3', '#f2c200', '#ff7a00', '#e0162b'];
 const _roadNow = ()=>{ const N = window.FORMOSA_NOW, R = N && N.road; return R && Date.now() - _tpeMs(R.at) < 6 * 36e5 ? R : null; };
 //  → [目前達到的級別, 未來 72 小時強降雨情境可能達到的級別, 資料]
@@ -3214,16 +3216,16 @@ function _rrHaz(no){
   const t = TOWNSHIPS.find(t=>t.county === g.County01 && t.township.startsWith(g.Town01 || '—')), e = t && t.etr_rng && t.etr_rng['72h'];
   return [e ? e[2] >= 100 ? 3 : e[2] >= 70 ? 2 : e[2] >= 50 ? 1 : 0 : 0, e, t, g];
 }
-//  省道路段未來 3 天的級別 → [中間值, 強降雨, 第幾天]；路段清單與後端不是同一版時不顯示級別
-const _rrSeg = i=>{ const R = _roadNow(), v = R && R.seg && _rr.segv === R.segv && R.seg[i]; return v || [0, 0, 0]; };
+//  省道路段 → {pr 所在縣市 3 天的機率, d 機率最高的是第幾天, c 機率區間, k 縣市內順序, n 縣市內段數}；路段清單與後端不是同一版時回 null
+function _rrSeg(i){
+  const R = _roadNow(), s = _rr.data.seg[i], c = s.tw.slice(0, 3); if(!R || !R.prob || _rr.segv !== R.segv || !R.prob[c]) return null;
+  return {pr:R.prob[c], d:R.peak[c], c:_pbCls(R.prob[c][R.peak[c]]), k:R.rank[i], n:_rr.cnt[c]};
+}
 const _rrDay = n=>{ const d = SEG_EPOCH(); d.setDate(d.getDate() + n); return `${d.getMonth() + 1}/${d.getDate()}`; };
 const _segName = s=>`${s.r} ${Math.floor(s.k[0])}–${Math.ceil(s.k[1])} 公里`;
-const _segTxt = ([a, b, d])=>!b ? '未來 3 天在平常程度' : a === b ? `未來 3 天${RS_LV[b]}落石坍方（${_rrDay(d)}）` : a ? `未來 3 天${RS_LV[a]}落石坍方，強降雨時${RS_LV[b]}（${_rrDay(d)}）` : `強降雨時${RS_LV[b]}落石坍方（${_rrDay(d)}）`;
 function _segTip(s, v){
-  const row = (a, b)=>`<div><span style="color:#8a9aaa">${a}</span>　${b}</div>`;
-  return `<b>${_segName(s)}</b><br>${s.tw}<div style="margin:3px 0;font-weight:700;color:${['#33691e', '#a07c00', '#c65400', '#c01024'][v[1]]}">${_segTxt(v)}</div>`
-    + (v[1] ? row('過去同樣情況', `約每 ${_rr.cal[v[1] - 1][0]} 段有 1 段傳出較嚴重災情`) : '')
-    + (s.mm && s.mm[0] != null ? row('兩天雨量', ['要留意', '容易', '很容易'].map((n, i)=>s.mm[i] == null ? '' : `${s.mm[i]} 毫米${n}`).filter(Boolean).join('、')) : '')
+  const row = (a, b)=>`<div><span style="color:#8a9aaa">${a}</span>　${b}</div>`, c = s.tw.slice(0, 3);
+  return `<b>${_segName(s)}</b><br>${s.tw}` + (v ? `<div style="margin:3px 0;font-weight:700">${c}　${_rrDay(v.d)} 機率${PB_TX[v.c]}</div>` + row('縣市內順序', `第 ${v.k}（共 ${v.n} 段）`) : '')
     + row(`${_rr.segy} 年以來`, `${s.n} 天有落石、坍方通報，其中 ${s.m} 天較嚴重`) + row('最近一次', s.last.replace(/-0?/g, '/'));
 }
 const _rrHr = h=>{ const d = new Date(_tpeMs(window.FORMOSA_NOW.road.at) + h * 36e5); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()} 時`; };
@@ -3240,7 +3242,7 @@ function _rrTip(m){
 }
 const _rr = {on:{}, data:null, layer:null};
 async function _rrLoad(){ if(!_rr.data) try{ _rr.data = await _loadJsonOnce('road_risk.json', '道路風險圖資'); }catch(e){ console.warn('道路風險圖資還沒建立：', e.message); _rr.data = {haz:[], mon:[], out:[]}; }
-  if(!_rr.data.seg) try{ const S = await _loadJsonOnce('road_seg.json', '省道災情圖資'); _rr.data.seg = S.seg; _rr.segv = S.asof; _rr.segy = S.from; _rr.cal = S.cal; }catch(e){ console.warn('省道災情圖資還沒建立：', e.message); _rr.data.seg = []; } }      // 還沒建立時，選單直接寫明
+  if(!_rr.data.seg) try{ const S = await _loadJsonOnce('road_seg.json', '省道災情圖資'); _rr.data.seg = S.seg; _rr.segv = S.asof; _rr.segy = S.from; _rr.reg = S.reg; _rr.cnt = {}; S.seg.forEach(x=>{ const c = x.tw.slice(0, 3); _rr.cnt[c] = (_rr.cnt[c] || 0) + 1; }); }catch(e){ console.warn('省道災情圖資還沒建立：', e.message); _rr.data.seg = []; } }      // 還沒建立時，選單直接寫明
 async function _rrSet(k, v){
   _rr.on[k] = v;
   if(v) await Promise.all([_rrLoad(), _loadDebrisGeo(), _loadLsGeo()]);
@@ -3251,6 +3253,8 @@ function renderRoadRisk(){
   if(_rr.layer){ map.removeLayer(_rr.layer); _rr.layer = null; }
   if(!_rr.data || !Object.values(_rr.on).some(Boolean)){ _renderOverlayLegend(); return; }
   if(!map.getPane('rrPtPane')){ map.createPane('rrPtPane'); map.getPane('rrPtPane').style.zIndex = 405; }
+  _rr.z = map.getZoom() >= 9;                                            // 全臺尺度不標順序數字，會疊在一起
+  if(!_rr.zb){ _rr.zb = true; map.on('zoomend', ()=>{ if(_rr.on.seg && _rr.z !== map.getZoom() >= 9) renderRoadRisk(); }); }
   const g = L.layerGroup(), rend = _rr.rend || (_rr.rend = L.svg({pane:'rrPtPane', padding:.3})), ll = l=>l.map(c=>[c[1], c[0]]);
   const add = (l, c, tip, w, dash)=>{
     if(w > 3) L.polyline(l, {pane:'rrPtPane', renderer:rend, color:'#1a1a1a', weight:w + 2, opacity:.75, interactive:false}).addTo(g);
@@ -3259,9 +3263,13 @@ function renderRoadRisk(){
   if(_rr.on.haz) _rr.data.haz.map(x=>[x, _rrHaz(x[0])]).sort((a, b)=>a[1][0] - b[1][0]).forEach(([[no, n, , km, L0], [lv, e, t, f]])=>{
     add(L0.map(ll), RR_COL[lv], `<b>${n || '未命名道路'}</b>　${km} 公里<br>${_zoneTxt([no])}<br>${(f.County01 || '') + (f.Town01 || '') + (f.Vill01 || '')}${e ? `<br>未來 72 小時 ETR2% 最高 ${Math.round(e[1])}–${Math.round(e[2])}%` : ''}`, lv ? 5 : 3);
   });
-  if(_rr.on.seg) (_rr.data.seg || []).map((s, i)=>[s, _rrSeg(i)]).sort((a, b)=>a[1][1] - b[1][1] || a[0].m - b[0].m).forEach(([s, v])=>{
-    if(s.p[0].length > 1) return add(s.p.map(ll), RR_COL[v[1]], _segTip(s, v), v[1] ? 6 : 3);
-    L.circleMarker([s.c[1], s.c[0]], {pane:'rrPtPane', renderer:rend, radius:v[1] ? 5 : 3, color:'#1a1a1a', weight:1, fillColor:RR_COL[v[1]], fillOpacity:.95}).bindTooltip(_segTip(s, v), {direction:'top', className:'tr-tip'}).addTo(g);
+  //  顏色＝所在縣市的機率區間；機率一成以上的縣市，前 5 順位加粗並標數字
+  if(_rr.on.seg) (_rr.data.seg || []).map((s, i)=>[s, _rrSeg(i)]).sort((a, b)=>(b[1] ? b[1].k : 99) - (a[1] ? a[1].k : 99)).forEach(([s, v])=>{
+    const c = v ? v.c : 0, top = c && v.k <= 5, tip = _segTip(s, v);
+    if(s.p[0].length > 1) add(s.p.map(ll), PB_COL[c], tip, top ? 7 : c ? 4 : 3);
+    else L.circleMarker([s.c[1], s.c[0]], {pane:'rrPtPane', renderer:rend, radius:c ? 5 : 3, color:'#1a1a1a', weight:1, fillColor:PB_COL[c], fillOpacity:.95}).bindTooltip(tip, {direction:'top', className:'tr-tip'}).addTo(g);
+    if(top && map.getZoom() >= 9){ const L0 = s.p.reduce((a, b)=>b.length > a.length ? b : a), q = L0[Math.floor(L0.length / 2)];
+      L.marker([q[1], q[0]], {pane:'rrPtPane', keyboard:false, icon:L.divIcon({className:'', html:`<span style="display:flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:${PB_COL[c]};border:2px solid #fff;box-shadow:0 0 0 1px #1a1a1a;color:${c > 1 ? '#fff' : '#1a1a1a'};font:700 11px/1 sans-serif">${v.k}</span>`, iconSize:[22, 22], iconAnchor:[11, 11]})}).bindTooltip(tip, {direction:'top', className:'tr-tip'}).addTo(g); }
   });
   if(_rr.on.mon) (_rr.data.mon || []).map(m=>[m, _rrMon(m)]).sort((a, b)=>a[1][0] - b[1][0] || a[1][1] - b[1][1]).forEach(([m, [lv, up]])=>add([ll(m.p)], RR_COL[lv || up], _rrTip(m), lv || up ? 6 : 4, !lv && up ? '10,7' : null));
   _rr.layer = g.addTo(map);
@@ -3282,18 +3290,23 @@ async function drawRoadWarn(){
   h += M.length ? M.slice(0, 8).map(([m, lv, up, q])=>{ const i = q.p.findIndex((x, i)=>x != null || q.f[i]), v = q.p[i] || 0, w = Math.max(v, q.f[i] ? q.f[i][2] : 0);
     return `<div style="margin:0 0 5px;cursor:pointer;font-size:11px" onclick="_rrGo('${m.n}|${m.lv}')"><div style="display:flex;justify-content:space-between;gap:6px"><span>${m.n}<span style="color:#5a7a95">　${m.tw.slice(3)}</span></span><b style="color:${lv ? RR_COL[lv] : up ? RR_COL[up] : '#8ab0cc'};white-space:nowrap">${lv ? '已達' + RR_LV[lv] : up ? '可能達' + RR_LV[up] : w + '%'}</b></div>${bar(v, w, lv, up)}</div>`; }).join('')
     : `<div style="font-size:11px;color:#5a7a95;padding:2px 0 6px">${tw ? selected.township : c}沒有公路局監控路段</div>`;
-  const G = (_rr.data.seg || []).map((s, i)=>[s, _rrSeg(i), i]).filter(x=>!c || (tw ? x[0].tw === tw : x[0].tw.startsWith(c)));
+  const G = (_rr.data.seg || []).map((s, i)=>[s, _rrSeg(i), i]).filter(x=>x[1]);
   if(G.length){
-    const X = G.filter(x=>x[1][1]).sort((a, b)=>b[1][1] - a[1][1] || b[1][0] - a[1][0] || b[0].m - a[0].m).slice(0, 5);
-    h += `<div style="font-size:11px;color:#8ab0cc;margin:7px 0 3px;border-top:1px solid #12324a;padding-top:5px">未來 3 天省道容易落石坍方的路段</div>`
-      + (X.length ? X.map(([s, v, i])=>`<div style="display:flex;justify-content:space-between;gap:6px;font-size:11px;padding:1px 0;cursor:pointer" onclick="_rrSegGo(${i})"><span>${_segName(s)}<span style="color:#5a7a95">　${s.tw.slice(3)}　${_rrDay(v[2])}</span></span><b style="color:${RR_COL[v[1]]};white-space:nowrap">${RS_LV[v[1]]}</b></div>`).join('') : '<div style="font-size:11px;color:#5a7a95">各路段都在平常程度</div>');
+    //  三天 × 縣市：格子顏色＝機率區間；沒選縣市時只列有一天到一成以上的
+    const Cs = Object.entries(R.prob).filter(([k, v])=>c ? k === c : Math.max(...v) >= PB_CUT[0]).sort((a, b)=>Math.max(...b[1]) - Math.max(...a[1]));
+    const cell = v=>{ const k = _pbCls(v); return `<span style="background:${k ? PB_COL[k] : 'transparent'};color:${k === 1 ? '#1a1a1a' : k ? '#fff' : '#5a7a95'};border-radius:2px;padding:2px 0;text-align:center">${PB_TX[k]}</span>`; };
+    h += `<div style="font-size:11px;color:#8ab0cc;margin:7px 0 3px;border-top:1px solid #12324a;padding-top:5px">縣市內省道傳出較嚴重落石坍方的機率</div>`
+      + (Cs.length ? `<div style="display:grid;grid-template-columns:52px repeat(3,1fr);gap:3px;font-size:11px;align-items:center"><span></span>${[0, 1, 2].map(n=>`<span style="text-align:center;color:#5a7a95">${_rrDay(n)}</span>`).join('')}${Cs.map(([k, v])=>`<span>${k}</span>${v.map(cell).join('')}`).join('')}</div>` : c ? `<div style="font-size:11px;color:#5a7a95">${c}沒有落石坍方紀錄較多的省道</div>` : '<div style="font-size:11px;color:#5a7a95">未來 3 天各縣市都在一成以下</div>');
+    const X = c ? G.filter(x=>tw ? x[0].tw === tw : x[0].tw.startsWith(c)).sort((a, b)=>a[1].k - b[1].k).slice(0, 5) : [];
+    if(X.length) h += `<div style="font-size:11px;color:#8ab0cc;margin:6px 0 2px">${tw ? selected.township : c}路段順序（${_rrDay(X[0][1].d)}）</div>`
+      + X.map(([s, v, i])=>`<div style="display:flex;gap:6px;font-size:11px;padding:1px 0;cursor:pointer" onclick="_rrSegGo(${i})"><b style="min-width:16px;text-align:right">${v.k}</b><span>${_segName(s)}<span style="color:#5a7a95">　${s.tw.slice(3)}</span></span></div>`).join('');
   }
   const T = Object.entries(R.town || {}).filter(([k])=>!c || (tw ? k === tw : k.startsWith(c)));
   const top = i=>T.map(([k, D0])=>{ const D = D0.map(d=>d || [0, 0, 0, 0]), j = D.slice(0, 3).reduce((b, d, n)=>d[i + 1] > D[b][i + 1] ? n : b, 0); return [k, j, D[j][i], D[j][i + 1]]; }).filter(x=>x[3] >= 15 || tw).sort((a, b)=>b[3] - a[3] || b[2] - a[2]).slice(0, tw ? 1 : 5);
   [['道路坡災（落石、坍方、土石流）', 0], ['道路積淹水', 2]].forEach(([n, i])=>{ const L = top(i);
     h += `<div style="font-size:11px;color:#8ab0cc;margin:7px 0 3px;border-top:1px solid #12324a;padding-top:5px">未來 3 天${n}</div>`
       + (L.length ? L.map(([k, j, a, b])=>`<div style="display:flex;justify-content:space-between;font-size:11px;padding:1px 0"><span>${tw ? k.slice(3) : c ? k.slice(3) : k}　<span style="color:#5a7a95">${_rrDay(j)}</span></span><b>${_roadOdds(a, b)}</b></div>`).join('') : '<div style="font-size:11px;color:#5a7a95">各鄉鎮市區都很少</div>'); });
-  h += '<div style="font-size:10px;color:#5a7a95;margin-top:6px;line-height:1.5">幾成：過去颱風期間，下到同樣雨量的鄉鎮市區有多少比例傳出災情（消防署災情案件與氣象署雨量）。' + (G.length ? `<br>省道路段：由公路局 ${_rr.segy} 年以來的災情與雨量學來，過去${[2, 1, 0].map(i=>`「${RS_LV[i + 1]}」約每 ${_rr.cal[i][0]} 段`).join('、')}有 1 段傳出較嚴重災情。` : '') + '</div>';
+  h += '<div style="font-size:10px;color:#5a7a95;margin-top:6px;line-height:1.5">幾成：過去颱風期間，下到同樣雨量的鄉鎮市區有多少比例傳出災情（消防署災情案件與氣象署雨量）。' + (G.length && _rr.reg ? `<br>省道機率：由公路局 ${_rr.segy} 年以來的災情與氣象署雨量算出，路段順序看同一天的雨量與過去出事的次數。` : '') + '</div>';
   e.innerHTML = h;
 }
 async function _rrGo(key){                                                  // 面板點路段：打開圖層並移過去
@@ -3310,7 +3323,7 @@ function _rrLegendHtml(){
   const H = [];
   if(_rr.on.mon) H.push('<div style="font-weight:700;margin-bottom:2px">公路局監控路段與橋梁</div>' + RR_LV.slice(1).map((n, i)=>`<div>${_ln(RR_COL[i + 1], 5)}雨量已達${n}門檻</div>`).join('')
     + `<div>${_ln(RR_COL[2], 5, '5,4')}虛線：未來 72 小時可能達到</div><div>${_ln(RR_COL[0], 4)}未達預警門檻</div>`);
-  if(_rr.on.seg) H.push('<div style="font-weight:700;margin-bottom:2px">省道容易落石坍方的路段</div><div>未來 3 天（強降雨）</div>' + [3, 2, 1, 0].map(k=>`<div>${_ln(RR_COL[k], k ? 5 : 3)}${RS_LV[k]}${k && _rr.cal ? `<span style="color:#64748b">　過去約每 ${_rr.cal[k - 1][0]} 段有 1 段出事</span>` : ''}</div>`).join(''));
+  if(_rr.on.seg) H.push('<div style="font-weight:700;margin-bottom:2px">省道落石坍方</div><div>縣市內至少一段傳出較嚴重災情的機率</div>' + [3, 2, 1, 0].map(k=>`<div>${_ln(PB_COL[k], k ? 5 : 3)}${PB_TX[k]}</div>`).join('') + '<div>粗線、數字（放大後顯示）：該縣市前 5 順位</div>');
   if(_rr.on.haz) H.push('<div style="font-weight:700;margin-bottom:2px">通過坡災影響範圍的路段</div><div>未來 72 小時 ETR2%（強降雨）</div>' + [[3, '100% 以上'], [2, '70–100%'], [1, '50–70%'], [0, '不到 50%']].map(([k, n])=>`<div>${_ln(RR_COL[k], k ? 5 : 3)}${n}</div>`).join(''));
   return H.join('<div style="height:5px"></div>');
 }

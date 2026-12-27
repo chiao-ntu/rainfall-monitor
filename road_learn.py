@@ -9,10 +9,12 @@
       以 107 年起（之前通報不完整）逐日「有沒有較嚴重的災情」做邏輯迴歸：兩天雨量、前 5 天雨量、該段過去的發生頻率。
       較嚴重＝坍方、土石流、路基或橋梁受損，或排除超過 3 小時而且不是零星落石。
       逐年留一年驗證（訓練時完全不看該年的災情與雨量），結果寫在 check。
-級別的標準：看「過去在同樣的雨量與歷史條件下，一段路一天之內傳出較嚴重災情的比例」。平均一段一天約千分之 1.4；
-      要留意＝千分之 7 以上（平均的 5 倍）、容易＝2% 以上（14 倍）、很容易＝6% 以上（40 倍）。門檻是本系統自訂的，每升一級約差三倍，不是官方標準；
-      所以另外拿「公路局當天有沒有因雨預警性封路」對照（clo），級別愈高、公路局實際封路的比例也要愈高，才算合理。
-實際預報的檢驗：每天清晨 5 時 30 分以後的第一份級別留在 archive/base/road_log.json；換上新的災情檔時，自動算出各級別 3 天內真的出事的比例（real）。
+預警單位是縣市，不是單一路段：一段路一天出事的機率很低，掛級別會誤導；國外的落石坍方預警也多以區域為單位（Guzzetti 等 2020，26 套系統的回顧）。
+  1. 縣市機率＝當天至少有一段傳出較嚴重災情：1 − Π(1 − 各段機率)，再用沒參與訓練的年份做邏輯校正（Platt 1999），以可靠度與 Brier 分數檢驗。
+  2. 機率區間：一成以下、一到四成、四到七成、七成以上。切點取 Taggart & Wilke（2025，NHESS 25, 2657）的示範值，不取「容易」「很容易」這類名稱（Budescu 等 2009）。
+  3. 預報雨量的不確定性：弱降雨、預報、強降雨是過去誤差的第 10、50、90 百分位，機率以 0.3、0.4、0.3 加權（Keefer & Bodily 1983 的三點近似）。
+  4. 路段只在同一縣市內排先後順序，不掛級別。
+實際預報的檢驗：每天清晨 5 時 30 分以後的第一份縣市機率留在 archive/base/road_log.json；換上新的災情檔時，自動算出各區間實際發生的比例與 Brier 分數（real）。
 歷史只用來分辨「同樣的雨，哪一段比較容易出狀況」；什麼時候會發生，主要還是看雨量。
 """
 import json
@@ -27,7 +29,8 @@ import base_data as B
 EVENTS = os.path.join('opendata', 'road_events.json')
 KINDS = ['道路落石', '邊坡坍方', '土石流阻斷', '路基流失', '便道沖毀', '橋梁沖毀', '便橋沖毀', '橋墩或橋面變位', '淹水']
 STEP, FIRST = 5, 2018
-CLS = (.007, .02, .06)                     # 一段一天傳出較嚴重災情的機會：要留意、容易、很容易
+CUT = (.1, .4, .7)                         # 縣市機率區間的切點（Taggart & Wilke 2025）
+W3 = (.3, .4, .3)                          # 弱降雨、預報、強降雨（第 10、50、90 百分位）的權重（Keefer & Bodily 1983）
 RX = re.compile(r'[台臺](\d+)([甲乙丙丁戊己])?(臨\d+[甲乙]?)?線\s*(\d+)K\+(\d+)(?:~(\d+)K\+(\d+))?')
 
 
@@ -136,13 +139,40 @@ def feats(np, r2, ante, h):
     return np.c_[a, a ** 2, np.log1p(ante), h, h * a]
 
 
-def need(w, h, ante=0):
-    """這一段要下到多少兩天雨量才會升到各級 → [要留意, 容易, 很容易]（毫米，取整到 10；900 毫米還到不了的記 None）"""
-    out = []
-    for c in CLS:
-        r = next((mm for mm in range(0, 901, 5) if 1 / (1 + math.exp(-(w[0] + w[1] * math.log1p(mm) + w[2] * math.log1p(mm) ** 2 + w[3] * math.log1p(ante) + w[4] * h + w[5] * h * math.log1p(mm)))) >= c), None)
-        out.append(None if r is None else int(round(r / 10) * 10))
-    return out
+def logit(p, np):
+    p = np.clip(p, 1e-6, 1 - 1e-6)
+    return np.log(p / (1 - p))
+
+
+def region(np, L):
+    """各段的留一年預測 [機率, 有沒有災情, 有沒有因雨封路, 縣市序號, 日期序號, 年] → 縣市機率的校正係數與檢驗結果"""
+    k, iv = np.unique(L[:, 3] * 1e6 + L[:, 4], return_inverse=True)
+    n = len(k)
+    P = 1 - np.exp(np.bincount(iv, np.log1p(-np.clip(L[:, 0], 0, .999)), n))
+    H = (np.bincount(iv, L[:, 1], n) > 0).astype(float)
+    C = np.bincount(iv, np.nan_to_num(L[:, 2]), n) > 0
+    Y = np.zeros(n)
+    Y[iv] = L[:, 5]
+    N = np.bincount(iv, L[:, 1], n)
+    X, Q = logit(P, np)[:, None], np.zeros(n)
+    for t in np.unique(Y):                                            # 校正也要留一年：用其他年份的係數算這一年
+        w = fit(X[Y != t], H[Y != t])
+        Q[Y == t] = 1 / (1 + np.exp(-(w[0] + w[1] * X[Y == t, 0])))
+    units, yrs, cal = len(np.unique(L[:, 3])), len(np.unique(Y)), []
+    for a, b in zip((0, *CUT), (*CUT, 2)):
+        q = (Q >= a) & (Q < b)
+        c = q & (Y >= 2020)                                           # 預警性封閉的紀錄從 2020 年起才完整
+        m = max(1, int(q.sum()))
+        cal.append([int(q.sum()), round(100 * float(H[q].sum()) / m), round(float(q.sum()) / units / yrs, 1), round(100 * float(C[c].sum()) / max(1, int(c.sum()))), round(100 * float(N[q].sum() / N.sum()))])
+    b, b0 = float(np.mean((Q - H) ** 2)), float(np.mean((H.mean() - H) ** 2))
+    w = fit(X, H)
+    #  同一天、同縣市有災情時，出事的路段排在前四分之一的比例（隨便排是 25%）
+    o = np.lexsort((-L[:, 0], iv))
+    st = np.r_[True, iv[o][1:] != iv[o][:-1]]
+    r = np.empty(len(L))
+    r[o] = np.arange(len(L)) - np.maximum.accumulate(np.where(st, np.arange(len(L)), 0))
+    top = r < np.ceil(np.bincount(iv, minlength=n)[iv] / 4)
+    return {'w': [round(float(x), 4) for x in w], 'cut': list(CUT), 'cal': cal, 'units': units, 'years': yrs, 'bss': round(1 - b / b0, 3), 'top': round(100 * float(top[L[:, 1] > 0].mean()))}      # cal：[縣市日數, 實際發生 %, 每縣市每年幾天, 因雨封路 %, 占全部災情 %]
 
 
 def build(T, net=None):
@@ -163,6 +193,9 @@ def build(T, net=None):
     last = max(e[0] for e in E)
     F = [(int(f[:4]) if f[0] == '2' else int(last[:4]), f) for f in sorted(os.listdir(D)) if re.match(r'(20\d\d|recent)\.npz$', f)]
     F = [(y, f) for y, f in F if FIRST <= y]
+    tw = [T.at(*c) for c in ctr]
+    CT = sorted({t[:3] for t in tw})
+    cty = np.array([CT.index(t[:3]) for t in tw])
     row, cr, yrs = [], [], sorted({y for y, _ in F})
     for y, f in F:
         z = np.load(os.path.join(D, f))
@@ -180,7 +213,7 @@ def build(T, net=None):
             hit = {e[0] for e in seg[k] if e[5]}
             for i in range(6, len(day)):
                 if day[i][:4] == str(y) and day[i] <= last and np.isfinite(r[i]) and np.isfinite(r[i - 1]):
-                    row.append((j, y, r[i] + r[i - 1], np.nansum(r[i - 6:i - 1]), day[i] in hit))
+                    row.append((j, y, r[i] + r[i - 1], np.nansum(r[i - 6:i - 1]), day[i] in hit, date.fromisoformat(day[i]).toordinal()))
                     cr.append((day[i], k[0], k[1]) in CL)
     A, cr = np.array(row, float), np.array(cr)
     j, yr, y = A[:, 0].astype(int), A[:, 1], A[:, 4]
@@ -197,18 +230,9 @@ def build(T, net=None):
         p = 1 / (1 + np.exp(-(np.c_[np.ones(b.sum()), feats(np, A[b, 2], A[b, 3], h[b])] @ fit(feats(np, A[a, 2], A[a, 3], h[a]), y[a]))))
         r = np.log1p(A[b, 2])
         w = A[b, 2] >= 80
-        LO.append(np.c_[p, y[b], cr[b] if t >= 2020 else np.full(b.sum(), np.nan)])                    # 預警性封閉的紀錄從 2020 年起才完整
+        LO.append(np.c_[p, y[b], cr[b], cty[j[b]], A[b, 5], np.full(b.sum(), t)])
         chk.append([t, int(y[b].sum()), round(auc(r, y[b]), 2), round(auc(p, y[b]), 2), round(auc(r[w], y[b][w]), 2), round(auc(p[w], y[b][w]), 2)])
-    #  三個級別在留一年驗證裡實際發生的情形：[每幾段會有 1 段傳出較嚴重災情, 占全部較嚴重災情的 %]
-    LO = np.vstack(LO)
-    cal = []
-    for a, b in zip(CLS, (*CLS[1:], 2)):
-        q = (LO[:, 0] >= a) & (LO[:, 0] < b)
-        n = q.sum() / max(1, LO[q, 1].sum())
-        cal.append([int(round(n / 10) * 10 if n >= 20 else round(n / 5) * 5 if n >= 8 else round(n)), int(round(100 * LO[LO[:, 0] >= a, 1].sum() / LO[:, 1].sum()))])
-    #  對照：公路局當天因雨預警性封路的比例（%），依序是平常、要留意、容易、很容易
-    clo = [round(100 * float(np.nanmean(LO[(LO[:, 0] >= a) & (LO[:, 0] < b), 2])), 1) for a, b in zip((0, *CLS), (*CLS, 2))] if CL else None
-    base = [round(100 * float(LO[q, 1].mean()), 2) for q in (LO[:, 0] < CLS[0], LO[:, 0] >= 0)]                    # 平常級別、全部平均的災情比例（%）
+    reg = region(np, np.vstack(LO))
     h = rate(list(span))
     w = fit(feats(np, A[:, 2], A[:, 3], h[j]), y)
     net = net or __import__('roads_net').Net(__import__('roads_net').local_ways())
@@ -217,62 +241,59 @@ def build(T, net=None):
     for i, k in enumerate(K):
         V = seg[k]
         rec = [e for e in V if int(e[0][:4]) >= FIRST]
-        out.append({'r': k[0], 'k': [round(min(e[2] for e in V), 1), round(max([e[2] for e in V] + [e[3] for e in V if e[3] <= (k[1] + 1) * STEP]), 1)], 'tw': T.at(*ctr[i]), 'c': [round(float(z), 5) for z in ctr[i]], 'h': round(float(h[i]), 3), 'mm': need([float(x) for x in w], float(h[i])),
+        out.append({'r': k[0], 'k': [round(min(e[2] for e in V), 1), round(max([e[2] for e in V] + [e[3] for e in V if e[3] <= (k[1] + 1) * STEP]), 1)], 'tw': tw[i], 'c': [round(float(z), 5) for z in ctr[i]], 'h': round(float(h[i]), 3),
                     'n': len({e[0] for e in rec}), 'm': len({e[0] for e in rec if e[5]}), 'last': max(e[0] for e in V), 'p': G[k]})
-    return {'src': '交通部公路局道路歷史災情、氣象署 CODiS', 'asof': last, 'from': FIRST, 'years': yrs, 'w': [round(float(x), 4) for x in w], 'check': chk, 'cls': list(CLS), 'cal': cal, 'base': base, 'clo': clo, 'real': verify(E, last), 'seg': out}
+    return {'src': '交通部公路局道路歷史災情、氣象署 CODiS', 'asof': last, 'from': FIRST, 'years': yrs, 'w': [round(float(x), 4) for x in w], 'check': chk, 'reg': reg, 'real': verify(E, last, {(s_[0], int(s_[1])): t[:3] for s_, t in zip(K, tw)}), 'seg': out}
 
 
 LOG = os.path.join('archive', 'base', 'road_log.json')
 
 
 def snap(now):
-    """留下當天清晨的預報級別 {日期: {'路線|起點公里': [中間值, 強降雨, 第幾天]}}；一天一份，不覆蓋"""
+    """留下當天清晨的縣市機率 {日期: {縣市: [今天, 明天, 後天]（%）}}；一天一份，不覆蓋"""
     try:
         R, S = (B.rd('formosa_now.json').get('road') or {}), B.rd('road_seg.json')
     except Exception:
         return False
     d = now.strftime('%Y-%m-%d')
-    if R.get('segv') != S['asof'] or not d + 'T05:30' <= (R.get('at') or '') <= d + 'T23:59':
+    if R.get('segv') != S['asof'] or not R.get('prob') or not d + 'T05:30' <= (R.get('at') or '') <= d + 'T23:59':
         return False
     try:
-        J = B.rd(LOG)
+        J = {k: v for k, v in B.rd(LOG).items() if all(isinstance(x, list) and len(k_) == 3 for k_, x in v.items())}      # 舊格式（路段級別）不留
     except Exception:
         J = {}
     if d in J:
         return False
-    J[d] = {f"{S['seg'][int(i)]['r']}|{int(S['seg'][int(i)]['k'][0] // STEP) * STEP}": v for i, v in (R.get('seg') or {}).items()}
+    J[d] = R['prob']
     B.wr(LOG, J)
     return True
 
 
-def verify(E, last):
-    """留下的預報 × 災情檔 → {級別: [幾段次, 3 天內真的傳出較嚴重災情的段次]}，0＝沒有列入卻出事的段次；災情檔還沒涵蓋到的日子不算"""
+def verify(E, last, ct):
+    """留下的預報 × 災情檔 → {第幾天: {n 縣市日數, bs Brier 分數, bs0 只用平均機率的 Brier 分數, cal: 各區間 [縣市日數, 有發生的日數]}}；災情檔還沒涵蓋到的日子不算"""
     from datetime import timedelta
     try:
         J = B.rd(LOG)
     except Exception:
         return {}
-    hit = {}
-    for e in E:
-        if e[5]:
-            hit.setdefault(e[0], set()).add(f'{e[1]}|{int(e[2] // STEP) * STEP}')
+    hit = {(e[0], ct[(e[1], int(e[2] // STEP))]) for e in E if e[5] and (e[1], int(e[2] // STEP)) in ct}
     out = {}
-    for d, v in J.items():
-        W = [(date.fromisoformat(d) + timedelta(days=i)).isoformat() for i in range(3)]
-        if W[-1] > last:
-            continue
-        H = set().union(*(hit.get(x, set()) for x in W))
-        for k, c in v.items():
-            a = out.setdefault(str(c[1]), [0, 0])
-            a[0] += 1
-            a[1] += k in H
-        out.setdefault('0', [0, 0])[1] += len(H - set(v))
+    for n in range(3):
+        X = []
+        for d, v in J.items():
+            t = (date.fromisoformat(d) + timedelta(days=n)).isoformat()
+            if t <= last:
+                X += [(p[n] / 100, (t, c) in hit) for c, p in v.items() if isinstance(p, list) and len(p) == 3 and len(c) == 3]
+        if X:
+            m = sum(h for _, h in X) / len(X)
+            out[str(n)] = {'n': len(X), 'bs': round(sum((p - h) ** 2 for p, h in X) / len(X), 4), 'bs0': round(sum((m - h) ** 2 for _, h in X) / len(X), 4),
+                           'cal': [[sum(a <= p < b for p, _ in X), sum(a <= p < b and h for p, h in X)] for a, b in zip((0, *CUT), (*CUT, 2))]}
     return out
 
 
 def write(r):
     B.wr('road_seg.json', r)
-    B.wr('ask/road_seg.json', {'asof': r['asof'], 'from': r['from'], 'cal': r['cal'], 'base': r['base'], 'clo': r['clo'], 'check': r['check'], 's': [[s['r'], *s['k'], s['tw'], s['n'], s['m'], s['last'], s['mm']] for s in r['seg']]})
+    B.wr('ask/road_seg.json', {'asof': r['asof'], 'from': r['from'], 'reg': r['reg'], 's': [[s['r'], *s['k'], s['tw'], s['n'], s['m'], s['last']] for s in r['seg']]})
 
 
 if __name__ == '__main__':
@@ -283,6 +304,7 @@ if __name__ == '__main__':
     import infra_data as I
     r = build(I.Towns())
     write(r)
-    print(len(r['seg']), '段；係數', r['w'], '級別', r['cal'], '平常與平均', r['base'], '因雨封路 %', r['clo'])
+    print(len(r['seg']), '段；係數', r['w'])
+    print('縣市機率：', r['reg'])
     for c in r['check']:
         print(c)
