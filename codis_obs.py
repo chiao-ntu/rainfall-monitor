@@ -35,7 +35,7 @@ DIR = os.path.join(HERE, 'archive', 'obs', 'codis')
 BASE = 'https://codis.cwa.gov.tw'
 HEAD = {'User-Agent': 'Mozilla/5.0 (compatible; rainfall-monitor; +https://github.com/chiao-ntu/rainfall-monitor)',
         'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'Referer': BASE + '/StationData'}
-YEARS = [2025, 2024, *range(2019, 1999, -1), 2023, 2022, 2021, 2020]      # 2026 年起，每過完一年自動排到最前面
+YEARS = [*range(2025, 1999, -1)]      # 近年的先抓：省道災情的學習要用 2018 年以後的雨量；2026 年起，每過完一年自動排到最前面
 REFRESH, LAG = 30, 3      # 3 天前以前的才抓（官方次日中午後提供，並會訂正）
 GAP, RUN_SEC, MIN_STN = 3.0, 20 * 60, 600
 MISS = 65535

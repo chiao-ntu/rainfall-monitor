@@ -399,8 +399,9 @@ def base_slow():
     再做 infra_data.py（醫療、警察、長照、社福、易成孤島、維生設施、道路與聯外分析；各來源每週至每月更新一次）。"""
     out = _sub([sys.executable, 'base_data.py'], 900)
     if os.path.exists(os.path.join(HERE, 'infra_data.py')):
-        out += _sub([sys.executable, '-m', 'pip', 'install', '--quiet', '-c', 'requirements.txt', 'osmium', 'numpy', 'scipy'], 300)
+        out += _sub([sys.executable, '-m', 'pip', 'install', '--quiet', '-c', 'requirements.txt', 'osmium', 'numpy', 'scipy', 'pillow'], 300)
         out += _sub([sys.executable, 'infra_data.py'], 1800)
+        out += _sub([sys.executable, 'flood_pack.py', 'tag'], 300)          # 收容所、醫療、長照等位置的淹水級別；設施資料沒有更新時直接略過
     return out
 
 
@@ -417,7 +418,7 @@ def orog_slow():
 SLOW = (('歷史預報', hist_slow, 'hist_fc.py', ('archive/hist', 'archive/ens')), ('NCDR 測站日雨量', ncdr_slow, 'ncdr_obs.js', ('archive/ncdr',)),
         ('CODiS 逐站日雨量', codis_slow, 'codis_obs.py', ('archive/obs',)), ('再預報', reforecast_slow, 'reforecast.py', ()),
         ('迎風坡因子', orog_slow, 'orog.py', ('archive/verify/orog.json',)),
-        ('官方基礎資料', base_slow, 'base_data.py', ('archive/base', 'shelters.geojson', 'risk_vill.json', 'impact_geo.json', 'ask', 'facilities.json', 'road_risk.json', 'supply.json', 'road_curve.json')))
+        ('官方基礎資料', base_slow, 'base_data.py', ('archive/base', 'shelters.geojson', 'risk_vill.json', 'impact_geo.json', 'ask', 'facilities.json', 'road_risk.json', 'supply.json', 'road_curve.json', 'road_seg.json')))
 
 
 def slow_jobs():

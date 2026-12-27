@@ -186,6 +186,7 @@ def build(F, zones, ways=None, mon=None, sup=None):
                 tn.setdefault(int(b), h['n'])
         #  對外中斷時還走得到的範圍：拿掉通過影響範圍的路段後，和聚落連在一起的道路上有哪些物資與加油站
         comp, near_ = None, {}
+        pub = {r[3][:3] for r in (sup or {}).get('stock', ())}
         if sup and full:
             from scipy.sparse import coo_matrix
             from scipy.sparse.csgraph import connected_components
@@ -214,7 +215,7 @@ def build(F, zones, ways=None, mon=None, sup=None):
                             via.append(k)
                 q = {'out': len(via), 'via': via, 'km': round(km, 1), 'hosp': tn.get(p[-1], '')}
                 if via and comp is not None:
-                    q['self'] = {k: sum(int(c) == int(comp[b]) and (k != 'res' or r[4][0] > 0) for c, r in v) for k, v in near_.items()}      # res 只算有發電機的地方
+                    q['self'] = {k: sum(int(c) == int(comp[b]) and (k != 'res' or r[4][0] > 0) for c, r in v) for k, v in near_.items() if k != 'stock' or x['tw'][:3] in pub}      # res 只算有發電機的地方；物資存放點只看有公開清單的縣市
                 x.update(q)
                 if kind == 'iso':
                     out['iso'][x['tw'] + x['n']] = q

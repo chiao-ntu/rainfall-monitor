@@ -58,7 +58,7 @@ while not os.path.exists(C.path('recent')): go(w)
 ids = [c['stn_ID'] for c in w.calls if c['start'][:4] == '2026']
 ok(len(ids) == len(set(ids)) == len(SID) - 1 and 'C0T001' not in ids, '每站只問一次；已撤站的不問')
 Q = lambda *a: C.queue(datetime(*a, 23, tzinfo=C.TPE))
-ok(w.calls[-1]['start'][:10] == '2025-01-01' and w.calls[-1]['end'][:10] == '2025-12-31' and [q[0] for q in Q(2026, 12, 26)] == ['2025', '2024', *map(str, range(2019, 1999, -1)), '2023', '2022', '2021', '2020'], '接著去年、前年，再補 2019–2000（配再預報），最後 2023–2020')
+ok(w.calls[-1]['start'][:10] == '2025-01-01' and w.calls[-1]['end'][:10] == '2025-12-31' and [q[0] for q in Q(2026, 12, 26)] == [*map(str, range(2025, 1999, -1))], '接著去年、前年，一路往前補到 2000 年')
 ok(Q(2027, 1, 2)[0][0] == '2025' and [q[0] for q in Q(2027, 1, 3)][:3] == ['2026', '2025', '2024'], '今年過完才存成整年檔')
 ok(Q(2027, 2, 1)[0] == ('recent', '2027-01-01', '2027-01-29'), '跨年後改抓新的一年')
 n = len(w.calls); go(w, datetime(2026, 12, 28, 14, 23, tzinfo=C.TPE)); ok(len(w.calls) == n, '平日白天不執行'); ok(C.why({}, datetime(2026, 12, 26, 14, 23, tzinfo=C.TPE), tmp) == '', '週六、週日整天可抓（每次仍間隔 3 秒）')

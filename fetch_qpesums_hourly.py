@@ -942,6 +942,12 @@ def write_formosa_now(now_tpe, out_file='formosa_now.json'):
         print(f"    道路預警：{len(r['road']['mon'])} 段，達到門檻 {sum(q['lv'] > 0 for q in r['road']['mon'].values())} 段")
     except Exception as e:
         print(f"    道路預警略過：{type(e).__name__} {str(e)[:120]}")
+    try:                                         # 淹水潛勢：預報雨量對應到哪一個模擬情境
+        import flood_pack
+        r['flood'] = flood_pack.now(data, read('flood/town.json'), now_tpe.replace(tzinfo=None))
+        print(f"    淹水潛勢：{len(r['flood'])} 個鄉鎮市區達到模擬情境")
+    except Exception as e:
+        print(f"    淹水潛勢略過：{type(e).__name__} {str(e)[:120]}")
     with open(out_file, 'w', encoding='utf-8') as f:
         json.dump(r, f, ensure_ascii=False, separators=(',', ':'))
     v = list(r['t'].values())

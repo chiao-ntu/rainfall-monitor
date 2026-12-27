@@ -5,16 +5,15 @@
   物資：便利商店、超市與量販店、五金行、市場（OpenStreetMap，ODbL）；各鄉鎮市區的超商登記家數（經濟部 32086，只有地址，用來核對圖上夠不夠完整）
   維生服務：台電、自來水、天然氣與瓦斯行、電信門市（OpenStreetMap）；台水各區處廠所座標（台灣自來水公司 86110）
   救災資源：各機關登記的發電機、抽水機、衛星電話、供水設備、搶通機具、沙包（消防署 77862，每月更新，含座標與數量）
-沒有全國性的民生物資「存量天數」開放資料；衛福部訂有安全存量標準（112-11-23 修正），由人口換算應備數量，見 NEED。
-只列機關與店名，不含聯絡人姓名與電話。
+  物資存放點：目前只有嘉義縣 114 年的清單可用（stock_sites.py；臺中市沒有標年份、臺南市是 110 年的舊資料，不採用），只有地點沒有數量
+應備量一律用「幾人份」表示：1 人份＝1 個人 1 天，食物 2,100 大卡、水 7.5 公升（Sphere 最低標準），比衛福部的主食 0.4 公斤、水 3 公升嚴。
 """
 import json
 import re
 
 import base_data as B
 
-KIND = {'cvs': '便利商店', 'super': '超市、量販店', 'hw': '五金行', 'market': '市場', 'psvc': '台電服務據點', 'wsvc': '自來水服務據點', 'gsvc': '天然氣公司、瓦斯行', 'tsvc': '電信門市'}
-NEED = {'rice': .4, 'water': 3, 'days': 10}              # 每人每日主食 0.4 公斤、飲用與料理用水 3 公升；離島與易成孤島地區以 10 日份為安全存量
+KIND = {'stock': '物資存放點', 'cvs': '便利商店', 'super': '超市、量販店', 'hw': '五金行', 'market': '市場', 'psvc': '台電服務據點', 'wsvc': '自來水服務據點', 'gsvc': '天然氣公司、瓦斯行', 'tsvc': '電信門市'}
 BRAND = (('統一超商', r'7-?-?(eleven|11)|統一超商|seven'), ('全家', r'全家|family'), ('萊爾富', r'萊爾富|hi-?life'), ('OK', r'^ok|ok超商|來來|circlek'))
 RES = (('gen', '發電機', r'發電機'), ('pump', '抽水機', r'抽水機'), ('sat', '衛星電話與偏鄉無線電', r'衛星行動電話|衛星電話|應變通訊系統基地台|偏鄉無線電'),
        ('wt', '供水與淨水設備', r'水源供應車|淨水設備'), ('mach', '搶通機具', r'挖土機|鏟裝機|挖掘機|推土機|裝載機|鏟土機'), ('sand', '沙包', r'沙包|砂包|防汛塊|太空包'))
@@ -136,11 +135,21 @@ def water(get, T):
 
 
 # ── 產出 ─────────────────────────────────────────────
+def stock():
+    try:
+        return B.rd('opendata/stock_sites.json')['s']
+    except Exception:
+        return []
+
+
 def write(S):
     """S {'k': {類別: 列}, 'res': 列, 'reg': {…}, 'at': …} → supply.json（鄉鎮市區改用序號）、ask/supply.json"""
-    tw = sorted({r[3] for v in (*S['k'].values(), S.get('res') or []) for r in v})
+    ST = stock()
+    S['k'].pop('stock', None)
+    tw = sorted({r[3] for v in (*S['k'].values(), S.get('res') or [], ST) for r in v})
     ix = {k: i for i, k in enumerate(tw)}
     B.wr('supply.json', {'at': S.get('at'), 'tw': tw, 'k': {k: [[r[0], r[1], r[2], ix[r[3]], *([r[4]] if r[4] else [])] for r in v] for k, v in S['k'].items()},
+                         'stock': [[r[0], r[1], r[2], ix[r[3]]] for r in ST],
                          'res': [[r[0], r[1], r[2], ix[r[3]], r[4], r[5]] for r in S.get('res') or []], 'reg': S.get('reg') or {}})
     A = {}
     for k, v in S['k'].items():
@@ -154,6 +163,10 @@ def write(S):
         a[0] = [x + y for x, y in zip(a[0], r[4])]
         if len(a[1]) < 6:
             a[1].append([r[0], r[4]])
+    for r in ST:                                                         # stock：[處數, [名稱]]
+        a = A.setdefault(r[3], {}).setdefault('stock', [0, []])
+        a[0] += 1
+        a[1].append(r[0])
     for k, n in (S.get('reg') or {}).items():
         A.setdefault(k, {})['reg'] = n
     B.wr('ask/supply.json', A)

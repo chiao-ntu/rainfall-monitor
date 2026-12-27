@@ -6,11 +6,13 @@
    ・達成度＝目前雨量占門檻的比例（一個條件裡要同時成立的幾項取最低、任一成立即可的取最高），100% 即達到
    ・目前：參考雨量站的實測 10 分鐘、1、3、6、24 小時雨量（氣象署）
    ・未來 72 小時：前 24 小時實測接上 FORMOSA 逐時預報（弱降雨、中間值、強降雨三種），逐時滾動累加，找出最高達成度與最早達到的時間
-2. 鄉鎮市區道路災害潛勢（今天起 7 天）：預報日雨量（中間值～強降雨）對照過去颱風期間的實際通報（road_curve.json，road_hist.py 產生）
+2. 省道容易落石坍方的路段（今天起 3 天）：歷年災情與雨量學到的關係（road_seg.json，road_learn.py 產生）套上實測與預報雨量
+3. 鄉鎮市區道路災害潛勢（今天起 7 天）：預報日雨量（中間值～強降雨）對照過去颱風期間的實際通報（road_curve.json，road_hist.py 產生）
 
 只整理官方門檻與預報的關係，不判斷是否封路。
 """
 import json
+import math
 import os
 import re
 from datetime import datetime, timedelta
@@ -141,6 +143,37 @@ def segments(mon, data, hourly, cur, now):
     return out
 
 
+# ── 省道容易落石坍方的路段 ──────────────────────────────
+def slopes(data, RS):
+    """→ {路段序號: [中間值級別, 強降雨級別, 第幾天]}：1 要留意、2 容易、3 很容易（門檻與各級別過去實際發生的比例在 road_seg.json 的 cls、cal）；兩種情境都在平常程度的不列"""
+    T = {t['county'] + t['township']: t for t in data.get('townships') or []}
+    w, out = RS['w'], {}
+
+    def p(r2, ante, h):
+        a = math.log1p(max(0, r2))
+        z = w[0] + w[1] * a + w[2] * a * a + w[3] * math.log1p(max(0, ante)) + w[4] * h + w[5] * h * a
+        return 1 / (1 + math.exp(-max(-30, min(30, z))))
+    for i, s in enumerate(RS['seg']):
+        t = T.get(s['tw'])
+        if not t or len(t.get('qpf_blend') or []) < 12:
+            continue
+        past = [x or 0 for x in (t.get('daily_rain') or [])[1:7]][::-1]                     # 昨天以前 6 天（舊到新）
+        got = (t.get('daily_rain') or [0])[0] or 0
+        best = None
+        for q, f in ((0, t['qpf_blend']), (1, t.get('qpf_hi') or t['qpf_blend'])):
+            D = [max(got, sum(x or 0 for x in f[k:k + 4])) if k == 0 else sum(x or 0 for x in f[k:k + 4]) for k in (0, 4, 8)]
+            A = past + D
+            n = len(past)
+            P = [p(A[n + d] + (A[n + d - 1] if n + d else 0), sum(A[max(0, n + d - 6):max(0, n + d - 1)]), s['h']) for d in range(3)]
+            d = max(range(3), key=lambda z: P[z])
+            best = (best or []) + [(P[d], d)]
+        lo, hi = best[0], max(best)
+        c = [sum(x[0] >= k for k in RS['cls']) for x in (lo, hi)]
+        if c[1]:
+            out[i] = [c[0], c[1], hi[1]]
+    return out
+
+
 # ── 鄉鎮市區道路災害潛勢 ──────────────────────────────────
 def grade(C, mm):
     """日雨量 → [低, 高]（過去同樣雨量的日子，有通報的鄉鎮比例，%）；超出樣本時沿用最高一級"""
@@ -172,6 +205,10 @@ def build(data, hourly, cur, now, here=HERE):
     rd = lambda f: json.load(open(os.path.join(here, f), encoding='utf-8')) if os.path.exists(os.path.join(here, f)) else {}
     z = rd('terrain_zones_official.json')
     r = {'at': now.strftime('%Y-%m-%dT%H:%M'), 'mon': segments((rd('road_risk.json').get('mon') or []), data, hourly, cur or {}, now)}
+    rs = rd('road_seg.json')
+    if rs:
+        r['seg'] = slopes(data, rs)
+        r['segv'] = rs['asof']                                  # 網頁的路段清單要是同一版才對得上序號
     cv = rd('road_curve.json')
     if cv:
         r['town'] = towns(data, cv, z.get('zones', z))

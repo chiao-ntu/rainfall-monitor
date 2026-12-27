@@ -42,7 +42,7 @@ HERE = B.HERE
 STATE = os.path.join('archive', 'base', 'infra.json')
 PBF = 'https://download.geofabrik.de/asia/taiwan-latest.osm.pbf'
 RAW = os.path.join(HERE, 'opendata', 'raw', 'datagov')
-DAYS = {'osm': 30, 'curve': 30}                                  # 其餘來源每 7 天
+DAYS = {'osm': 30, 'curve': 30, 'rseg': 30}                                  # 其餘來源每 7 天
 CPC = 'https://vipmbr.cpc.com.tw/openData/getStationInfo'
 
 
@@ -73,7 +73,7 @@ def fetch(url, tries=2):
 
 
 LOCAL = os.path.join('opendata', 'raw', 'infra')
-VER = '20261227p'                              # 解析方式有改時換號：下一輪排程就重做一次
+VER = '20261227r'                              # 解析方式有改時換號：下一輪排程就重做一次
 SIGN = (('165355', '社福機構代碼'), ('115950', '一般護理之家'), ('8572', '核定總床位數'))
 
 
@@ -598,7 +598,7 @@ def ask_file(F):
                 continue
             x = [f.get('n'), f.get('a', ''), f.get('beds') or f.get('lv') or '', f.get('z') or []]
             if k == 'iso':
-                x = [f['n'], f.get('hh'), f.get('pop'), f.get('p65'), f.get('walk'), f.get('out'), f.get('via') or [], f.get('hosp') or '']
+                x = [f['n'], f.get('hh'), f.get('pop'), f.get('p65'), f.get('walk'), f.get('out'), f.get('via') or [], f.get('hosp') or '', None if 'self' not in f else int(not any(f['self'].get(q) for q in ('cvs', 'super', 'hw', 'fuel')))]      # 最後一項：對外中斷時走不到任何商店或加油站
             A.setdefault(f['tw'], {}).setdefault(k, []).append(x)
     B.wr('ask/fac.json', A)
 
@@ -608,8 +608,8 @@ PROBE = {'107483': '省道管制路段', '15221': '警廣即時路況', '77182':
 
 
 def probe(st, ts):
-    """還沒接進來的官方來源：每版只試一次 GitHub 主機連不連得到，記下回應與開頭一小段內容（archive/base/probe.json），下一版依實際格式接。不影響其他項目。"""
-    if st.get('probe') == VER:
+    """還沒接進來的官方來源：試一次 GitHub 主機連不連得到，記下回應與開頭一小段內容（archive/base/probe.json），下一版依實際格式接。不影響其他項目。"""
+    if st.get('probe'):                              # 2026-12-27 已試過：公路局、警廣、應變中心、台電與三個縣市都不接受 GitHub 主機連線，不再重試
         return
     import requests
     R = {'ver': VER, 'at': ts}
@@ -637,7 +637,7 @@ def main(force=(), get=fetch, pbf=None, now=None):
     fs = [VER] + [f'{os.path.basename(p)}:{os.path.getsize(p)}' for p in sorted(glob.glob(os.path.join(HERE, LOCAL, '*'))) if not p.lower().endswith('.txt')]
     if fs != st.get('files', []):
         st['files'] = fs
-        for k in ('nurse', 'care', 'disab', 'child', 'mon', 'osm', 'relief', 'reg5', 'wsvc', 'curve'):
+        for k in ('nurse', 'care', 'disab', 'child', 'mon', 'osm', 'relief', 'reg5', 'wsvc', 'curve', 'rseg'):
             st.pop(k, None)
     F = B.rd('facilities.json')
     F.pop('child', None)
@@ -712,6 +712,19 @@ def main(force=(), get=fetch, pbf=None, now=None):
         if cv:
             st['curve']['years'] = RH.years()
             B.wr('road_curve.json', cv)
+    if os.path.exists(os.path.join(B.HERE, 'opendata', 'road_events.json')):                # 省道落石坍方的學習：雨量補進新的年度，或換了新的災情檔就重算
+        import road_learn as RL
+        try:
+            sig = [B.rd(RL.EVENTS)['asof']] + [f for f in sorted(os.listdir(os.path.join(B.HERE, 'archive', 'obs', 'codis'))) if re.match(r'20\d\d\.npz$', f) and int(f[:4]) >= RL.FIRST]
+        except Exception:
+            sig = []
+        if sig != (st.get('rseg') or {}).get('sig'):
+            st.setdefault('rseg', {}).pop('ok', None)
+        rs = run('rseg', lambda: RL.build(T))
+        if rs:
+            st['rseg'].update(sig=sig, n=len(rs['seg']))
+            RL.write(rs)
+        RL.snap(now)
     ways = None
     try:
         ig = B.rd('impact_geo.json')
@@ -751,12 +764,14 @@ def main(force=(), get=fetch, pbf=None, now=None):
                 print(f'    醫院位置只對到 {len(H)} 家，沿用原有的')
             return [0] * len(ways)
         run('osm', osm)
-    if sup0:
+    if sup0 or fs[:1] != st.get('sup_ver'):
+        st['sup_ver'] = fs[:1]
         SUP['at'] = ts
         SD.write(SUP)
         print('物資與維生服務：' + '、'.join(f'{SD.KIND[k]} {len(v)}' for k, v in SUP['k'].items()) + f"、救災資源 {len(SUP['res'])}")
     if did or ig != st.get('impact') or force:
         z = B.Zones() if ig else None
+        F.pop('flv', None)                                              # 設施有更新，讓 flood_pack.py tag 重新標淹水級別
         for k in ('hosp', 'police', 'heli', 'care', 'nurse', 'disab', 'child', 'iso', 'tribe', 'power', 'water', 'fuel', 'fire', 'eoc'):
             for f in F.get(k) or []:
                 f.pop('z', None)
@@ -766,7 +781,7 @@ def main(force=(), get=fetch, pbf=None, now=None):
         try:
             if ig:
                 import roads_net
-                roads_net.build(F, z, ways, mon, {**{k: v for k, v in SUP['k'].items() if k in ('cvs', 'super', 'hw')}, 'fuel': [[f['n'], *f['c']] for f in F.get('fuel') or []], 'res': SUP['res']})
+                roads_net.build(F, z, ways, mon, {**{k: v for k, v in SUP['k'].items() if k in ('cvs', 'super', 'hw')}, 'stock': SD.stock(), 'fuel': [[f['n'], *f['c']] for f in F.get('fuel') or []], 'res': SUP['res']})
                 print('  聯外道路分析完成')
         except Exception as e:
             print(f'  聯外道路分析略過：{type(e).__name__} {str(e)[:120]}')

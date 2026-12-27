@@ -3,6 +3,7 @@
 """道路預警：門檻解析、達成度、接上預報後的時間、鄉鎮道路災害潛勢、物資據點分類與對外中斷時還走得到的據點。"""
 import json
 import os
+import re
 import sys
 import tempfile
 from datetime import datetime, timedelta
@@ -117,5 +118,56 @@ try:
     ok(x['out'] == 1 and x['self'] == {'cvs': 1, 'fuel': 0}, f'斷路後只算得到同一側的 {x}')
 finally:
     B.HERE = here
+# 6. 省道容易落石坍方的路段：雨愈大級別愈高、同樣的雨歷史多的路段較高、沒有雨時在平常程度
+RS = B.rd('road_seg.json')
+seg = {'cls': RS['cls'], 'w': RS['w'], 'seg': [{'tw': '甲縣乙鄉', 'h': 1.2}, {'tw': '甲縣乙鄉', 'h': -2.0}, {'tw': '沒有這個鄉', 'h': 1}]}
+
+
+def tn(mm, hi=None):
+    d = [0.0] * 28
+    d[4:8] = [mm / 4] * 4
+    e = [0.0] * 28
+    e[4:8] = [(hi or mm) / 4] * 4
+    return {'townships': [{'county': '甲縣', 'township': '乙鄉', 'qpf_blend': d, 'qpf_hi': e, 'daily_rain': [0.0] * 15}]}
+
+
+L = [R.slopes(tn(x), seg) for x in (0, 80, 200, 400, 800)]
+ok(L[0] == {} and [x.get(0, [0, 0])[1] for x in L] == sorted(x.get(0, [0, 0])[1] for x in L) and L[-1][0][1] == 3, f'雨量愈大級別愈高 {[x.get(0) for x in L]}')
+ok(all(x.get(0, [0, 0])[1] >= x.get(1, [0, 0])[1] for x in L) and L[3][0][1] > L[3].get(1, [0, 0])[1] and all(2 not in x for x in L), '歷史較多的路段級別較高、找不到鄉鎮的不列')
+x = R.slopes(tn(100, 400), seg)[0]
+ok(x[0] < x[1] and x[2] == 1, f'強降雨情境另外給，日期是雨最大的那天 {x}')
+ok(all(a[2] >= .8 and a[3] >= a[2] - .02 for a in RS['check']) and sum(a[5] - a[4] for a in RS['check']) > .05 and [c[0] for c in RS['cal']] == sorted((c[0] for c in RS['cal']), reverse=True), f"留一年驗證 {RS['check']}、級別 {RS['cal']}")
+C = B.rd('ask/road_seg.json')
+ok(C['asof'] == RS['asof'] and len(C['s']) == len(RS['seg']) and all(s['k'][0] <= s['k'][1] and s['p'][0] and s['tw'] for s in RS['seg']), '網頁與對話的路段清單同一版')
+
+# 每天留一份預報級別，之後和新的災情檔比對
+import road_learn as RL
+here = B.HERE
+B.HERE = tempfile.mkdtemp()
+try:
+    os.makedirs(os.path.join(B.HERE, 'archive', 'base'))
+    B.wr('road_seg.json', {'asof': 'v', 'seg': [{'r': '臺20線', 'k': [155.0, 159.9]}, {'r': '臺8線', 'k': [75.3, 79.8]}]})
+    B.wr('formosa_now.json', {'road': {'at': '2026-09-01T05:10', 'segv': 'v', 'seg': {'0': [2, 3, 1]}}})
+    a = RL.snap(datetime(2026, 9, 1, 5, 23))
+    B.wr('formosa_now.json', {'road': {'at': '2026-09-01T06:10', 'segv': 'v', 'seg': {'0': [2, 3, 1]}}})
+    b, c = RL.snap(datetime(2026, 9, 1, 6, 23)), RL.snap(datetime(2026, 9, 1, 7, 23))
+    E_ = [['2026-09-02', '臺20線', 157.2, 157.3, 1, 1, 121, 23], ['2026-09-03', '臺8線', 76, 76, 1, 1, 121, 24], ['2026-09-03', '臺8線', 76, 76, 0, 0, 121, 24]]
+    ok((a, b, c) == (False, True, False) and B.rd(RL.LOG) == {'2026-09-01': {'臺20線|155': [2, 3, 1]}} and RL.verify(E_, '2026-09-03') == {'3': [1, 1], '0': [0, 1]} and RL.verify(E_, '2026-09-02') == {}, f"預報留存與檢驗 {(a, b, c)} {RL.verify(E_, '2026-09-03')}")
+finally:
+    B.HERE = here
+
+# 7. 物資存放點：只用標明年份的清單、沒有個資；應備量用幾人份，不提日份
+W = B.rd('opendata/stock_sites.json')['s']
+t_ = json.dumps(W, ensure_ascii=False)
+ok(len(W) > 70 and {w[3][:3] for w in W} == {'嘉義縣'} and all(len(w) == 4 for w in W) and not re.search(r'09\d\d-?\d{3}|\d{2,3}-\d{6,}|先生|小姐|村長|里長|鄰長', t_) and all(w[0].endswith('民宅存放點') for w in W if '宅' in w[0]), '物資存放點沒有姓名與電話')
+A = B.rd('ask/supply.json')
+q = [w[0] for w in W if w[3] == '嘉義縣阿里山鄉']
+ok(A['嘉義縣阿里山鄉']['stock'] == [len(q), q], f"各鄉鎮合計 {A['嘉義縣阿里山鄉']['stock'][:1]}")
+
+# 8. 級別換算成雨量：愈高級需要的雨愈多；公路局因雨封路的比例也要逐級升高
+ok(all([x for x in s['mm'] if x is not None] == sorted(x for x in s['mm'] if x is not None) for s in RS['seg']) and RS['clo'] == sorted(RS['clo']) and RS['clo'][3] > 20 * RS['clo'][0], f"因雨封路比例 {RS['clo']}")
+s18 = next(s for s in RS['seg'] if s['r'] == '臺18線' and s['k'][0] == 75.0)
+x = R.slopes({'townships': [{'county': '甲縣', 'township': '乙鄉', 'qpf_blend': [0.0] * 4 + [s18['mm'][2] / 4 + 3] * 4 + [0.0] * 20, 'qpf_hi': None, 'daily_rain': [0.0] * 15}]}, {**seg, 'seg': [{'tw': '甲縣乙鄉', 'h': s18['h']}]})
+ok(x.get(0, [0])[0] == 3, f"下到換算的雨量就會是很容易 {s18['mm']} → {x}")
 print(f'{n - f}/{n} 通過')
 sys.exit(1 if f else 0)
