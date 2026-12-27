@@ -1409,7 +1409,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-27T08:00Z';
+const FORMOSA_BUILD = '2026-12-27T09:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -3692,9 +3692,9 @@ const _zoneTxt = z=>`位於${z.some(x=>/LL/.test(x)) ? '大規模崩塌' : '土�
 //  聯外路線：往最近醫院至少要經過幾處影響範圍，以及這幾處所在鄉鎮市區未來 72 小時的 ETR2% 預估
 const SELF_NAME = {stock:'物資存放點', super:'超市', cvs:'便利商店', hw:'五金行', fuel:'加油站', res:'有發電機的單位'};
 const _selfTxt = x=>!Object.values(x).some(Boolean) ? '走不到超商、超市、五金行或加油站，只能靠聚落事先存放的物資' : '還走得到的：' + Object.entries(SELF_NAME).filter(([k])=>k in x).map(([k, n])=>`${n} ${x[k]}`).join('、');
-//  物資一律用「幾人份」：1 人份＝1 個人 1 天，食物 2,100 大卡、水 7.5 公升（Sphere 最低標準）；易成孤島地區依衛福部標準（112-11-23 修正）備足人口的 10 倍
-const RATION = '<div style="color:#8a9aaa;font-size:10px">1 人份＝1 個人 1 天：食物 2,100 大卡、水 7.5 公升</div>';
-const _needTxt = pop=>pop ? `食物、水各 ${(pop * 10).toLocaleString()} 人份` : '';
+//  物資一律用「幾人份」：1 人份＝1 個人 1 餐，一天 3 餐；每天食物 2,100 大卡、水 7.5 公升（Sphere 最低標準），所以 1 人份是 700 大卡、2.5 公升。易成孤島地區依衛福部標準（112-11-23 修正）備足人口 × 3 餐 × 10 天
+const RATION = '<div style="color:#8a9aaa;font-size:10px">1 人份＝1 個人 1 餐，一天 3 餐：食物 700 大卡、水 2.5 公升</div>';
+const _needTxt = pop=>pop ? `食物、水各 ${(pop * 30).toLocaleString()} 人份` : '';
 function _outTxt(f){
   if(f.out == null) return '';
   const T = new Map();

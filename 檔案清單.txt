@@ -1,7 +1,6 @@
 上傳方式：解壓縮後，把所有檔案與資料夾直接拖進儲存庫首頁的上傳畫面，保留資料夾結構。.github 不用動。
 
-修改 index.html　— 省道落石坍方改看縣市機率（今天、明天、後天），路段只排先後順序；「很容易、容易、要留意」全部拿掉
-修改 road_learn.py、road_seg.json、ask/road_seg.json　— 縣市機率的學習與校準，文獻依據寫在程式開頭
-修改 road_now.py　— 每 10 分鐘用弱降雨、預報、強降雨三種雨量算縣市機率與路段順序
-修改 ask.js、line/worker.js　— FORMOSA 說改用縣市機率與路段順序回答，問「機率是怎麼算的」會附文獻依據
-修改 test_road_now.py、test_ask.js、test_hazard_ui.js　— 測試更新
+修改 index.html　— 易成孤島地區的應備物資改成 1 人份＝1 餐（一天 3 餐），原本是 1 人份＝1 天
+修改 ask.js、line/worker.js　— FORMOSA 說同步改用新的人份；可以直接問「900 人份給 30 個人可以撐幾天」，食物和水一起問時取先用完的那一樣
+修改 supply_data.py　— 說明文字同步
+修改 test_ask.js、test_hazard_ui.js　— 測試更新

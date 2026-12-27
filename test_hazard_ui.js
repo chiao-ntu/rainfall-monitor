@@ -58,7 +58,7 @@ ok(m[4].every((c, i)=>!i || lum(c) < lum(m[4][i - 1]) - 15), '風險色階由淺
   ok(!/很容易|要留意落石|RS_LV/.test(s) && !/很容易/.test(fs.readFileSync('ask.js', 'utf8')), '不再使用容易、很容易的說法'); }
 // 物資用幾人份，不用日份
 { const n1 = new Function(`${s.match(/const _needTxt = [^\n]+/)[0]}; return _needTxt;`)();
-  ok(n1(98) === '食物、水各 980 人份' && !/日份/.test(s), '物資用幾人份表示'); }
+  ok(n1(98) === '食物、水各 2,940 人份' && s.includes('1 人份＝1 個人 1 餐，一天 3 餐') && !/1 人份.{0,8}1 天[：吃]/.test(s + fs.readFileSync('ask.js', 'utf8')) && !/日份/.test(s), '物資用幾人份表示'); }
 ok(['df', 'la', 'lp', 'ws'].every(k=>m[2][k]), '四種影響範圍');
 // 點在多邊形內
 const inR = new Function(s.match(/const _inRing = [^\n]*/)[0] + 'return _inRing;')(); ok(inR(.5, .5, [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]) && !inR(1.5, .5, [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]), '提示框的位置判定');

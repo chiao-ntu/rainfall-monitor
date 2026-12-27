@@ -287,6 +287,15 @@ var AskFormosa = (function(){
   // ── 物資、維生服務、救災資源（ask/supply.json）──
   const SUPN = {cvs:'便利商店', super:'超市、量販店', hw:'五金行', market:'市場', psvc:'台電', wsvc:'自來水', gsvc:'天然氣、瓦斯行', tsvc:'電信門市'}, RESN = ['發電機', '抽水機', '衛星電話與偏鄉無線電', '供水與淨水設備', '搶通機具', '沙包'], RESU = ['臺', '臺', '支（套）', '臺', '輛', '包'];
   const sumSup = (S, p)=>Object.entries(S).filter(([k])=>!p || k.startsWith(name(p)));
+  //  幾人份給幾個人可以撐幾天：存量 ÷（人數 × 每天用量），食物和水取先用完的（同美國 CDC 的物資消耗率算法）；1 人份＝1 餐，一天 3 餐、水 7.5 公升
+  function lastText(q){
+    const n = re=>{ const m = q.replace(/,/g, '').match(re); return m ? +m[1] : 0; };
+    const f = n(/(\d+)人份/), w = n(/(\d+(?:\.\d+)?)(?:公升|升|[lL])/), ppl = n(/(\d+)(?:個|位|名)?(?:人(?!份)|民眾|災民)/); if(!ppl || !f && !w) return '';
+    const days = x=>x < 1 ? '不到 1 天' : `${Math.floor(x)} 天`, a = f / ppl / 3, b = w / ppl / 7.5, N = ppl.toLocaleString();
+    if(f && w) return `${N} 個人一天 3 餐，食物 ${f.toLocaleString()} 人份可以撐${days(a) === '不到 1 天' ? '' : ' '}${days(a)}；水 ${w.toLocaleString()} 公升可以撐${days(b) === '不到 1 天' ? '' : ' '}${days(b)}（每人一天 7.5 公升）。\n${Math.floor(a) === Math.floor(b) ? '兩樣差不多同時用完。' : `${a < b ? '食物' : '水'}會先用完，所以實際只能撐${Math.min(a, b) < 1 ? '' : ' '}${days(Math.min(a, b))}。`}`;
+    if(f) return `${f.toLocaleString()} 人份給 ${N} 個人吃，一天 3 餐，可以撐${a < 1 ? '' : ' '}${days(a)}。\n水要另外算：${N} 個人一天要 ${Math.ceil(ppl * 7.5).toLocaleString()} 公升，水不夠的話，食物再多也撐不到。`;
+    return `${w.toLocaleString()} 公升的水給 ${N} 個人用，每人一天 7.5 公升，可以撐${b < 1 ? '' : ' '}${days(b)}。`;
+  }
   function supplyText(S, F, p, topic, H){
     if(!Object.keys(S).length) return '這份資料我還在整理，過一陣子再問我。';
     const A = sumSup(S, p), w = p ? nick(p) : '全臺', L = [];
@@ -306,8 +315,8 @@ var AskFormosa = (function(){
       }
       if(p && cnt('stock')) L.push(`縣府公開的物資存放點有 ${cnt('stock')} 處${p.t ? `：${A.flatMap(([, t])=>(t.stock || [0, []])[1]).slice(0, 6).join('、')}` : ''}（114 年清單，只有地點，沒有數量）。`);
       const I = Object.entries(F).filter(([k])=>!p || k.startsWith(name(p))).flatMap(([k, t])=>(t.iso || []).map(x=>[k, ...x])), pop = I.reduce((n, x)=>n + (x[3] || 0), 0), lone = I.filter(x=>x[9]).sort((x, y)=>(y[3] || 0) - (x[3] || 0));
-      if(pop) L.push(`易成孤島地區 ${I.length} 處共 ${pop.toLocaleString()} 人，食物跟水各要備 ${(pop * 10).toLocaleString()} 人份。${lone.length ? `其中 ${lone.length} 處對外中斷時走不到超商、超市、五金行或加油站（${lone.reduce((n, x)=>n + (x[3] || 0), 0).toLocaleString()} 人），只能靠事先存放的物資${p && p.t ? '' : `；人口比較多的是${lone.slice(0, 4).map(x=>`${x[0].slice(p ? 3 : 0)}${x[1]}`).join('、')}`}。` : ''}`);
-      if(pop) L.push('（1 人份是 1 個人 1 天吃 2,100 大卡、用 7.5 公升水）');
+      if(pop) L.push(`易成孤島地區 ${I.length} 處共 ${pop.toLocaleString()} 人，食物跟水各要備 ${(pop * 30).toLocaleString()} 人份。${lone.length ? `其中 ${lone.length} 處對外中斷時走不到超商、超市、五金行或加油站（${lone.reduce((n, x)=>n + (x[3] || 0), 0).toLocaleString()} 人），只能靠事先存放的物資${p && p.t ? '' : `；人口比較多的是${lone.slice(0, 4).map(x=>`${x[0].slice(p ? 3 : 0)}${x[1]}`).join('、')}`}。` : ''}`);
+      if(pop) L.push('（1 人份是 1 個人 1 餐，一天 3 餐：食物 700 大卡、水 2.5 公升）');
       return L.join('\n');
     }
     const h = A.length ? Object.entries(H || {}).filter(([k])=>!p || k.startsWith(name(p))).reduce((m, [, v])=>m.map((x, i)=>x + (v[i + 2] || 0)), [0, 0, 0, 0]) : [0, 0, 0, 0];
@@ -335,6 +344,7 @@ var AskFormosa = (function(){
     now = new Date(ms + 288e5).toISOString().slice(0, 10);
     const q = norm(q0);
     if(SOS.test(q)) return {text:'先離開危險的地方，往高處或安全的室內移動，馬上打 119；手機沒訊號就打 112。\n我這邊只能查資料，沒辦法幫你通報。', more:[], topic:'sos'};
+    const lt = lastText(q); if(lt) return {text:lt, more:[], topic:'last'};
     const chat = TALK.find(x=>x[0].test(q0.trim()));
     const idx = await load('ask/index.json'); let P = places(q, idx);
     if((chat && !P.length) || !q) return {text:chat ? chat[1](new Date(ms + 288e5).getUTCHours()) : '你說，我在聽。', more:[], topic:'talk'};
