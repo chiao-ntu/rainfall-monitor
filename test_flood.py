@@ -79,8 +79,9 @@ ok(F.now(tw({14: 400}), G, t) == {}, '超過 3 天的不算')
 # 5. 設施標註
 S5, F5 = B.rd('shelters.geojson'), B.rd('facilities.json')
 q = [x['properties']['fl'] for x in S5['features'] if x['properties'].get('fl')]
-ok(S5.get('flv') == F5.get('flv') == G['ver'] and len(q) > 800 and all(len(x) == 4 and set(x) <= set('012345') and x != '0000' for x in q), f'收容所 {len(q)} 處有標註')
-ok(sum(list(x) == sorted(x) for x in q) / len(q) > .95, '雨愈大深度不會變淺（容許原始模擬的少數例外）')
+ok(S5.get('flv') == F5.get('flv') == G['ver'] + F.TAGV and len(q) > 800 and all(len(x) == 4 and set(x) <= set('012345') and x != '0000' for x in q), f'收容所 {len(q)} 處有標註')
+qa = q + [x['fl'] for v in F5.values() if isinstance(v, list) for x in v if isinstance(x, dict) and x.get('fl')]
+ok(all(list(x) == sorted(x) for x in qa), f'{len(qa)} 處：雨愈大深度不會變淺')
 A = B.rd('ask/flood.json')
 ok(sum(len(v.get('s', {}).get('shelter', ())) for v in A['t'].values()) == len(q) and not __import__('re').search(r'09\d\d-?\d{3}', json.dumps(A)), '對話用的清單與地圖一致')
 print(f'{n - f}/{n} 通過')

@@ -26,7 +26,7 @@ else:
     print(f'OK  JS 語法（{len(blocks)} 個 script 區塊，{len(js)} 字元）')
 
 # --- 2. 關鍵函式存在且不重複 ---
-MUST = ['getAccum', 'setWin', 'onSlider', '_spanAccum', '_hourlyBars', '_futuHourly',
+MUST = ['renderCapacity', 'drawCapacity', '_cpTxt', '_cpTip', '_cpSet', '_cpLegendHtml', 'getAccum', 'setWin', 'onSlider', '_spanAccum', '_hourlyBars', '_futuHourly',
         'renderLayer', 'renderLegend', 'toggleTyphoonLayer', 'renderTyphoonLayer',
         'renderTyphoonLegend', '_tyKeyPoints', '_tyInterp', '_distToTaiwanKm', '_twLandPts',
         'updateTyphoonPanel', 'copyTyphoonPanel', 'downloadTyphoonCsv',

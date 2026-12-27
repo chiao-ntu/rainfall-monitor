@@ -63,9 +63,16 @@ const L = (c, t)=>({c, t});
     r = await Q3('哪些路可能會封'); ok(r.topic === 'road' && /臺7線1K~2K（大同鄉）雨量已經到警戒門檻/.test(r.text) && !/臺8線/.test(r.text) && /宜蘭縣大同鄉（三到五成）/.test(r.text), r.text);
     r = await Q3('台8線'); ok(r.topic === 'road' && r.text.includes('到不了預警門檻') && r.text.includes('72 小時內最高約 20%'), r.text);
     r = await Q3('大同鄉道路'); ok(r.text.includes('道路坡災三到五成') && r.text.includes('9/1 06:00'), r.text);
-    r = await Q3('大同鄉有超市嗎'); ok(r.topic === 'supply' && r.text.includes('便利商店 2 處') && r.text.includes('大同農會超市') && r.text.includes('食物跟水各要備 3,000 人份。其中 1 處對外中斷時走不到超商、超市、五金行或加油站（100 人）') && r.text.includes('物資存放點有 1 處：大同鄉公所') && !/日份|公斤/.test(r.text), r.text);
+    r = await Q3('大同鄉有超市嗎'); ok(r.topic === 'supply' && r.text.includes('便利商店 2 處') && r.text.includes('大同農會超市') && r.text.includes('食物跟水照標準各要備 3,000 人份。其中 1 處對外中斷時走不到超商、超市、五金行或加油站（100 人）') && r.text.includes('物資存放點有 1 處：大同鄉公所') && !/日份|公斤/.test(r.text), r.text);
     for(const [q, t] of [['900人份給10個人可以撐幾天', '可以撐 30 天'], ['900 人份，30 人', '可以撐 10 天'], ['1,800人份 100位民眾', '可以撐 6 天'], ['50人份給30個人', '不到 1 天'], ['100人，900人份，水1500公升', '水會先用完，所以實際只能撐 2 天'], ['100人，300人份，水3000公升', '食物會先用完，所以實際只能撐 1 天']]){ r = await Q3(q); ok(r.topic === 'last' && r.text.includes(t), q + ' → ' + r.text); }
     ok((await Q3('大同鄉要準備幾人份')).topic === 'supply', '沒有存量時照舊回答應備量');
+    { const cd = JSON.parse(fs.readFileSync('ask/capacity.json', 'utf8')), L2 = async f=>f === 'ask/capacity.json' ? cd : f === 'formosa_now.json' ? {cap:{'嘉義縣東石鄉':3}} : L(f), Q4 = q=>A.ask(q, L2, null, '2026-09-01T08:00');
+      for(const q of ['嘉義縣哪一項先撐不住', '民雄鄉500毫米撐得住嗎', '收容所夠不夠', '阿里山鄉物資夠不夠', '烏來有替代道路嗎', '整備量能怎麼算']) ok((await Q4(q)).topic === 'cap', q);
+      r = await Q4('烏來500毫米撐得住嗎'); ok(/低於標準，要先處理/.test(r.text) && /撐不到 1 天，水先用完，標準是 10 天/.test(r.text), r.text);
+      r = await Q4('阿里山鄉物資夠不夠'); ok(/沒有數量資料/.test(r.text) && !/收容/.test(r.text), '只問物資就只回物資 ' + r.text);
+      r = await Q4('整備量能怎麼算'); ok(/不加總/.test(r.text) && /嘉義縣 14 天/.test(r.text) && /NCDR/.test(r.text), r.text);
+      r = await Q4('南投縣這幾天收容夠不夠'); ok(/還不需要撤離/.test(r.text), r.text);
+      ok((await Q4('大同鄉收容所在哪')).topic === 'shelter', '找收容所不受影響'); }
     r = await Q3('台20線落石'); ok(r.topic === 'road' && r.text.includes('臺東縣：9/1 一成以下、9/2 七成以上、9/3 四到七成') && r.text.includes('第 1　臺20線 155–160 公里（臺東縣海端鄉）') && r.text.includes('臺20線 155–160 公里（臺東縣海端鄉）：40 天') && !r.text.includes('臺8線'), r.text);
     r = await Q3('台8線'); ok(r.text.includes('臺中市省道傳出較嚴重落石坍方的機率都在一成以下') && !r.text.includes('路段順序'), r.text);
     for(const q of ['機率是怎麼算的', '落石的級別標準是什麼', '路段順序怎麼排', '七成的依據']) ok((await Q3(q)).topic === 'how', q);

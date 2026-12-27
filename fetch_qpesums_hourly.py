@@ -948,6 +948,12 @@ def write_formosa_now(now_tpe, out_file='formosa_now.json'):
         print(f"    淹水潛勢：{len(r['flood'])} 個鄉鎮市區達到模擬情境")
     except Exception as e:
         print(f"    淹水潛勢略過：{type(e).__name__} {str(e)[:120]}")
+    try:                                         # 整備量能：未來 3 天強降雨時要看哪一種情境（capacity.json）
+        import capacity
+        r['cap'] = capacity.gate(data, r.get('flood') or {}, read('flood/town.json'))
+        print(f"    整備量能：{len(r['cap'])} 個鄉鎮市區要看情境")
+    except Exception as e:
+        print(f"    整備量能略過：{type(e).__name__} {str(e)[:120]}")
     with open(out_file, 'w', encoding='utf-8') as f:
         json.dump(r, f, ensure_ascii=False, separators=(',', ':'))
     v = list(r['t'].values())

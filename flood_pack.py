@@ -25,6 +25,7 @@ import zipfile
 SC = {6: (150, 250, 350), 12: (200, 300, 400), 24: (200, 350, 500, 650)}
 Z, ZMIN, TS = 14, 7, 256
 OUT = 'flood'
+TAGV = '.2'                                                    # 設施標註的算法有改時換號，排程會自動重標
 PAL = ['b9dbf8', '7cb9ee', '3d8bd6', '1a57ab', '0a2a66']        # 與網頁色條相同
 ALPHA = (242, 160, 95)
 
@@ -153,6 +154,19 @@ class Depth:
         t = self.tile(X // TS, Y // TS)
         return 0 if t is None else int(t[Y % TS, X % TS])
 
+    def many(self, P):
+        """一次查很多點（經度、緯度兩欄）；同一張圖磚的一起查"""
+        np = self.np
+        P = np.asarray(P, float)
+        X, Y = (np.asarray(v).astype(np.int64) for v in merc(P[:, 0], P[:, 1], np))
+        k, r = (X // TS) * (1 << 32) + Y // TS, np.zeros(len(P), np.uint8)
+        o = np.argsort(k, kind='stable')
+        for q in np.split(o, np.flatnonzero(np.diff(k[o])) + 1):
+            t = self.tile(int(X[q[0]] // TS), int(Y[q[0]] // TS)) if len(q) else None
+            if t is not None:
+                r[q] = t[Y[q] % TS, X[q] % TS]
+        return r
+
 
 KIND = {'hosp': '醫院', 'care': '老人福利機構', 'nurse': '護理之家', 'disab': '身心障礙福利機構', 'eoc': '災害應變中心', 'fire': '消防單位', 'police': '警察機關', 'water': '淨水場', 'power': '發電廠與變電所', 'fuel': '加油站'}
 H24 = [f'24h{m}' for m in SC[24]]
@@ -217,14 +231,17 @@ def tag():
     """收容所與重要設施加上 fl＝24 小時 200、350、500、650 毫米時所在位置的淹水級別（四碼，0–5；取周圍約 25 公尺內最深，模擬把建築物挖掉的地方看的是門口道路），並寫 ask/flood.json 供對話使用"""
     import base_data as B
     S, F = B.rd('shelters.geojson'), B.rd('facilities.json')
-    ver = B.rd(f'{OUT}/town.json')['ver']
+    ver = B.rd(f'{OUT}/town.json')['ver'] + TAGV
     if S.get('flv') == ver and F.get('flv') == ver and os.path.exists(os.path.join(B.HERE, 'ask', 'flood.json')):
         return False
     D = [Depth(os.path.join(B.HERE, OUT, h + 'd.bin')) for h in H24]
     d = 360 / (TS * 2 ** Z)
 
     def at(c):
-        v = ''.join(str(max(q.at(c[0] + i * d, c[1] + j * d) for i in range(-3, 4, 1) for j in range(-3, 4, 1) if i * i + j * j <= 9)) for q in D)
+        v, m = '', 0
+        for q in D:                                                 # 原圖各情境分開模擬，少數位置雨量小的會淹、雨量大的反而不淹；較小雨量會淹，較大雨量就一定算會淹
+            m = max(m, max(q.at(c[0] + i * d, c[1] + j * d) for i in range(-3, 4, 1) for j in range(-3, 4, 1) if i * i + j * j <= 9))
+            v += str(m)
         return v if v != '0000' else None
     A = {}
 

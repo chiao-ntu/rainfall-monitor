@@ -1,6 +1,13 @@
 上傳方式：解壓縮後，把所有檔案與資料夾直接拖進儲存庫首頁的上傳畫面，保留資料夾結構。.github 不用動。
 
-修改 index.html　— 易成孤島地區的應備物資改成 1 人份＝1 餐（一天 3 餐），原本是 1 人份＝1 天
-修改 ask.js、line/worker.js　— FORMOSA 說同步改用新的人份；可以直接問「900 人份給 30 個人可以撐幾天」，食物和水一起問時取先用完的那一樣
-修改 supply_data.py　— 說明文字同步
-修改 test_ask.js、test_hazard_ui.js　— 測試更新
+新增 capacity.py　— 整備量能：全臺 368 個鄉鎮市區，五項指標（避難收容量能、脆弱族群後送、物資存量、對外交通、基礎維生設施）在五種情境下有沒有達到標準；各項依據寫在檔案開頭
+新增 capacity.json、ask/capacity.json、flood/net.json　— 上面算出來的結果，分別給地圖與面板、對話、路線使用
+新增 opendata/stock_qty.csv　— 物資數量補登檔，一列一個鄉鎮市區；加一列，下一次整點排程就會自動算可以撐幾天
+新增 test_capacity.py　— 測試
+修改 index.html　— 「重要公共設施」選單與右側面板加上整備量能；易成孤島地區的應備物資改用較嚴的日數
+修改 ask.js、line/worker.js　— FORMOSA 說可以回答哪一項先撐不住、收容所或物資夠不夠
+修改 infra_data.py、facilities.json、ask/fac.json　— 易成孤島地區加上應備人份與日數（嘉義縣 14 日、宜蘭縣 15 日、其他 10 日）
+修改 flood_pack.py、shelters.geojson、ask/flood.json　— 收容所與設施的淹水標記：較小雨量會淹的位置，較大雨量也一定算會淹（原圖有 10 處不一致）
+修改 fetch_qpesums_hourly.py　— 每 10 分鐘依未來 3 天預報，決定各鄉鎮市區要看哪一種情境
+修改 probe_api_latency.py　— 每小時排程加上整備量能
+修改 test_ask.js、test_flood.py、test_hazard_ui.js、verify_html.py　— 測試更新

@@ -598,7 +598,7 @@ def ask_file(F):
                 continue
             x = [f.get('n'), f.get('a', ''), f.get('beds') or f.get('lv') or '', f.get('z') or []]
             if k == 'iso':
-                x = [f['n'], f.get('hh'), f.get('pop'), f.get('p65'), f.get('walk'), f.get('out'), f.get('via') or [], f.get('hosp') or '', None if 'self' not in f else int(not any(f['self'].get(q) for q in ('cvs', 'super', 'hw', 'fuel')))]      # 最後一項：對外中斷時走不到任何商店或加油站
+                x = [f['n'], f.get('hh'), f.get('pop'), f.get('p65'), f.get('walk'), f.get('out'), f.get('via') or [], f.get('hosp') or '', None if 'self' not in f else int(not any(f['self'].get(q) for q in ('cvs', 'super', 'hw', 'fuel'))), f.get('need')]      # 倒數第二項：對外中斷時走不到任何商店或加油站；最後一項：應備 [人份, 天數]（capacity.py 算好放在 facilities.json）
             A.setdefault(f['tw'], {}).setdefault(k, []).append(x)
     B.wr('ask/fac.json', A)
 

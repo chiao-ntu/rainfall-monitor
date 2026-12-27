@@ -56,9 +56,18 @@ ok(m[4].every((c, i)=>!i || lum(c) < lum(m[4][i - 1]) - 15), '風險色階由淺
   ok([0, 9, 10, 39, 40, 69, 70, 100].map(k).join('') === '00112233' && tx.length === 4 && new Set(col).size === 4, '切點 10、40、70');
   const lum = h=>[1, 3, 5].reduce((a, i, n)=>a + parseInt(h.slice(i, i + 2), 16) * [.2126, .7152, .0722][n], 0); ok(col.map(lum).every((x, i, a)=>!i || x < a[i - 1]), '機率愈高顏色愈深');
   ok(!/很容易|要留意落石|RS_LV/.test(s) && !/很容易/.test(fs.readFileSync('ask.js', 'utf8')), '不再使用容易、很容易的說法'); }
+// 整備量能：顏色代表哪一項、實心空心代表狀態；沒有資料要標問號；文字寫實際結果
+{ const from = s.indexOf('const CP_IT = {'), to = s.indexOf('async function _cpLoad(){'), D = JSON.parse(fs.readFileSync('capacity.json', 'utf8'));
+  const M = (NOW, sc)=>new Function('window', 'D', 'sc', s.slice(from, to) + '; _cp.data = D; _cp.sc = sc; return {IT:CP_IT, K:CP_K, st:_cpSt, tx:_cpTxt, bd:_cpBadge, ix:_cpIdx};')({FORMOSA_NOW:NOW}, D, sc);
+  const a = M(null, 3), k = '新北市烏來區';
+  ok(new Set(a.K.map(x=>a.IT[x][1])).size === 5 && new Set(a.K.map(x=>a.IT[x][2])).size === 5 && !a.K.some(x=>/^#(0|1|2)[0-9a-f](7|8|9|a|b)[0-9a-f]4/.test(a.IT[x][1])), '五項各有自己的顏色與圖示，不用綠色');
+  ok(a.bd('life', 2).includes('fill="#2b7fd9" stroke="#fff"') && a.bd('life', 1).includes('fill="#fff" stroke="#2b7fd9"') && a.bd('life', 9).includes('>?</text>') && !a.bd('life', 0).includes('#2b7fd9'), '實心低於標準、空心要確認、問號沒有資料、達標灰色');
+  ok(/撐不到 1 天（水先用完），標準是 10 天/.test(a.tx('stock', k)) && /都沒有替代道路/.test(a.tx('road', k)) && /沒有數量資料；易成孤島地區照標準要備 25,788 人份（14 天）/.test(a.tx('stock', '嘉義縣阿里山鄉')), a.tx('stock', k));
+  const b = M({cap:{[k]:0}}, 'f'); ok(b.st(k)[3] === 2 && b.st('嘉義縣民雄鄉').every(x=>x === 0) && b.tx('shelter', '嘉義縣民雄鄉') === '未來 3 天的雨量不需要撤離', '依預報：預報到不了的不標');
+  ok(D.t && Object.keys(D.t).every(t=>a.K.every(q=>{ const x = a.tx(q, t); return x && !/undefined|NaN|null/.test(x); })), '每個鄉鎮市區每一項都有說明'); }
 // 物資用幾人份，不用日份
 { const n1 = new Function(`${s.match(/const _needTxt = [^\n]+/)[0]}; return _needTxt;`)();
-  ok(n1(98) === '食物、水各 2,940 人份' && s.includes('1 人份＝1 個人 1 餐，一天 3 餐') && !/1 人份.{0,8}1 天[：吃]/.test(s + fs.readFileSync('ask.js', 'utf8')) && !/日份/.test(s), '物資用幾人份表示'); }
+  ok(n1({need:[2940, 10]}) === '食物、水各 2,940 人份（10 天）' && n1({}) === '' && s.includes('1 人份＝1 個人 1 餐，一天 3 餐') && !/1 人份.{0,8}1 天[：吃]/.test(s + fs.readFileSync('ask.js', 'utf8')) && !/日份/.test(s), '物資用幾人份表示'); }
 ok(['df', 'la', 'lp', 'ws'].every(k=>m[2][k]), '四種影響範圍');
 // 點在多邊形內
 const inR = new Function(s.match(/const _inRing = [^\n]*/)[0] + 'return _inRing;')(); ok(inR(.5, .5, [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]) && !inR(1.5, .5, [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]), '提示框的位置判定');

@@ -5,7 +5,7 @@
 var AskFormosa = (function(){
   'use strict';
   const DAY = '日一二三四五六', norm = s=>String(s || '').replace(/台/g, '臺').replace(/[０-９]/g, c=>String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/[\s　,，。？?！!、~～]/g, '');
-  const TOPIC = [['how', /(機率|級別|等級|順序|一成|[四七]成).{0,14}(怎麼|標準|依據|評估|意思|定義|[訂算])|(怎麼|如何).{0,4}(評估|判斷|[算訂分排]).{0,10}(機率|落石|坍方|級|路段|順序)/], ['care', /長照|護理之家|安養|養護|老人|身障|身心障礙|教養院|育幼|兒少|社福/], ['iso', /孤島|聯外|對外道路|出得去|出不去|路.{0,4}(中斷|會斷|斷掉)|部落/], ['hosp', /醫院|急診|就醫/], ['heli', /直升機|起降/],
+  const TOPIC = [['cap', /撐[得不]住|整備量能|量能|後送|低於標準|替代道路|(收容所|收容|物資|存糧|糧食|食物).{0,5}(夠不夠|夠嗎|足夠|不夠|不足|夠用|收得下)|(夠不夠|不夠).{0,4}(收容|住)|哪(一)?項.{0,4}(問題|不足|不夠)|維生設施/], ['how', /(機率|級別|等級|順序|一成|[四七]成).{0,14}(怎麼|標準|依據|評估|意思|定義|[訂算])|(怎麼|如何).{0,4}(評估|判斷|[算訂分排]).{0,10}(機率|落石|坍方|級|路段|順序)/], ['care', /長照|護理之家|安養|養護|老人|身障|身心障礙|教養院|育幼|兒少|社福/], ['iso', /孤島|聯外|對外道路|出得去|出不去|路.{0,4}(中斷|會斷|斷掉)|部落/], ['hosp', /醫院|急診|就醫/], ['heli', /直升機|起降/],
     ['shelter', /收容|避難(?!小屋)|躲|安置/], ['road', /封路|道路|公路|省道|縣道|路況|坍方|落石|搶通|通行|[哪那這山](條|些|段)?路(?!徑)|路(?!徑).{0,3}(封|走|過得|能開|注意|小心|留意|危險|出事)|(的|條|段)路$|臺\d+(臨\d+)?[甲乙丙丁]?線/],
     ['flood', /淹水|積水|淹[多到大]|[會水]淹|淹得|淹掉/], ['res', /發電機|抽水機|衛星電話|挖土機|怪手|沙包|砂包|淨水設備|機具|救災資源/], ['supply', /物資|超商|便利商店|超市|量販|賣場|五金|糧食|存糧|泡麵|補給|幾天份|人份|存量|買(得到|東西|水|吃)/], ['life', /台電|臺電|停電|供電|電力公司|自來水|停水|瓦斯|天然氣|停氣|電信|通訊|訊號|基地[台臺]|服務(據點|所)/], ['margin', /餘裕|餘量|達標|(離|距|差).{0,8}(警戒|達標)|警戒.{0,6}(還差|差多少|差幾|多久|多遠|距離)|(快|接近|逼近|多久|何時|什麼時候).{0,8}警戒|(還|再)(能|可以|要|會)?再?(下|累積)多少.{0,8}(警戒|才)/], ['risk', /風險|危險|脆弱|優先|哪些村|哪個村|保全/], ['alert', /土石流|警戒|崩塌|ETR|坡地|疏散|撤離|大崩/i], ['ty', /颱風|熱帶性低氣壓/],
     ['warn', /特報|警報/], ['wave', /浪/], ['temp', /氣溫|溫度|幾度|冷|熱(?!帶)/], ['wind', /風(?!險)/], ['obs', /(現在|目前|剛|已經|今天到現在|觀測|實測|累積到).*雨|雨.*(排行|最大|最多|哪裡大)|哪裡.*雨/], ['rain', /雨|天氣|毫米|mm/i]];
@@ -297,6 +297,38 @@ var AskFormosa = (function(){
     if(f) return `${f.toLocaleString()} 人份給 ${N} 個人吃，一天 3 餐，可以撐${a < 1 ? '' : ' '}${days(a)}。\n水要另外算：${N} 個人一天要 ${Math.ceil(ppl * 7.5).toLocaleString()} 公升，水不夠的話，食物再多也撐不到。`;
     return `${w.toLocaleString()} 公升的水給 ${N} 個人用，每人一天 7.5 公升，可以撐${b < 1 ? '' : ' '}${days(b)}。`;
   }
+  //  整備量能（ask/capacity.json，capacity.py 產生）：五項各自和標準比；sc＝0 只有坡地災害、1–4 為 24 小時 200、350、500、650 毫米、'f' 依預報
+  const CPN = ['避難收容量能', '脆弱族群後送', '物資存量', '對外交通', '基礎維生設施'];
+  const capHow = C=>[`五項各看各的，不加總，因為一項不足不能靠別項補：水不夠，便當再多也沒用。英國的 NEWS2 病況評分也是這樣，單一項目嚴重就要處理。`,
+    `收容：能用的收容所收得下多少人，對上要收容的人數。會去收容所的比例用 NCDR 整理的 37 場颱風豪雨，土石流三到五成、水災六到七成。`,
+    `後送：受影響的機構有沒有路可以避開坡災影響範圍、也不經過淹水 30 公分以上的地方（Pregnolato 等人 2017）。`,
+    `物資：存量除以人數和每天用量，食物跟水取先用完的，再和安全存量日數比。衛福部訂 ${C.days[''][0]} 天，${Object.entries(C.days).filter(([k])=>k).map(([k, v])=>`${k} ${v[0]} 天`).join('、')}，取比較嚴的。`,
+    `交通：易成孤島地區有沒有路可以避開影響範圍。維生：供水的淨水場、當地的變電所會不會受影響。`, `沒有資料的我會直接說沒有，不會當成沒問題。`].join('\n');
+  function capText(C, N, p, q){
+    if(!C || !C.t) return '整備量能的資料還沒更新，晚一點再問我。';
+    if(/(怎麼|如何|標準|依據).{0,6}(算|訂|評估|判斷|來)|依據|標準是(什麼|多少)/.test(q)) return capHow(C);
+    const m = q.match(/(200|350|500|650)/), f = !m && /預報|這幾天|今天|明天|後天|這[週周]|未來/.test(q), sc = m ? C.rain.indexOf(+m[1]) + 1 : 3, cap = (N && N.cap) || {};
+    const at = k=>f ? cap[k] == null ? -1 : cap[k] : sc, st = k=>at(k) < 0 ? '00000' : C.t[k].s[at(k)], K = Object.keys(C.t).filter(k=>!p || k.startsWith(name(p)));
+    const only = [/收容|住/, /後送/, /物資|存糧|糧食|食物/, /替代道路/, /維生設施/].map((x, n)=>x.test(q.replace(/撐[得不]住/g, '')) ? n : -1).filter(n=>n >= 0), IX = only.length ? only : [0, 1, 2, 3, 4];      // 只問某一項就只回那一項
+    const w = f ? '照未來 3 天的預報，強降雨時' : `如果 24 小時下 ${C.rain[sc - 1]} 毫米`, r = v=>(v >= 100 ? Math.round(v / 10) * 10 : v).toLocaleString();
+    if(p && p.t){
+      const k = K[0], e = C.t[k]; if(!e) return `${nick(p)}的整備量能資料還沒算出來。`;
+      const i = at(k), S = st(k); if(i < 0) return `${nick(p)}未來 3 天的雨量還不需要撤離。想看下大雨時哪一項先撐不住，可以問我「${short(p.t)} 500 毫米撐得住嗎」。`;
+      const A = (e.ex || []).filter(x=>x[2][i]), no = A.filter(x=>x[3][i] === 0), L = (e.life || [])[i] || [], n = e.need && e.need[i], sk = e.stock;
+      const T = [n && n[1] ? S[0] === '9' ? '收容所沒寫適用哪種災害，無法判斷夠不夠' : `估計 ${r(n[0])} 到 ${r(n[1])} 人要收容，能用的收容所收得下 ${r(e.cap[i])} 人` : '不需要撤離',
+        A.length ? `${A.length} 處受影響${no.length ? `，${no.length === A.length ? '都' : `${no.length} 處`}沒有安全的路到醫院，要在雨變大之前先走：${no.slice(0, 4).map(x=>x[0].replace(k, '')).join('、')}${no.length > 4 ? '等' : ''}` : '，都還有安全的路到醫院'}` : '沒有機構或病患在影響範圍內',
+        !sk ? '沒有數量資料' : sk.length < 3 ? `沒有數量資料，易成孤島地區照標準要備 ${sk[0].toLocaleString()} 人份（${sk[1]} 天）` : `${sk[2] < 1 ? '撐不到 1 天' : `可以撐 ${Math.floor(sk[2])} 天`}，${sk[3]}先用完，標準是 ${sk[1]} 天`,
+        e.iso ? `${e.iso[1].toLocaleString()} 人住在易成孤島地區${e.iso[2] ? `，${e.iso[2] === e.iso[1] ? '都' : `${e.iso[2].toLocaleString()} 人`}沒有替代道路` : '，都還有替代道路'}` : '沒有易成孤島地區',
+        S[4] === '9' ? '沒有設施資料' : L.length ? `${L.slice(0, 3).join('、')}${L.length > 3 ? `等 ${L.length} 處` : ''}會受影響` : '供水和變電設施都不受影響'];
+      const G = [['2', '低於標準，要先處理'], ['1', '要確認'], ['9', '沒有資料'], ['0', only.length ? '達到標準' : '沒問題的']].map(([v, h])=>{ const X = IX.filter(x=>S[x] === v); return !X.length ? '' : v === '0' && !only.length ? `${h}：${X.map(x=>CPN[x]).join('、')}` : `【${h}】\n${X.map(x=>`${CPN[x]}：${T[x]}`).join('\n')}`; }).filter(Boolean);
+      return `${w}，${nick(p)}：\n${G.join('\n')}`;
+    }
+    if(f && !K.some(k=>at(k) >= 0)) return `${p ? nick(p) : '全臺'}未來 3 天的雨量還不需要撤離。想看下大雨時哪一項先撐不住，可以問我「${p ? p.c.slice(0, 2) : '全臺'} 500 毫米撐得住嗎」。`;
+    const R = [0, 1, 2, 3, 4].map(n=>IX.includes(n) ? K.filter(k=>st(k)[n] === '2') : []), un = IX.includes(2) ? K.filter(k=>st(k)[2] === '9').length : 0;
+    if(only.length === 1 && only[0] === 2 && un === K.length) return `${p ? nick(p) : '全臺'}的物資存量都還沒有數量資料，沒辦法判斷夠不夠。`;
+    if(!R.some(x=>x.length)) return `${w}，${p ? nick(p) : '全臺'}${only.length ? only.map(n=>CPN[n]).join('、') : ''}沒有低於標準的${only.length ? '鄉鎮市區' : '項目'}。${un ? `不過物資還有 ${un} 個鄉鎮市區沒有數量資料。` : ''}`;
+    return `${w}，${p ? nick(p) : '全臺'}低於標準的有：\n${R.map((x, n)=>x.length ? `${CPN[n]} ${x.length} 個：${x.slice(0, p ? 12 : 5).map(k=>p ? k.slice(3) : k).join('、')}${x.length > (p ? 12 : 5) ? '等' : ''}` : '').filter(Boolean).join('\n')}\n${un ? `物資有 ${un} 個鄉鎮市區沒有數量資料，還判斷不了。` : ''}`.trim();
+  }
   function supplyText(S, F, p, topic, H){
     if(!Object.keys(S).length) return '這份資料我還在整理，過一陣子再問我。';
     const A = sumSup(S, p), w = p ? nick(p) : '全臺', L = [];
@@ -316,7 +348,7 @@ var AskFormosa = (function(){
       }
       if(p && cnt('stock')) L.push(`縣府公開的物資存放點有 ${cnt('stock')} 處${p.t ? `：${A.flatMap(([, t])=>(t.stock || [0, []])[1]).slice(0, 6).join('、')}` : ''}（114 年清單，只有地點，沒有數量）。`);
       const I = Object.entries(F).filter(([k])=>!p || k.startsWith(name(p))).flatMap(([k, t])=>(t.iso || []).map(x=>[k, ...x])), pop = I.reduce((n, x)=>n + (x[3] || 0), 0), lone = I.filter(x=>x[9]).sort((x, y)=>(y[3] || 0) - (x[3] || 0));
-      if(pop) L.push(`易成孤島地區 ${I.length} 處共 ${pop.toLocaleString()} 人，食物跟水各要備 ${(pop * 30).toLocaleString()} 人份。${lone.length ? `其中 ${lone.length} 處對外中斷時走不到超商、超市、五金行或加油站（${lone.reduce((n, x)=>n + (x[3] || 0), 0).toLocaleString()} 人），只能靠事先存放的物資${p && p.t ? '' : `；人口比較多的是${lone.slice(0, 4).map(x=>`${x[0].slice(p ? 3 : 0)}${x[1]}`).join('、')}`}。` : ''}`);
+      if(pop) L.push(`易成孤島地區 ${I.length} 處共 ${pop.toLocaleString()} 人，食物跟水照標準各要備 ${I.reduce((n, x)=>n + (x[10] ? x[10][0] : (x[3] || 0) * 30), 0).toLocaleString()} 人份。${lone.length ? `其中 ${lone.length} 處對外中斷時走不到超商、超市、五金行或加油站（${lone.reduce((n, x)=>n + (x[3] || 0), 0).toLocaleString()} 人），只能靠事先存放的物資${p && p.t ? '' : `；人口比較多的是${lone.slice(0, 4).map(x=>`${x[0].slice(p ? 3 : 0)}${x[1]}`).join('、')}`}。` : ''}`);
       if(pop) L.push('（1 人份是 1 個人 1 餐，一天 3 餐：食物 700 大卡、水 2.5 公升）');
       return L.join('\n');
     }
@@ -377,6 +409,7 @@ var AskFormosa = (function(){
     else if(topic === 'shelter') text = !p ? '你要看哪個鄉鎮市區的收容所？跟我說地名就好。' : !p.t ? `${nick(p)}的哪個鄉鎮市區？跟我說地名就好。` : shelterText(await load(`ask/${idx[p.c][0]}.json`), p, q, await load('ask/flood.json').catch(()=>null));
     else if(topic === 'risk') text = riskText(b, await load('ask/risk.json'), p);
     else if(topic === 'road') text = roadText(b, p, q, ((await load('formosa_now.json').catch(()=>null)) || {}).road, ms, await load('ask/road_seg.json').catch(()=>null));
+    else if(topic === 'cap') text = capText(await load('ask/capacity.json').catch(()=>null), await load('formosa_now.json').catch(()=>null), p, q);
     else if(topic === 'how') text = howText(await load('ask/road_seg.json').catch(()=>null));
     else if(topic === 'flood') text = floodText(await load('ask/flood.json').catch(()=>null), ((await load('formosa_now.json').catch(()=>null)) || {}).flood, p);
     else if(['supply', 'life', 'res'].includes(topic)) text = supplyText(await load('ask/supply.json').catch(()=>({})), topic === 'supply' ? await load('ask/fac.json').catch(()=>({})) : {}, p, topic, topic === 'life' ? (await load('road_curve.json').catch(()=>({}))).town : null);

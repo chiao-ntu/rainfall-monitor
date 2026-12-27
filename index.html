@@ -873,6 +873,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       </div>
       <div class="sec-body" id="body-road" style="display:none"></div>
     </div>
+    <div class="sec" id="sec-cap">
+      <div class="sec-h" onclick="toggleSec('cap'); drawCapacity()">
+        <span>整備量能</span><span class="sec-arrow" id="arrow-cap">▸</span>
+      </div>
+      <div class="sec-body" id="body-cap" style="display:none"></div>
+    </div>
     <div class="sec" id="sec-margin">
       <div class="sec-h" onclick="toggleSec('margin')">
         <span>警戒餘裕預測達標時間</span><span class="sec-arrow" id="arrow-margin">▸</span>
@@ -1409,7 +1415,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-27T09:00Z';
+const FORMOSA_BUILD = '2026-12-27T10:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -3275,6 +3281,110 @@ function renderRoadRisk(){
   _rr.layer = g.addTo(map);
   _renderOverlayLegend();
 }
+// ══════════════════════════════════════════════════════════
+//  整備量能（capacity.json，capacity.py 產生，依據見該檔開頭）：五項各自和標準比，看哪一項先撐不住
+//  顏色和圖示代表「哪一項」，不代表好壞；好壞看實心或空心：實心＝低於標準、空心＝要確認、問號＝沒有資料
+const CP_IT = {
+  shelter:['避難收容量能', '#f08c00', '<path d="M12 3 2.5 11h2.700v9.500h5.300v-6h3v6h5.300V11h2.700z"/>'],
+  care:['脆弱族群後送', '#a3124f', '<circle cx="9.5" cy="4" r="2.2"/><path d="M8.4 7h2.400v4.200h5.400l2.6 6 2-.8.8 1.9-3.9 1.6-3-6.700H8.400z"/><path d="M7 10.600a6 6 0 1 0 7.9 8l-1.6-1.200A4 4 0 1 1 7 12.900z"/>'],
+  stock:['物資存量', '#7a5230', '<path d="M12 2.5 21.5 7v10.300L12 21.8 2.5 17.300V7zm0 2.200L6.3 7.3 12 10l5.7-2.700zM4.5 9.200v6.900l6.5 3.100v-7zm15 0L13 12.200v7l6.5-3.100z"/>'],
+  road:['對外交通', '#2b3540', '<path d="M8 3h2.600l-.3 4H7.200zM13.4 3H16l.8 4h-3.100zM6.8 9h3.300l-.3 5H5.800zM13.9 9h3.300l1 5h-4zM5.4 16h4.200L9.3 21H4.400zM14.4 16h4.200l1 5h-4.900z"/>'],
+  life:['基礎維生設施', '#2b7fd9', '<path d="M7.5 3.500S3 9.3 3 12.300a4.5 4.5 0 0 0 9 0c0-3-4.5-8.8-4.5-8.800zM17.5 7l-5 8h3.300l-1.3 6.5 6-9h-3.500l2-5.500z"/>'],
+};
+const CP_K = Object.keys(CP_IT), CP_LV = {0:'達到標準', 1:'要確認', 2:'低於標準', 9:'沒有資料'};
+const CP_SC = [['f', '未來 3 天強降雨時'], [1, '24 小時 200 毫米'], [2, '24 小時 350 毫米'], [3, '24 小時 500 毫米'], [4, '24 小時 650 毫米']];
+const _cp = {on:false, sc:3, data:null, layer:null, z:null};
+//  要看第幾種情境：依預報時由後端決定（formosa_now.json 的 cap），預報到不了的回 -1
+const _cpIdx = k=>{ if(_cp.sc !== 'f') return _cp.sc; const N = window.FORMOSA_NOW, v = N && N.cap && N.cap[k]; return v == null ? -1 : v; };
+//  → [收容, 後送, 物資, 交通, 維生] 的級別
+const _cpSt = k=>{ const e = _cp.data && _cp.data.t[k], i = _cpIdx(k); return !e ? [9, 9, 9, 9, 9] : i < 0 ? [0, 0, 0, 0, 0] : [...e.s[i]].map(Number); };
+const _cpN = v=>(v >= 100 ? Math.round(v / 10) * 10 : v).toLocaleString();
+const _cpBadge = (k, lv, d = 24)=>{ const ic = CP_IT[k][2], c = lv ? CP_IT[k][1] : '#93a4b3', solid = lv === 2;      // 達到標準的用灰色，不搶眼
+  return `<svg width="${d}" height="${d}" viewBox="0 0 32 32" style="flex:none;display:block" aria-label="${CP_IT[k][0]}：${CP_LV[lv]}"><circle cx="16" cy="16" r="14.5" fill="${solid ? c : '#fff'}" stroke="${solid ? '#fff' : c}" stroke-width="${lv === 9 ? 1.8 : solid ? 2 : lv ? 2.8 : 1.2}"${lv === 9 ? ' stroke-dasharray="3 3"' : ''}/>`
+    + (lv === 9 ? `<text x="16" y="21.5" text-anchor="middle" font-size="16" font-weight="700" fill="${c}">?</text>` : `<g transform="translate(5.5,5.5) scale(.875)" fill="${solid ? '#fff' : c}">${ic}</g>`) + '</svg>'; };
+//  每一項代表的實際結果
+function _cpTxt(k, tw){
+  const e = _cp.data.t[tw] || {s:[]}, i = _cpIdx(tw), lv = _cpSt(tw)[CP_K.indexOf(k)];
+  if(i < 0) return '未來 3 天的雨量不需要撤離';
+  if(k === 'shelter'){
+    if(lv === 9) return e.need ? '收容所沒寫適用哪種災害，無法判斷' : '沒有收容所資料';
+    if(!e.need || !e.need[i][1]) return '這個雨量下不需要撤離';
+    const [a, b] = e.need[i]; return `估計 ${_cpN(a)}${a === b ? '' : `–${_cpN(b)}`} 人要收容，能用的收容所收得下 ${_cpN(e.cap[i])} 人`;
+  }
+  if(k === 'care'){
+    const A = (e.ex || []).filter(x=>x[2][i]), no = A.filter(x=>x[3][i] === 0).length;
+    return !A.length ? '沒有機構或病患在影響範圍內' : `${A.length} 處受影響，${no ? no === A.length ? `都沒有安全的路到醫院，要在雨變大之前先走` : `其中 ${no} 處沒有安全的路到醫院，要在雨變大之前先走` : '都還有安全的路到醫院'}`;
+  }
+  if(k === 'stock'){
+    const q = e.stock; if(!q) return '沒有數量資料';
+    if(q.length < 3) return `沒有數量資料；易成孤島地區照標準要備 ${q[0].toLocaleString()} 人份（${q[1]} 天）`;
+    return `${q[2] < 1 ? '撐不到 1 天' : `可以撐 ${Math.floor(q[2])} 天`}（${q[3]}先用完），標準是 ${q[1]} 天`;
+  }
+  if(k === 'road') return !e.iso ? '沒有易成孤島地區' : `${e.iso[1].toLocaleString()} 人住在易成孤島地區，${e.iso[2] ? e.iso[2] === e.iso[1] ? '都沒有替代道路' : `其中 ${e.iso[2].toLocaleString()} 人沒有替代道路` : '都還有替代道路'}`;
+  const L = (e.life || [])[i] || []; return lv === 9 ? '沒有設施資料' : L.length ? `${L.slice(0, 3).map(x=>x.replace(/\(.?$/, '')).join('、')}${L.length > 3 ? `等 ${L.length} 處` : ''}會受影響` : '供水與變電設施都不受影響';
+}
+async function _cpLoad(){
+  if(_cp.data) return true;
+  try{ _cp.data = await _loadJsonOnce('capacity.json', '整備量能'); return true; }catch(e){ _setOverlayMsg('整備量能資料尚未部署：缺 capacity.json'); return false; }
+}
+async function _cpSet(v, sc){
+  _bindNewLayerMoves();
+  if(sc != null) _cp.sc = sc === 'f' ? 'f' : +sc;
+  if(v != null) _cp.on = v;
+  if(_cp.on && !await _cpLoad()) _cp.on = false;
+  renderCapacity(); drawCapacity(); _facBtnState();
+  document.querySelectorAll('.cp-sc').forEach(e=>{ e.value = String(_cp.sc); });
+}
+const _cpSel = ()=>`<select class="cp-sc" onclick="event.stopPropagation()" onchange="_cpSet(null, this.value)" style="font-size:11px;padding:2px 3px;background:#061220;color:#cfe4f5;border:1px solid #1a4060;border-radius:3px">${CP_SC.map(([k, v])=>`<option value="${k}"${String(_cp.sc) === String(k) ? ' selected' : ''}>${v}</option>`).join('')}</select>`;
+//  圖上要標的：低於標準、要確認、沒有資料；物資多半沒有數量，只在有易成孤島地區的地方標問號
+const _cpShow = k=>{ const e = _cp.data.t[k] || {}; return CP_K.map((q, n)=>[q, _cpSt(k)[n]]).filter(([q, v])=>v === 1 || v === 2 || v === 9 && (q !== 'stock' || e.iso)).sort((a, b)=>(b[1] % 9) - (a[1] % 9)); };
+function renderCapacity(){
+  if(_cp.layer){ map.removeLayer(_cp.layer); _cp.layer = null; }
+  if(_cp.on && _cp.data){
+    if(!map.getPane('cpPane')){ map.createPane('cpPane'); map.getPane('cpPane').style.zIndex = 640; map.on('zoomend', ()=>{ if(_cp.on && _cp.z !== map.getZoom() >= 10) renderCapacity(); }); }
+    const big = _cp.z = map.getZoom() >= 10, g = L.layerGroup();
+    TOWNSHIPS.forEach(t=>{
+      const k = t.county + t.township, S = _cpShow(k).filter(x=>big || x[1] === 2); if(!S.length || t.lat == null) return;
+      const w = big ? S.length * 25 : S.length * 9, h = big ? 26 : 10;
+      const html = big ? `<div style="display:flex;gap:1px;filter:drop-shadow(0 0 1px #0008)">${S.map(([q, v])=>_cpBadge(q, v)).join('')}</div>`
+        : `<div style="display:flex">${S.map(([q])=>`<span style="width:7px;height:7px;border-radius:50%;background:${CP_IT[q][1]};border:1px solid #fff;flex:none"></span>`).join('')}</div>`;
+      L.marker([t.lat, t.lng], {pane:'cpPane', keyboard:false, icon:L.divIcon({className:'', html, iconSize:[w, h], iconAnchor:[w / 2, h / 2]})})
+        .bindTooltip(()=>_cpTip(k), {direction:'top', className:'tr-tip', offset:[0, -h / 2]}).on('click', ()=>focusTownship(t.county, t.township)).addTo(g);
+    });
+    _cp.layer = g.addTo(map);
+  }
+  _renderOverlayLegend();
+}
+function _cpTip(k){
+  return `<b>${k}</b><div style="color:#64748b;margin-bottom:3px">${CP_SC.find(x=>x[0] === _cp.sc)[1]}</div>` + CP_K.map((q, n)=>[q, _cpSt(k)[n]]).filter(x=>x[1]).map(([q, v])=>
+    `<div style="display:flex;gap:6px;align-items:flex-start;margin:2px 0">${_cpBadge(q, v, 18)}<span><b>${CP_IT[q][0]}　${CP_LV[v]}</b><br>${_cpTxt(q, k)}</span></div>`).join('');
+}
+function _cpLegendHtml(){
+  if(!_cp.on || !_cp.data) return '';
+  const big = map.getZoom() >= 10, row = (a, b)=>`<div style="display:flex;align-items:center;gap:6px;margin:1px 0">${a}<span>${b}</span></div>`;
+  return `<div style="font-weight:700;margin-bottom:2px">整備量能</div><div style="color:#64748b;margin-bottom:2px">${CP_SC.find(x=>x[0] === _cp.sc)[1]}</div>` + CP_K.map(k=>row(_cpBadge(k, 2, 18), CP_IT[k][0])).join('')
+    + (big ? `<div style="display:flex;gap:8px;margin-top:3px">${[[2, '低於標準'], [1, '要確認'], [9, '沒有資料']].map(([v, t])=>`<span style="display:flex;align-items:center;gap:3px">${_cpBadge('shelter', v, 16)}${t}</span>`).join('')}</div>` : '<div style="margin-top:2px;color:#64748b">色點＝低於標準；放大後顯示圖示與其他狀態</div>');
+}
+async function drawCapacity(){
+  const el = document.getElementById('body-cap'); if(!el || !secOpen.cap || !await _cpLoad()) return;
+  const c = selected ? selected.county : _pickedCounty || '', tw = selected ? selected.county + selected.township : '';
+  let h = `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:11px;color:#8ab0cc">情境 ${_cpSel()}<label style="margin-left:auto;display:flex;gap:3px;align-items:center;cursor:pointer"><input type="checkbox"${_cp.on ? ' checked' : ''} onchange="_cpSet(this.checked)">顯示在地圖</label></div>`;
+  const row = (k, lv, t, sub)=>`<div style="display:flex;gap:8px;padding:4px 0;border-top:1px solid #12324a;font-size:12px">${_cpBadge(k, lv)}<div style="min-width:0"><div><b>${CP_IT[k][0]}</b><span style="color:${lv === 2 ? '#ffd9a0' : '#8ab0cc'}">　${t}</span></div><div style="color:#a9c2d6;line-height:1.5">${sub}</div></div></div>`;
+  if(tw){
+    const S = _cpSt(tw), e = _cp.data.t[tw] || {}, i = _cpIdx(tw);
+    h += CP_K.map((k, n)=>row(k, S[n], CP_LV[S[n]], _cpTxt(k, tw))).join('');
+    const A = i < 0 ? [] : (e.ex || []).filter(x=>x[2][i]);
+    if(A.length) h += `<div style="font-size:11px;color:#8ab0cc;margin:7px 0 2px;border-top:1px solid #12324a;padding-top:5px">受影響的機構與有病患的易成孤島地區，到最近醫院的路</div>` + A.map(x=>{
+      const v = x[3][i], n0 = x[4]; return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;padding:1px 0"><span>${x[0].replace(tw, '')}${x[5] ? `（病患 ${x[5]} 人）` : ''}</span><span style="white-space:nowrap;color:${v ? '#cfe4f5' : '#ffd9a0'}">${v < 0 ? '離道路太遠，算不出來' : !v ? '沒有安全的路' : n0 != null && v > n0 + 1 ? `改走別條路 ${Math.round(v)} 公里` : `${v < 1 ? '1 公里內' : `${Math.round(v)} 公里`}`}</span></div>`; }).join('');
+    const q = e.stock; if(q && q.length > 2) h += `<div style="font-size:10px;color:#5a7a95;margin-top:5px">物資：${q[5]}（${q[4].replace(/^(\d+)-0?(\d+)-0?(\d+)$/, '$1 年 $2 月 $3 日')}），食物 ${q[6].toLocaleString()} 人份、水 ${q[7].toLocaleString()} 公升</div>`;
+  }else{
+    const K = Object.keys(_cp.data.t).filter(k=>!c || k.startsWith(c));
+    h += CP_K.map((k, n)=>{ const at = v=>K.filter(x=>_cpSt(x)[n] === v), lo = at(2), un = at(9).length, m = at(1).length;
+      return row(k, lo.length ? 2 : m ? 1 : un === K.length ? 9 : 0, lo.length ? `${lo.length} 個鄉鎮市區低於標準` : '沒有低於標準的', `${lo.length ? lo.slice(0, 8).map(x=>`<a href="javascript:void 0" style="color:#7ec8ff;text-decoration:none" onclick="focusTownship('${x.slice(0, 3)}','${x.slice(3)}')">${c ? x.slice(3) : x}</a>`).join('、') + (lo.length > 8 ? '…' : '') + '<br>' : ''}<span style="color:#6f8ca3">要確認 ${m} 個${un ? `，沒有資料 ${un} 個` : ''}</span>`); }).join('');
+  }
+  el.innerHTML = h + '<div style="font-size:10px;color:#5a7a95;margin-top:6px;line-height:1.5">五項各看各的，不加總：水不夠，食物再多也撐不住。收容人數依歷年颱風的收容比例推估；物資日數以衛福部與縣市規定較嚴的為準。</div>';
+}
+
 //  道路災害潛勢的說法：過去颱風同樣雨量的日子，有通報的鄉鎮市區比例（下緣、上緣，%）→ 幾成
 const _roadOdds = (a, b)=>b < 10 ? '很少' : a >= 90 ? '九成以上' : Math.round(a / 10) === Math.round(b / 10) || b - a < 5 ? `約${'零一二三四五六七八九十'[Math.max(1, Math.round((a + b) / 20))]}成` : a < 10 ? `${'零一二三四五六七八九十'[Math.round(b / 10)]}成以下` : `${'零一二三四五六七八九十'[Math.round(a / 10)]}到${'零一二三四五六七八九十'[Math.round(b / 10)]}成`;
 async function drawRoadWarn(){
@@ -3642,11 +3752,11 @@ function _facHas(k){
 function _facIsOn(k){
   return k === 'rainstn' ? !!_stnLayerOn : k === 'shelter' ? !!_shelterOn : !!_fac.on[k];
 }
-function _facAnyOn(){ return FAC_ITEMS.some(([k])=>_facIsOn(k)); }
+function _facAnyOn(){ return _cp.on || FAC_ITEMS.some(([k])=>_facIsOn(k)); }
 const SCHOOL_POLY_ZOOM = 14;
 let _fac = {on:{}, school:null, data:null, poly:null, pt:null, bounds:null};
 function _facMenuHtml(){
-  return FAC_GROUPS.map(([g, items])=>`<div style="color:#8a9aaa;font-size:10px;margin:4px 0 1px">${g}</div>`
+  return `<div style="color:#8a9aaa;font-size:10px;margin:0 0 1px">整備量能</div><label class="dd-it"><input type="checkbox"${_cp.on ? ' checked' : ''} onchange="_cpSet(this.checked)">各鄉鎮市區哪一項先撐不住</label><div style="padding:0 2px 3px 20px">${_cpSel()}</div>` + FAC_GROUPS.map(([g, items])=>`<div style="color:#8a9aaa;font-size:10px;margin:4px 0 1px">${g}</div>`
     + items.map(([k, v])=>{
       const has = _facHas(k), n = _fac.data && _fac.data[k];           // 還沒有資料的項目直接寫明，不讓人勾了沒反應
       return `<label class="dd-it"${has || !_fac.data ? '' : ' style="opacity:.45"'}><input type="checkbox" ${has ? _facIsOn(k) ? 'checked' : '' : 'disabled'}
@@ -3692,9 +3802,9 @@ const _zoneTxt = z=>`位於${z.some(x=>/LL/.test(x)) ? '大規模崩塌' : '土�
 //  聯外路線：往最近醫院至少要經過幾處影響範圍，以及這幾處所在鄉鎮市區未來 72 小時的 ETR2% 預估
 const SELF_NAME = {stock:'物資存放點', super:'超市', cvs:'便利商店', hw:'五金行', fuel:'加油站', res:'有發電機的單位'};
 const _selfTxt = x=>!Object.values(x).some(Boolean) ? '走不到超商、超市、五金行或加油站，只能靠聚落事先存放的物資' : '還走得到的：' + Object.entries(SELF_NAME).filter(([k])=>k in x).map(([k, n])=>`${n} ${x[k]}`).join('、');
-//  物資一律用「幾人份」：1 人份＝1 個人 1 餐，一天 3 餐；每天食物 2,100 大卡、水 7.5 公升（Sphere 最低標準），所以 1 人份是 700 大卡、2.5 公升。易成孤島地區依衛福部標準（112-11-23 修正）備足人口 × 3 餐 × 10 天
+//  物資一律用「幾人份」：1 人份＝1 個人 1 餐，一天 3 餐；每天食物 2,100 大卡、水 7.5 公升（Sphere 最低標準），所以 1 人份是 700 大卡、2.5 公升。易成孤島地區依衛福部標準（112-11-23 修正）備足人口 × 3 餐 × 天數，縣市訂得比較嚴時從嚴（capacity.py 的 days）；數字由後端算好放在 f.need
 const RATION = '<div style="color:#8a9aaa;font-size:10px">1 人份＝1 個人 1 餐，一天 3 餐：食物 700 大卡、水 2.5 公升</div>';
-const _needTxt = pop=>pop ? `食物、水各 ${(pop * 30).toLocaleString()} 人份` : '';
+const _needTxt = f=>f.need ? `食物、水各 ${f.need[0].toLocaleString()} 人份（${f.need[1]} 天）` : '';
 function _outTxt(f){
   if(f.out == null) return '';
   const T = new Map();
@@ -3735,7 +3845,7 @@ function _facTip(k, f){
   }
   const zone = (f.z ? `<div style="color:#c2410c;font-weight:600">${_zoneTxt(f.z)}</div>` : '') + (f.fl ? `<div style="color:#1a57ab;font-weight:600">淹水潛勢：${_flTxt(f.fl)}</div>` : '');
   if(k === 'iso') return h + zone + _facRow('位置', f.tw) + _facRow('人口', `${f.hh ?? '—'} 戶、${f.pop ?? '—'} 人（65 歲以上 ${f.p65 ?? '—'} 人${f.sick ? `、需緊急就醫 ${f.sick} 人` : ''}）`)
-    + _facRow('可能成因', (f.why || []).join('、')) + _facRow('曾發生災例', f.hist ? '是' : '否') + _facRow('步行到公所', f.walk ? `約 ${f.walk} 小時` : '') + _facRow('應備物資', _needTxt(f.pop)) + _outTxt(f) + (f.pop ? RATION : '');
+    + _facRow('可能成因', (f.why || []).join('、')) + _facRow('曾發生災例', f.hist ? '是' : '否') + _facRow('步行到公所', f.walk ? `約 ${f.walk} 小時` : '') + _facRow('應備物資', _needTxt(f)) + _outTxt(f) + (f.pop ? RATION : '');
   if(k === 'tribe') return h + zone + _facRow('族別', f.lv) + _facRow('位置', f.tw + (f.v || '')) + _outTxt(f);
   if(k === 'stock') return h + zone + _facRow('位置', f.tw) + _facRow('資料來源', '嘉義縣政府，114 年');
   if(k === 'res') return h + _facRow('位置', f.tw) + f.q.map((v, i)=>v ? _facRow(RES_NAME[i], v.toLocaleString()) : '').join('') + _facRow('登記年份', f.yr) + _facRow('資料來源', '消防署救災資源資料庫');
@@ -3982,7 +4092,7 @@ function _renderOverlayLegend(){
       + ((_shelterData.features || []).some(f=>f.properties.z) ? `<div>${dot('#ff7a5c')}位於坡地災害影響範圍內</div>` : ''));
   }
   //  2026-11-08 新增圖層的圖例
-  [_hazLegendHtml(), _ar6LegendHtml(), _transLegendHtml(), _rrLegendHtml(), _facLegendHtml()].forEach(h=>{
+  [_hazLegendHtml(), _ar6LegendHtml(), _transLegendHtml(), _rrLegendHtml(), _cpLegendHtml(), _facLegendHtml()].forEach(h=>{
     if(h) parts.push((parts.length ? '<div style="height:6px"></div>' : '') + h);
   });
   el.innerHTML = parts.join('');
@@ -10358,6 +10468,7 @@ function updateInfo(t){
     // ★ 面板恆顯示（漏網的一處）：先前整個藏起來，裡面的餘裕圖與
     //   瀑布圖看起來就像「沒有即時更新」。
     try{ drawRoadWarn(); }catch(e){ console.warn('道路預警失敗', e); }
+    try{ drawCapacity(); }catch(e){ console.warn('整備量能失敗', e); }
     try{ drawEtrWaterfall(t); }catch(e){ console.warn('ETR2 瀑布圖失敗', e); }
 
     // 各鄉鎮分布：全臺或指定縣市都要顯示
