@@ -5,10 +5,10 @@
 var AskFormosa = (function(){
   'use strict';
   const DAY = '日一二三四五六', norm = s=>String(s || '').replace(/台/g, '臺').replace(/[０-９]/g, c=>String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/[\s　,，。？?！!、~～]/g, '');
-  const TOPIC = [['cap', /撐[得不]住|整備量能|量能|後送|低於標準|替代道路|(收容所|收容|物資|存糧|糧食|食物).{0,5}(夠不夠|夠嗎|足夠|不夠|不足|夠用|收得下)|(夠不夠|不夠).{0,4}(收容|住)|哪(一)?項.{0,4}(問題|不足|不夠)|維生設施/], ['how', /(機率|級別|等級|順序|一成|[四七]成).{0,14}(怎麼|標準|依據|評估|意思|定義|[訂算])|(怎麼|如何).{0,4}(評估|判斷|[算訂分排]).{0,10}(機率|落石|坍方|級|路段|順序)/], ['care', /長照|護理之家|安養|養護|老人|身障|身心障礙|教養院|育幼|兒少|社福/], ['iso', /孤島|聯外|對外道路|出得去|出不去|路.{0,4}(中斷|會斷|斷掉)|部落/], ['hosp', /醫院|急診|就醫/], ['heli', /直升機|起降/],
+  const TOPIC = [['d3', /3\s*[DdＤ]|３Ｄ|立體|[幾多]少?棟|棟數/], ['cap', /撐[得不]住|整備量能|量能|後送|低於標準|替代道路|(收容所|收容|物資|存糧|糧食|食物).{0,5}(夠不夠|夠嗎|足夠|不夠|不足|夠用|收得下)|(夠不夠|不夠).{0,4}(收容|住)|哪(一)?項.{0,4}(問題|不足|不夠)|維生設施/], ['how', /(機率|級別|等級|順序|一成|[四七]成).{0,14}(怎麼|標準|依據|評估|意思|定義|[訂算])|(怎麼|如何).{0,4}(評估|判斷|[算訂分排]).{0,10}(機率|落石|坍方|級|路段|順序)/], ['care', /長照|護理之家|安養|養護|老人|身障|身心障礙|教養院|育幼|兒少|社福/], ['iso', /孤島|聯外|對外道路|出得去|出不去|路.{0,4}(中斷|會斷|斷掉)|部落/], ['hosp', /醫院|急診|就醫/], ['heli', /直升機|起降/],
     ['shelter', /收容|避難(?!小屋)|躲|安置/], ['road', /封路|道路|公路|省道|縣道|路況|坍方|落石|搶通|通行|[哪那這山](條|些|段)?路(?!徑)|路(?!徑).{0,3}(封|走|過得|能開|注意|小心|留意|危險|出事)|(的|條|段)路$|臺\d+(臨\d+)?[甲乙丙丁]?線/],
     ['flood', /淹水|積水|淹[多到大]|[會水]淹|淹得|淹掉/], ['res', /發電機|抽水機|衛星電話|挖土機|怪手|沙包|砂包|淨水設備|機具|救災資源/], ['supply', /物資|超商|便利商店|超市|量販|賣場|五金|糧食|存糧|泡麵|補給|幾天份|人份|存量|買(得到|東西|水|吃)/], ['life', /台電|臺電|停電|供電|電力公司|自來水|停水|瓦斯|天然氣|停氣|電信|通訊|訊號|基地[台臺]|服務(據點|所)/], ['margin', /餘裕|餘量|達標|(離|距|差).{0,8}(警戒|達標)|警戒.{0,6}(還差|差多少|差幾|多久|多遠|距離)|(快|接近|逼近|多久|何時|什麼時候).{0,8}警戒|(還|再)(能|可以|要|會)?再?(下|累積)多少.{0,8}(警戒|才)/], ['risk', /風險|危險|脆弱|優先|哪些村|哪個村|保全/], ['alert', /土石流|警戒|崩塌|ETR|坡地|疏散|撤離|大崩/i], ['ty', /颱風|熱帶性低氣壓/],
-    ['warn', /特報|警報/], ['wave', /浪/], ['temp', /氣溫|溫度|幾度|冷|熱(?!帶)/], ['wind', /風(?!險)/], ['obs', /(現在|目前|剛|已經|今天到現在|觀測|實測|累積到).*雨|雨.*(排行|最大|最多|哪裡大)|哪裡.*雨/], ['rain', /雨|天氣|毫米|mm/i]];
+    ['now3', /(未來|接下來|往後|這)[^天日週周]{0,3}([一二兩三幾1-3])個?(小時|鐘頭)|等一下|等下|待會|短時|水氣|剖面|(雨|下)[^天日]{0,4}(什麼時候|何時|多久|幾點).{0,3}停|快(要)?下雨/], ['warn', /特報|警報/], ['wave', /浪/], ['temp', /氣溫|溫度|幾度|冷|熱(?!帶)/], ['wind', /風(?!險)/], ['obs', /(現在|目前|剛|已經|今天到現在|觀測|實測|累積到).*雨|雨.*(排行|最大|最多|哪裡大)|哪裡.*雨/], ['rain', /雨|天氣|毫米|mm/i]];
   const CN = {一:1, 二:2, 兩:2, 三:3, 四:4, 五:5, 六:6, 七:7, 八:8, 九:9, 十:10};
   const short = t=>t.length > 2 ? t.slice(0, -1) : t;
   const addDay = (d, n)=>{ const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x; };
@@ -299,6 +299,35 @@ var AskFormosa = (function(){
   }
   //  整備量能（ask/capacity.json，capacity.py 產生）：五項各自和標準比；sc＝0 只有坡地災害、1–4 為 24 小時 200、350、500、650 毫米、'f' 依預報
   const CPN = ['避難收容量能', '脆弱族群後送', '物資存量', '對外交通', '基礎維生設施'];
+  //  短時降雨與水氣（nowcast.py、vapor.py 每 10 分鐘更新，放在 live 分支）
+  const LIVE = 'https://raw.githubusercontent.com/chiao-ntu/rainfall-monitor/live/now/meta.json';
+  function nowText(M, p, q, ms){
+    const r = M && M.radar, V = M && M.vapor;
+    if(/水氣|剖面/.test(q)){
+      if(!V || !V.step) return '水氣通量的資料我現在還沒有，晚一點再問我一次。';
+      const m = V.step.reduce((a, b)=>b[1] > a[1] ? b : a), v = Math.round(m[1] / 10) * 10, k = m[0];
+      return `氣象署 WRF 預報，臺灣上空的整層水氣通量最大約 ${v} kg/(m·s)，在 ${+k.slice(4, 6)}/${+k.slice(6, 8)} ${k.slice(8, 10)} 時前後，${v >= 750 ? '算強，山區容易有持續性的大雨' : v >= 250 ? '有明顯的水氣進來' : '水氣不多'}。\n按「短時監測」選「水氣通量」，可以在地圖上拉一條線看剖面。`;
+    }
+    if(!r) return '短時降雨的資料我現在還沒有，晚一點再問我一次。';
+    const t0 = Date.parse(r.t), old = (ms - t0) / 6e4, hm = d=>new Date(d + 288e5).toISOString().slice(11, 16), rg = ([a, b])=>b < 1 ? '沒有明顯降雨' : Math.round(a) >= Math.round(b) ? `約 ${Math.round(b)} 毫米` : a < 1 ? `最多 ${Math.round(b)} 毫米` : `${Math.round(a)} 到 ${Math.round(b)} 毫米`;
+    if(old > 60) return `雷達資料停在 ${hm(t0)}，我沒辦法判斷接下來的雨，請先看氣象署的雷達。`;
+    if(!r.fc) return r.warm ? '雷達資料剛開始累積，大約半小時後才能推估。' : `${hm(t0)} 的雷達看起來，全臺沒有明顯降雨。`;
+    const line = v=>v.map((x, i)=>`到 ${hm(t0 + (i + 1) * 36e5)}：${rg(x)}`).join('\n'), end = '\n前面是平均，後面是可能最大。第 3 小時比較不準，新長出來的對流也推估不到。';
+    if(p && p.t){ const v = r.towns[name(p)]; return v ? `${nick(p)}未來 3 小時，每小時的雨量：\n${line(v)}${end}` : `${hm(t0)} 的雷達看起來，${nick(p)}未來 3 小時沒有明顯降雨。`; }
+    const K = Object.entries(r.towns).filter(([k])=>!p || k.startsWith(p.c)).map(([k, v])=>[k, Math.max(...v.map(x=>x[1])), v]).filter(x=>x[1] >= 1).sort((a, b)=>b[1] - a[1]).slice(0, 5);
+    return K.length ? `${p ? nick(p) : '全臺'}未來 3 小時雨最大的地方（1 小時可能最大）：\n${K.map(([k, m, v])=>`${p ? k.slice(3) : k} ${Math.round(m)} 毫米（${hm(t0 + (v.findIndex(x=>x[1] === m) + 1) * 36e5)} 前）`).join('\n')}\n第 3 小時比較不準，新長出來的對流也推估不到。` : `${hm(t0)} 的雷達看起來，${p ? nick(p) : '全臺'}未來 3 小時沒有明顯降雨。`;
+  }
+  //  各雨量會淹到幾棟建物（bld/town.json，bld_pack.py）
+  function d3Text(B, p){
+    if(!B || !B.t) return '建物資料我現在讀不到，等一下再問我一次。';
+    const K = Object.keys(B.t).filter(k=>!p || k.startsWith(p.c + (p.t || ''))), at = m=>B.step.indexOf(m), n = (k, m)=>B.t[k][1][at(m)].reduce((a, b)=>a + b, 0), all = f=>K.reduce((a, k)=>a + f(B.t[k]), 0), N = v=>v.toLocaleString();
+    if(!K.length) return '這裡沒有建物資料。';
+    const L = [200, 350, 500, 650].map(m=>[m, K.reduce((a, k)=>a + n(k, m), 0)]), z = all(v=>v[3][0]), y = all(v=>v[3][1]);
+    let s = `${p ? nick(p) : '全臺'}有 ${N(all(v=>v[0]))} 棟建物。24 小時雨量不同，周圍會淹到 30 公分以上的有：\n${L.map(([m, v])=>`${m} 毫米：${N(v)} 棟`).join('\n')}`;
+    if(K.length > 1) s += `\n500 毫米時最多的是${K.map(k=>[k, n(k, 500)]).filter(x=>x[1]).sort((a, b)=>b[1] - a[1]).slice(0, 5).map(([k, v])=>`${p ? k.slice(3) : k} ${N(v)} 棟`).join('、')}。`;
+    if(z || y) s += `\n在${[z ? `土石流影響範圍內的有 ${N(z)} 棟` : '', y ? `大規模崩塌影響範圍內的有 ${N(y)} 棟` : ''].filter(Boolean).join('，')}。`;
+    return s + '\n按「看 3D」可以直接看水淹到建物哪裡。';
+  }
   const capHow = C=>[`五項各看各的，不加總，因為一項不足不能靠別項補：水不夠，便當再多也沒用。英國的 NEWS2 病況評分也是這樣，單一項目嚴重就要處理。`,
     `收容：能用的收容所收得下多少人，對上要收容的人數。會去收容所的比例用 NCDR 整理的 37 場颱風豪雨，土石流三到五成、水災六到七成。`,
     `後送：受影響的機構有沒有路可以避開坡災影響範圍、也不經過淹水 30 公分以上的地方（Pregnolato 等人 2017）。`,
@@ -411,6 +440,8 @@ var AskFormosa = (function(){
     else if(topic === 'road') text = roadText(b, p, q, ((await load('formosa_now.json').catch(()=>null)) || {}).road, ms, await load('ask/road_seg.json').catch(()=>null));
     else if(topic === 'cap') text = capText(await load('ask/capacity.json').catch(()=>null), await load('formosa_now.json').catch(()=>null), p, q);
     else if(topic === 'how') text = howText(await load('ask/road_seg.json').catch(()=>null));
+    else if(topic === 'now3') text = nowText(await load(LIVE).catch(()=>null), p, q, ms);
+    else if(topic === 'd3') text = d3Text(await load('bld/town.json').catch(()=>null), p);
     else if(topic === 'flood') text = floodText(await load('ask/flood.json').catch(()=>null), ((await load('formosa_now.json').catch(()=>null)) || {}).flood, p);
     else if(['supply', 'life', 'res'].includes(topic)) text = supplyText(await load('ask/supply.json').catch(()=>({})), topic === 'supply' ? await load('ask/fac.json').catch(()=>({})) : {}, p, topic, topic === 'life' ? (await load('road_curve.json').catch(()=>({}))).town : null);
     else if(topic === 'iso') text = isoText(b, await load('ask/fac.json').catch(()=>({})), p);

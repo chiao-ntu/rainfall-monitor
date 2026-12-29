@@ -73,6 +73,16 @@ const L = (c, t)=>({c, t});
       r = await Q4('整備量能怎麼算'); ok(/不加總/.test(r.text) && /嘉義縣 14 天/.test(r.text) && /NCDR/.test(r.text), r.text);
       r = await Q4('南投縣這幾天收容夠不夠'); ok(/還不需要撤離/.test(r.text), r.text);
       ok((await Q4('大同鄉收容所在哪')).topic === 'shelter', '找收容所不受影響'); }
+    { const bt = JSON.parse(fs.readFileSync('bld/town.json', 'utf8')), rd = (o = {})=>({radar:{t:'2026-09-01T08:00:00+08:00', fc:18, towns:{'嘉義縣民雄鄉':[[2, 5], [10, 32], [0, .4]], '嘉義縣竹崎鄉':[[20, 45], [1, 2], [0, 0]], '屏東縣霧臺鄉':[[30, 60], [40, 80], [10, 30]]}, ...o}, vapor:{step:[['2026090114', 640, 20], ['2026090120', 1240, 60]]}});
+      const Q5 = (q, m = rd(), now = '2026-09-01T08:12')=>A.ask(q, async f=>f === 'bld/town.json' ? bt : /live\/now\/meta/.test(f) ? m : L(f), null, now);
+      for(const q of ['民雄未來3小時會下雨嗎', '等一下會下雨嗎', '竹崎的雨什麼時候停', '水氣通量多少']) ok((await Q5(q)).topic === 'now3', q);
+      r = await Q5('民雄未來三小時雨量'); ok(/到 09:00：2 到 5 毫米/.test(r.text) && /到 10:00：10 到 32 毫米/.test(r.text) && /到 11:00：沒有明顯降雨/.test(r.text), r.text);
+      r = await Q5('等一下哪裡會下大雨'); ok(/屏東縣霧臺鄉 80 毫米（10:00 前）/.test(r.text) && /竹崎鄉 45/.test(r.text), r.text);
+      r = await Q5('等一下會下雨嗎', rd(), '2026-09-01T09:30'); ok(/資料停在 08:00/.test(r.text), '雷達資料太舊時不硬答');
+      r = await Q5('等一下會下雨嗎', null); ok(/還沒有/.test(r.text), '還沒有即時資料時講清楚');
+      r = await Q5('水氣通量多少'); ok(/1240 kg/.test(r.text) && /算強/.test(r.text), r.text);
+      r = await Q5('民雄鄉3D'); ok(r.topic === 'd3' && /500 毫米：1,040 棟/.test(r.text), r.text); ok((await Q5('嘉義縣有幾棟會淹')).topic === 'd3', '問幾棟');
+      for(const [q, t] of [['未來三天會下雨嗎', 'rain'], ['明天民雄會下雨嗎', 'rain'], ['民雄會淹水嗎', 'flood']]) ok((await Q5(q)).topic === t, `${q} 仍是 ${t}`); }
     r = await Q3('台20線落石'); ok(r.topic === 'road' && r.text.includes('臺東縣：9/1 一成以下、9/2 七成以上、9/3 四到七成') && r.text.includes('第 1　臺20線 155–160 公里（臺東縣海端鄉）') && r.text.includes('臺20線 155–160 公里（臺東縣海端鄉）：40 天') && !r.text.includes('臺8線'), r.text);
     r = await Q3('台8線'); ok(r.text.includes('臺中市省道傳出較嚴重落石坍方的機率都在一成以下') && !r.text.includes('路段順序'), r.text);
     for(const q of ['機率是怎麼算的', '落石的級別標準是什麼', '路段順序怎麼排', '七成的依據']) ok((await Q3(q)).topic === 'how', q);

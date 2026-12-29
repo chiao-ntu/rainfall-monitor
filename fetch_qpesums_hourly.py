@@ -7,7 +7,7 @@
 （原 QPESUMS 觀測補值 O-A0038 已於 2026-07 停用：CWA 該 dataid 改回傳溫度圖，
   opendata 未提供校正後 QPE 雨量網格；無測站鄉鎮改以雨量站聚合＋模式為準。）
 """
-import os, json, requests, time, re
+import os, json, requests, subprocess, sys, time, re
 from datetime import datetime, timezone, timedelta
 
 CWA_API_KEY  = os.environ.get('CWA_API_KEY', '')
@@ -948,6 +948,11 @@ def write_formosa_now(now_tpe, out_file='formosa_now.json'):
         print(f"    淹水潛勢：{len(r['flood'])} 個鄉鎮市區達到模擬情境")
     except Exception as e:
         print(f"    淹水潛勢略過：{type(e).__name__} {str(e)[:120]}")
+    try:                                         # 3D 災害情境：過去 24 小時累積雨量的預報曲線
+        import flood_pack
+        r['r24'] = flood_pack.curve(data, now_tpe.replace(tzinfo=None))
+    except Exception as e:
+        print(f"    3D 雨量曲線略過：{type(e).__name__} {str(e)[:120]}")
     try:                                         # 整備量能：未來 3 天強降雨時要看哪一種情境（capacity.json）
         import capacity
         r['cap'] = capacity.gate(data, r.get('flood') or {}, read('flood/town.json'))
@@ -1030,6 +1035,13 @@ def main():
         write_typhoon_now(now)
     except Exception as e:
         print(f"    颱風更新失敗（不影響其他資料）：{e}")
+
+    # ── 短時降雨外延、衛星雲頂溫度、水氣通量 → live 分支（不進主分支的歷史）；獨立執行，失敗或逾時都不影響上面的資料 ──
+    print("短時監測...", flush=True)
+    try:
+        subprocess.run([sys.executable, 'nowcast.py'], timeout=330)
+    except Exception as e:
+        print(f"    短時監測失敗（不影響其他資料）：{type(e).__name__}")
 
 
 if __name__ == '__main__':

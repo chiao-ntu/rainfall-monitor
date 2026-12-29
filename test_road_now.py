@@ -144,7 +144,9 @@ ok(abs(a - (.3 * b + .4 * c + .3 * d)) <= 1, f'弱降雨、預報、強降雨以
 import road_learn as RL
 ok(RL.CUT == (.1, .4, .7) and abs(sum(RL.W3) - 1) < 1e-9 and G_['cut'] == [.1, .4, .7], '機率區間切點')
 ok([c[1] for c in G_['cal']] == sorted(c[1] for c in G_['cal']) and [c[3] for c in G_['cal']] == sorted(c[3] for c in G_['cal']) and G_['cal'][3][1] >= 50 and G_['bss'] > .05 and G_['top'] > 45, f"沒參與訓練的年份：各區間實際 % {[c[1] for c in G_['cal']]}、因雨封路 % {[c[3] for c in G_['cal']]}、Brier 技術得分 {G_['bss']}、前四分之一占 {G_['top']}%")
-ok(all(a[2] >= .8 and a[3] >= a[2] - .02 for a in RS['check']) and sum(a[5] - a[4] for a in RS['check']) > .05, f"加入歷史後的分辨力 {RS['check']}")
+# 測站雨量由排程逐年補齊，驗證年份會愈來愈多，所以不寫死「每年都要 0.8」：各年 0.7 以上（Hosmer & Lemeshow 2000 的可接受），依災情數加權的平均 0.8 以上（優良）
+AW = sum(a[1] * a[2] for a in RS['check']) / sum(a[1] for a in RS['check'])
+ok(AW >= .8 and all(a[2] >= .7 and a[3] >= a[2] - .02 for a in RS['check']) and sum(a[5] - a[4] for a in RS['check']) > .05, f"加入歷史後的分辨力 {RS['check']}")
 C = B.rd('ask/road_seg.json')
 ok(C['asof'] == RS['asof'] and len(C['s']) == len(RS['seg']) and C['reg'] == G_ and all(s['k'][0] <= s['k'][1] and s['p'][0] and s['tw'] for s in RS['seg']), '網頁與對話的路段清單同一版')
 

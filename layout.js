@@ -170,13 +170,13 @@ body.ui2 #hdr .dd-btn{border-color:#2a4a66;color:#a8c8e0}
   const bLink = drop('u2LinkMenu', '外部資料', P, false);
 
   // ── 工具 ──
-  const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv'), ...(phone ? [bSwap] : [])]);
+  const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), $('b3dPage'), btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv'), ...(phone ? [bSwap] : [])]);
 
   // ── 第一列：看什麼 ──
   const base = drop('u2BaseMenu', '底圖', ['bHimawari', 'himaBand', 'bTerrain', 'bWindField', 'bDarkSea', 'bTownName', 'bBlurRender'].map($));
   const A = el('div', 'u2-row u2-a'), modes = el('div', 'bg'), lay = el('div', 'bg');
   ['bRain', 'bEtr', 'bRisk', 'bWarn', 'bWind', 'bWave', 'bTemp'].forEach(k=>$(k) && modes.appendChild($(k)));
-  ['bTyphoon', 'bMty', 'bAr6', 'bFac', 'bTrans'].forEach(k=>$(k) && lay.appendChild($(k)));
+  ['bShort', 'bTyphoon', 'bMty', 'bAr6', 'bFac', 'bTrans'].forEach(k=>$(k) && lay.appendChild($(k)));
   lay.appendChild(base);
   A.append($('countyPick'), modes, el('span', 'u2-sep'), lay);
 

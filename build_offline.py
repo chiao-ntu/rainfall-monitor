@@ -124,8 +124,7 @@ window.__FORMOSA_BUILT__ = %s;
       window.__FORMOSA_BUILT__.built + '）　'
       + '此檔不會自動更新，僅供連線中斷時查閱；恢復連線後請改用線上版。';
     document.body.insertBefore(d, document.body.firstChild);
-    var vp = document.getElementById('bVerifyPage');      // 預報校驗是另一個網頁，單檔裡打不開
-    if(vp) vp.style.display = 'none';
+    ['bVerifyPage', 'b3dPage'].forEach(function(i){ var vp = document.getElementById(i); if(vp) vp.style.display = 'none'; });      // 預報校驗、3D 災害情境是另外的網頁，單檔裡打不開
   });
 })();
 </script>

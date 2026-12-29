@@ -148,7 +148,8 @@ def served(W, names):
 
 def stock(path=None, now=None):
     """物資存量補登檔 → {鄉鎮市區: (食物人份, 水公升, 資料日期, 來源)}；欄位見檔案第一列，# 開頭的列是說明
-    資料日期（民國年-月-日）超過兩年的不採用，當成沒有資料；同一個地方有好幾列時用最新的"""
+    資料日期（民國年-月-日；只知道年或月就寫到年或月，算那一年、那個月的最後一天）超過兩年的不採用，當成沒有資料；同一個地方有好幾列時用最新的"""
+    from calendar import monthrange
     from datetime import date
     out, now = {}, now or date.today()
     p = path or os.path.join(B.HERE, QTY)
@@ -157,8 +158,10 @@ def stock(path=None, now=None):
     with open(p, encoding='utf-8-sig', newline='') as f:
         for r in csv.DictReader(x for x in f if x.strip() and not x.startswith('#')):
             try:
-                y, m, d = (int(v) for v in r['資料日期'].strip().split('-'))
-                k, v = r['鄉鎮市區'].strip().replace('台', '臺'), (float(r['食物人份'].replace(',', '')), float(r['飲用水公升'].replace(',', '')), f'{y}-{m:02d}-{d:02d}', r['來源'].strip())
+                w = [int(v) for v in r['資料日期'].strip().split('-')]
+                y, m = w[0], w[1] if len(w) > 1 else 12
+                d = w[2] if len(w) > 2 else monthrange(y + 1911, m)[1]
+                k, v = r['鄉鎮市區'].strip().replace('台', '臺'), (float(r['食物人份'].replace(',', '')), float(r['飲用水公升'].replace(',', '')), '-'.join([str(y), *(f'{v:02d}' for v in w[1:])]), r['來源'].strip())
                 if (now - date(y + 1911, m, d)).days > OLD:
                     print(f'  {k}的物資資料是 {v[2]}，超過兩年，不採用')
                 elif k not in out or v[2] > out[k][2]:

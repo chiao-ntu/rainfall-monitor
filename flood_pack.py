@@ -227,6 +227,27 @@ def now(data, FT, t):
     return out
 
 
+def curve(data, t):
+    """3D 災害情境（bld3d.html）用：未來 3 天，過去 24 小時累積雨量（強降雨時）每 6 小時一格 → {'t0', 'max': {鄉鎮市區: 最大值}, 't': {最大值達 100 毫米的: 13 格}, 'e': {鄉鎮市區: [目前, 3 天內最高] 有效累積雨量}}"""
+    from datetime import date, timedelta
+    d0 = date.fromisoformat((data.get('base_time') or data['generated_at'])[:10])
+    k0 = max(0, (t.date() - d0).days * 4 + t.hour // 6)
+    t0 = f'{d0 + timedelta(days=(k0 + 1) // 4)}T{(k0 + 1) % 4 * 6:02d}:00:00+08:00'          # 第一格＝目前這一段結束的時間
+    out = {'t0': t0, 'max': {}, 't': {}, 'e': {}}
+    for w in data.get('townships') or []:
+        k, f = w['county'] + w['township'], w.get('qpf_hi') or w.get('qpf_blend') or []
+        v = [round(sum(x or 0 for x in f[max(0, i - 3):i + 1])) for i in range(k0, min(k0 + 13, len(f)))]
+        if v:
+            out['max'][k] = max(v)
+            if max(v) >= 100:
+                out['t'][k] = v
+        r, a = (w.get('etr_rng') or {}).get('72h'), w.get('alert_val')
+        if a and w.get('etr2') is not None:
+            hi = r[2] * a / 100 if r and len(r) > 2 and r[2] is not None else 0
+            out['e'][k] = [round(w['etr2']), round(max(w['etr2'], hi))]
+    return out
+
+
 def tag():
     """收容所與重要設施加上 fl＝24 小時 200、350、500、650 毫米時所在位置的淹水級別（四碼，0–5；取周圍約 25 公尺內最深，模擬把建築物挖掉的地方看的是門口道路），並寫 ask/flood.json 供對話使用"""
     import base_data as B
