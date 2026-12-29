@@ -1,46 +1,58 @@
-/* 短時監測（按「短時監測」才載入）：雷達降雨過去 1 小時到未來 3 小時、雲頂溫度與快速發展的雲、整層水氣通量、迎風坡抬升、水氣剖面
+/* 短時監測（按「短時監測」才載入）：雷達降雨過去 3 小時到未來 3 小時、雲頂溫度（臺灣周邊、西北太平洋；颱風接近時 2.5 分鐘一張）與快速發展的雲、整層水氣通量、迎風坡抬升、水氣剖面
    資料由 nowcast.py、vapor.py 產生，放在 live 分支的 now/，每 10 分鐘更新；前端只負責把成品畫出來。 */
 (function(){
 'use strict';
 const LIVE = (()=>{ const h = location.hostname, m = /^([\w-]+)\.github\.io$/.exec(h), r = location.pathname.split('/')[1]; return window.FORMOSA_LIVE || (m && r ? `https://raw.githubusercontent.com/${m[1]}/${r}/live/now/` : 'https://raw.githubusercontent.com/chiao-ntu/rainfall-monitor/live/now/'); })();
 const T8 = s=>new Date(Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10) - 8, +(s.slice(10, 12) || 0))), p2 = n=>('0' + n).slice(-2);
 const loc = d=>new Date(d.getTime() + 8 * 3600e3), hm = d=>{ d = loc(d); return `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`; }, md = d=>{ d = loc(d); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
-const S = {on:false, k:'rain', i:0, play:false, meta:null, F:[], img:{}, ov:null, ci:null, sec:null, pick:null, tm:0};
+const S = {on:false, k:'rain', i:0, play:false, meta:null, F:[], img:new Map(), bmp:new Map(), ov:{}, fast:false, ci:null, sec:null, pick:null, tm:0};
 const NAME = {rain:'降雨', cloud:'雲頂溫度', ivt:'水氣通量', up:'迎風坡抬升'};
 const get = (f, t)=>fetch(`${LIVE}${f}?v=${t || Math.floor(Date.now() / 3e5)}`).then(r=>{ if(!r.ok) throw new Error(`${f} HTTP ${r.status}`); return r; });
 const gunz = async b=>new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
-const image = (f, t)=>S.img[f + t] || (S.img[f + t] = get(f, t).then(r=>r.blob()).then(createImageBitmap).catch(e=>{ delete S.img[f + t]; throw e; }));
-const bin = {}, cube = k=>bin[k] || (bin[k] = get(`x${k}`.concat('.bin'), S.meta.vapor.init.slice(0, 13)).then(r=>r.arrayBuffer()).then(gunz).then(u=>{ const V = S.meta.vapor, [ay, ax] = V.arrow, n = ay * ax * 2, L = V.lev.length, N = V.nx * V.ny; return {a:new Int16Array(u.buffer.slice(0, n * 2)), q:u.subarray(n * 2, n * 2 + L * N), w:new Int8Array(u.buffer, n * 2 + L * N, 3 * L * N)}; }).catch(e=>{ delete bin[k]; throw e; }));
+//  圖檔留著原檔，要畫的時候才解開，解開的只留最近 6 張（一張就要 3 MB 記憶體）
+const blob = (f, t)=>{ const k = f + t; let p = S.img.get(k); if(!p){ p = get(f, t).then(r=>r.blob()); S.img.set(k, p); p.catch(()=>S.img.delete(k)); if(S.img.size > 140) S.img.delete(S.img.keys().next().value); } return p; };
+const image = (f, t)=>{ const k = f + t; let p = S.bmp.get(k); if(p){ S.bmp.delete(k); S.bmp.set(k, p); return p; } p = blob(f, t).then(createImageBitmap); S.bmp.set(k, p); p.catch(()=>S.bmp.delete(k)); if(S.bmp.size > 6){ const [o, q] = S.bmp.entries().next().value; S.bmp.delete(o); q.then(b=>setTimeout(()=>b.close(), 1500), ()=>0); } return p; };
+const bin = {}, cube = k=>bin[k] || (bin[k] = get(`x${k}.bin`, S.meta.vapor.init.slice(0, 13)).then(r=>r.arrayBuffer()).then(gunz).then(u=>{ const V = S.meta.vapor, [ay, ax] = V.arrow, n = ay * ax * 2, L = V.lev.length, N = V.nx * V.ny; return {a:new Int16Array(u.buffer.slice(0, n * 2)), q:u.subarray(n * 2, n * 2 + L * N), w:new Int8Array(u.buffer, n * 2 + L * N, 3 * L * N)}; }).catch(e=>{ delete bin[k]; throw e; }));
+const arr = {}, wideArr = k=>arr[k] || (arr[k] = get(`a${k}.bin`, S.meta.vapor.wide.init.slice(0, 13)).then(r=>r.arrayBuffer()).then(gunz).then(u=>new Int16Array(u.buffer)).catch(e=>{ delete arr[k]; throw e; }));
 let ter = null; const land = ()=>ter || (ter = get('terrain.bin', 1).then(r=>r.arrayBuffer()).then(gunz).then(u=>new Int16Array(u.buffer)).catch(e=>{ ter = null; throw e; }));
 
 //  把一張畫布貼在地圖上
 const Canvas = L.ImageOverlay.extend({_initImage(){ const c = this._image = this._url; L.DomUtil.addClass(c, 'leaflet-image-layer'); if(this._zoomAnimated) L.DomUtil.addClass(c, 'leaflet-zoom-animated'); c.onselectstart = c.onmousemove = ()=>false; }});
-function overlay(box, w, h){
-  const k = `${box}|${w}|${h}`; if(S.ov && S.ov.k === k) return S.ov.c.getContext('2d');
-  if(S.ov) map.removeLayer(S.ov.l); const c = document.createElement('canvas'); c.width = w; c.height = h;
-  S.ov = {k, c, l:new Canvas(c, [[box[1], box[0]], [box[3], box[2]]], {pane:'stPane', interactive:false}).addTo(map)}; return c.getContext('2d');
+//  n＝'far' 大範圍墊在下面、'near' 臺灣周邊疊在上面
+function overlay(n, box, w, h){
+  const k = `${box}|${w}|${h}`, o = S.ov[n]; if(o && o.k === k) return o; if(o) map.removeLayer(o.l); const c = document.createElement('canvas'); c.width = w; c.height = h;
+  return S.ov[n] = {k, c, g:c.getContext('2d'), l:new Canvas(c, [[box[1], box[0]], [box[3], box[2]]], {pane:n === 'far' ? 'stFar' : 'stPane', zIndex:n === 'fast' ? 3 : 1, interactive:false}).addTo(map)};
 }
+const clear = n=>{ if(S.ov[n]){ map.removeLayer(S.ov[n].l); delete S.ov[n]; } };
+const paint = (n, box, im, z, then)=>{ const w = im.width * z, h = im.height * z, o = overlay(n, box, w, h); o.g.clearRect(0, 0, w, h); o.g.imageSmoothingEnabled = true; o.g.drawImage(im, 0, 0, w, h); if(then) then(o.g, w, h); o.c._v = (o.c._v || 0) + 1; };
 function frames(){
   const M = S.meta || {}, r = M.radar, s = M.sat, v = M.vapor && M.vapor.step && M.vapor; S.F = [];
-  if(S.k === 'rain' && r){ S.F = r.past.map(k=>({t:T8(k), f:`r${k}.png`})); const t0 = +S.F[S.F.length - 1].t; for(let n = 0; n < r.fc; n++) S.F.push({t:new Date(t0 + (n + 1) * r.step * 6e4), fc:n, d:(n + 1) * r.step}); S.i0 = r.past.length - 1; }
-  else if(S.k === 'cloud' && s){ S.F = s.past.map(k=>({t:T8(k), f:`s${k}.webp`})); S.i0 = S.F.length - 1; }
-  else if(v){ S.F = v.step.map(([k, a, b])=>({t:T8(k), f:`${S.k === 'ivt' ? 'v' : 'u'}${k}.png`, k, a, b})); const n = S.F.findIndex(x=>+x.t >= Date.now() - 3 * 3600e3); S.i0 = Math.max(0, n); }
+  if(S.k === 'rain' && r){ S.F = r.past.map(k=>({t:T8(k), f:`r${k}.png`})); const t0 = +S.F[S.F.length - 1].t; for(let n = 0; n < r.fc; n++) S.F.push({t:new Date(t0 + (n + 1) * r.step * 6e4), f:`f${p2(n)}.png`, fc:n, d:(n + 1) * r.step}); S.i0 = r.past.length - 1; }
+  else if(S.k === 'cloud' && s){ const far = s.wide || [], near = new Set(s.past);
+    if(S.fast && s.fast){ const ks = [...new Set([...far, ...near])].sort(); S.F = s.fast.map(([k, b])=>({t:T8(k), g:`g${k}.webp`, gb:b, w:ks.filter(x=>x <= k).pop()})); S.F.forEach(f=>{ f.f = f.w && near.has(f.w) ? `s${f.w}.webp` : null; f.w = f.w && far.includes(f.w) ? `w${f.w}.webp` : null; }); }
+    else S.F = [...new Set([...far, ...near])].sort().map(k=>({t:T8(k), f:near.has(k) ? `s${k}.webp` : null, w:far.includes(k) ? `w${k}.webp` : null})); S.i0 = S.F.length - 1; }
+  else if(v){ const W = v.wide && v.wide.step ? new Map(v.wide.step.map(q=>[q[0], q])) : new Map(); S.F = v.step.map(([k, a, b])=>({t:T8(k), f:`${S.k === 'ivt' ? 'v' : 'u'}${k}.png`, k, a, b, w:S.k === 'ivt' && W.has(k) ? `i${k}.png` : null})); const n = S.F.findIndex(x=>+x.t >= Date.now() - 3 * 3600e3); S.i0 = Math.max(0, n); }
   S.i = Math.min(S.F.length - 1, Math.max(0, S.i0 || 0));
 }
 let seq = 0;
+const ver = F=>S.k === 'ivt' || S.k === 'up' ? S.meta.vapor.init.slice(0, 13) : F.fc != null ? S.meta.radar.t : 1;
 async function draw(){
-  const F = S.F[S.i], M = S.meta, n = ++seq; label(); if(!F){ if(S.ov){ map.removeLayer(S.ov.l); S.ov = null; } marks(); return; }
+  const F = S.F[S.i], M = S.meta, n = ++seq; label(); if(!F){ ['far', 'near', 'fast'].forEach(clear); marks(); return; }
   try{
-    const V = M.vapor, box = S.k === 'rain' ? M.radar.box : S.k === 'cloud' ? M.sat.box : [V.box[0] - .025, V.box[1], V.box[2] + .025, V.box[3]], fc = F.fc != null, im = await image(fc ? 'fc.png' : F.f, fc ? M.radar.t : S.k === 'ivt' || S.k === 'up' ? V.init.slice(0, 13) : 1), A = S.k === 'ivt' ? await cube(F.k) : null;
-    if(n !== seq || !S.on) return; const w = fc ? im.width / 6 : im.width, h = fc ? im.height / 3 : im.height, z = S.k === 'ivt' ? 2 : 1, g = overlay(box, w * z, h * z);
-    g.clearRect(0, 0, w * z, h * z); g.imageSmoothingEnabled = true; g.drawImage(im, fc ? F.fc % 6 * w : 0, fc ? Math.floor(F.fc / 6) * h : 0, w, h, 0, 0, w * z, h * z); if(A) arrows(g, A.a, V, box, w * z, h * z);
+    const V = M.vapor, X = V && V.wide, u = ver(F), box = S.k === 'rain' ? M.radar.box : S.k === 'cloud' ? M.sat.box : [V.box[0] - .025, V.box[1], V.box[2] + .025, V.box[3]];
+    const [im, far, g, A, B] = await Promise.all([F.f && image(F.f, u), F.w && image(F.w, S.k === 'ivt' ? X.init.slice(0, 13) : 1).catch(()=>null), F.g && image(F.g, 1), S.k === 'ivt' && cube(F.k), S.k === 'ivt' && F.w && wideArr(F.k).catch(()=>null)]);
+    if(n !== seq || !S.on) return;
+    if(far) S.k === 'ivt' ? paint('far', [X.box[0] - .125, X.box[1], X.box[2] + .125, X.box[3]], far, 2, (g, w, h)=>B && arrows(g, B, X.arrow, X.dx, X.box, [X.box[0] - .125, X.box[1], X.box[2] + .125, X.box[3]], w, h, V.box)) : paint('far', M.sat.wbox, far, 1); else clear('far');
+    if(im) paint('near', box, im, S.k === 'ivt' ? 2 : 1, A && ((g, w, h)=>arrows(g, A.a, V.arrow, .2, V.box, box, w, h))); else clear('near');
+    if(g) paint('fast', F.gb, g, 1); else clear('fast');
   }catch(e){ console.warn('短時監測', e.message); }
-  marks(); if(S.sec) section().catch(x=>console.warn('剖面', x.message));
+  marks(); if(S.sec) section().catch(x=>console.warn('剖面', x.message)); const q = S.F[S.i + 1]; if(q && q.f && S.play) image(q.f, ver(q)).catch(()=>0);
 }
 const my = a=>Math.asinh(Math.tan(a * Math.PI / 180));
-function arrows(g, a, V, b, w, h){
-  const [ny, nx] = V.arrow, n = ny * nx, y0 = my(b[3]), y1 = my(b[1]); g.lineWidth = 2; g.lineCap = 'round';
-  for(let j = 0; j < ny; j++) for(let i = 0; i < nx; i++){ const u = a[j * nx + i], v = a[n + j * nx + i], s = Math.hypot(u, v); if(s < 80) continue; const x = (V.box[0] + i * .2 - b[0]) / (b[2] - b[0]) * w, y = (y0 - my(V.box[1] + j * .2)) / (y0 - y1) * h, l = 8 + Math.min(1000, s) * .028, c = u / s, d = -v / s, X = x + c * l / 2, Y = y + d * l / 2;
+//  a＝東西向、南北向的水氣通量；o＝箭頭所在的範圍、st＝間隔幾度；hole 裡面不畫（留給較細的那一層）
+function arrows(g, a, [ny, nx], st, o, b, w, h, hole){
+  const n = ny * nx, y0 = my(b[3]), y1 = my(b[1]); g.lineCap = 'round';
+  for(let j = 0; j < ny; j++) for(let i = 0; i < nx; i++){ const u = a[j * nx + i], v = a[n + j * nx + i], s = Math.hypot(u, v), lo = o[0] + i * st, la = o[1] + j * st; if(s < 80 || hole && lo > hole[0] - st / 2 && lo < hole[2] + st / 2 && la > hole[1] - st / 2 && la < hole[3] + st / 2) continue; const x = (lo - b[0]) / (b[2] - b[0]) * w, y = (y0 - my(la)) / (y0 - y1) * h, l = 8 + Math.min(1000, s) * .028, c = u / s, d = -v / s, X = x + c * l / 2, Y = y + d * l / 2;
     for(const [q, k] of [['rgba(255,255,255,.85)', 4.4], ['#0b2540', 1.9]]){ g.strokeStyle = q; g.lineWidth = k; g.beginPath(); g.moveTo(x - c * l / 2, y - d * l / 2); g.lineTo(X, Y); g.moveTo(X - (c * .8 - d * .5) * 7, Y - (d * .8 + c * .5) * 7); g.lineTo(X, Y); g.lineTo(X - (c * .8 + d * .5) * 7, Y - (d * .8 - c * .5) * 7); g.stroke(); } }
 }
 function marks(){                                             // 正在快速往上長的雲
@@ -51,21 +63,26 @@ function marks(){                                             // 正在快速往
 // ── 控制列 ─────────────────────────────────
 function ui(){
   if(document.getElementById('st-bar')) return; const st = document.createElement('style');
-  st.textContent = `#st-bar{position:absolute;left:50%;transform:translateX(-50%);bottom:34px;z-index:1200;width:min(620px,calc(100% - 16px));background:rgba(7,20,33,.94);border:1px solid #1d425f;border-radius:9px;padding:8px 12px 7px;color:#e3eef8;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.4);cursor:default}
-#st-bar button{font:inherit;color:#a9c6dc;background:#0b2236;border:1px solid #28557a;border-radius:5px;padding:3px 9px;cursor:pointer;white-space:nowrap}#st-bar button[aria-pressed=true]{background:#1b5a86;color:#fff}#st-bar button:focus-visible{outline:2px solid #6bc8e8}
-#st-bar .r{display:flex;align-items:center;gap:7px;flex-wrap:wrap}#st-play{width:34px;height:34px;border-radius:50%!important;padding:0!important;color:#fff!important;background:#1b6fa8!important}#st-r{flex:1;min-width:110px;accent-color:#5bb8e6;margin:0}
+  st.textContent = `#st-bar{position:relative;padding:9px 14px 9px;color:#e3eef8;font-size:13px;cursor:default}
+
+#st-bar .r{display:flex;align-items:center;gap:7px;flex-wrap:wrap}#st-play{width:42px;height:42px;border-radius:50%!important;padding:0!important;color:#fff!important;background:#1b6fa8!important;font-size:16px!important}#st-r{flex:1;min-width:110px;accent-color:#5bb8e6;margin:0}
 #st-t{min-width:9.5em;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25}#st-t small{display:block;font-weight:400;color:#a9c6dc;font-size:11.500px}#st-t.fc{color:#ffd08a}#st-k{display:flex;font-size:10.500px;color:#a9c6dc;margin:7px 0 0;gap:0}#st-k span{flex:1;text-align:left}#st-k i{display:block;height:7px;margin-bottom:1px}#st-n{font-size:11.500px;color:#8ba7bd;margin-top:4px;line-height:1.45}
 .st-ci svg{width:18px;height:18px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5));animation:stp 1.5s ease-in-out infinite}@keyframes stp{50%{transform:translateY(-3px)}}@media (prefers-reduced-motion:reduce){.st-ci svg{animation:none}}
 body.st-on #colorbar{display:none!important}
 body.st-on .leaflet-overlay-pane canvas{filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000)}
-#st-sec{position:absolute;left:54px;top:46px;z-index:1210;background:rgba(7,20,33,.96);border:1px solid #1d425f;border-radius:9px;padding:8px 10px;color:#e3eef8;font-size:12px;width:min(560px,calc(100% - 62px))}#st-sec canvas{width:100%;display:block;margin-top:5px}#st-sec button{float:right;background:none;border:0;color:#a9c6dc;font-size:17px;line-height:1;cursor:pointer}
-@media (max-width:760px){#st-sec{left:8px;width:calc(100% - 16px);top:6px}#st-bar{bottom:62px;padding:7px 9px 5px}#st-n{display:none}#st-bar button{padding:3px 7px}}`; document.head.appendChild(st);
-  for(const [n, z] of [['stPane', 398], ['stMark', 620]]) if(!map.getPane(n)){ map.createPane(n); map.getPane(n).style.zIndex = z; } map.getPane('stPane').style.pointerEvents = 'none';
-  const b = document.createElement('div'); b.id = 'st-bar'; b.innerHTML = `<div class="r"><button id="st-play" aria-label="播放">▶</button><input id="st-r" type="range" min="0" max="1" step="1" aria-label="時間"><div id="st-t"></div></div><div id="st-k"></div><div class="r" style="margin-top:6px">${Object.keys(NAME).map(k=>`<button data-k="${k}">${NAME[k]}</button>`).join('')}<button id="st-line" style="display:none">拉一條線看剖面</button><button id="st-x" style="margin-left:auto">關閉</button></div><div id="st-n"></div>`;
-  document.getElementById('map').appendChild(b); L.DomEvent.disableClickPropagation(b); L.DomEvent.disableScrollPropagation(b); b.addEventListener('mousemove', e=>e.stopPropagation());
-  b.querySelectorAll('[data-k]').forEach(e=>e.onclick = ()=>layer(e.dataset.k)); document.getElementById('st-x').onclick = ()=>toggle(false); document.getElementById('st-line').onclick = pickLine;
+#st-sec{position:absolute;left:calc(var(--L,8px) + 54px);top:70px;z-index:1210;padding:9px 12px;color:#e3eef8;font-size:12px;width:min(560px,calc(100% - var(--L,0px) - var(--R,0px) - 80px))}#st-sec canvas{width:100%;display:block;margin-top:5px}#st-sec button{float:right;background:none;border:0!important;padding:0 4px!important;color:#a9c6dc;font-size:17px;line-height:1;cursor:pointer}
+@media (max-width:1000px){#st-sec{left:8px;width:calc(100% - 16px);top:6px}#st-bar{padding:8px 10px 7px}#st-n{display:none}}`; document.head.appendChild(st);
+  for(const [n, z] of [['stFar', 397], ['stPane', 398], ['stLine', 399], ['stMark', 620]]) if(!map.getPane(n)){ map.createPane(n); map.getPane(n).style.zIndex = z; } map.getPane('stPane').style.pointerEvents = map.getPane('stFar').style.pointerEvents = 'none'; map.getPane('stLine').style.pointerEvents = 'none'; map.on('zoomend', far);
+  const b = document.createElement('div'); b.id = 'st-bar'; b.className = 'pn'; b.innerHTML = `<div class="r"><button id="st-play" aria-label="播放">▶</button><input id="st-r" type="range" min="0" max="1" step="1" aria-label="時間"><div id="st-t"></div></div><div id="st-k"></div><div class="r" style="margin-top:7px"><span class="seg" role="group" aria-label="看什麼">${Object.keys(NAME).map(k=>`<button data-k="${k}">${NAME[k]}</button>`).join('')}</span><button id="st-fast" style="display:none" aria-pressed="false">颱風加密 2.5 分鐘</button><button id="st-line" style="display:none">拉一條線看剖面</button><span class="seg" role="group" aria-label="範圍" style="margin-left:auto"><button data-z="tw">臺灣</button><button data-z="sea">西北太平洋</button></span><button id="st-x">關閉</button></div><div id="st-n"></div>`;
+  dockEl().appendChild(b); L.DomEvent.disableClickPropagation(b); L.DomEvent.disableScrollPropagation(b); b.addEventListener('mousemove', e=>e.stopPropagation()); document.getElementById('st-fast').onclick = ()=>{ stop(); S.fast = !S.fast; document.getElementById('st-fast').setAttribute('aria-pressed', S.fast); frames(); draw(); };
+  b.querySelectorAll('[data-z]').forEach(e=>e.onclick = ()=>zoom(e.dataset.z)); b.querySelectorAll('[data-k]').forEach(e=>e.onclick = ()=>layer(e.dataset.k)); document.getElementById('st-x').onclick = ()=>toggle(false); document.getElementById('st-line').onclick = pickLine;
   document.getElementById('st-play').onclick = ()=>S.play ? stop() : play(); document.getElementById('st-r').oninput = e=>{ stop(); S.i = +e.target.value; draw(); };
 }
+//  西北太平洋：雲頂溫度與水氣通量看得到颱風、鋒面從哪裡來；雷達最遠只到東經 115–126.5、北緯 18–29
+function zoom(z){ const M = S.meta || {}, r = M.radar && M.radar.box, B = z === 'tw' ? [[21.7, 119.4], [25.5, 122.4]] : S.k === 'rain' && r ? [[r[1], r[0]], [r[3], r[2]]] : S.k === 'cloud' && M.sat && M.sat.wbox ? [[6, 104], [38, 146]] : [[8, 107], [38, 143]]; const sn = map.options.zoomSnap; map.options.zoomSnap = .1; map.fitBounds(B, {padding:[4, 4]}); map.options.zoomSnap = sn; if(z !== 'tw') coast(); }
+//  大範圍看得到海岸線，才知道雲和水氣在哪裡（第一次用到才載入）
+let _cst = null; function coast(){ if(_cst) return; _cst = (typeof EAST_ASIA_GEO === 'object' && EAST_ASIA_GEO && EAST_ASIA_GEO.provinces ? Promise.resolve(EAST_ASIA_GEO) : fetch('east_asia_geo.json').then(r=>r.json())).then(d=>{ _cst = L.polyline(d.provinces.flatMap(p=>p.rings.filter(r=>r.length > 8).map(r=>[...r, r[0]])), {renderer:L.canvas({pane:'stLine', padding:.2}), interactive:false, color:'#ffe9a8', weight:.8, opacity:.7}); far(); }).catch(e=>{ _cst = null; console.warn('短時監測 海岸線', e.message); }); }
+function far(){ const z = map.getZoom() < 6.4; document.body.classList.toggle('st-far', S.on && z); if(S.on && z) coast(); if(!_cst || !_cst.addTo) return; if(S.on && z){ if(!map.hasLayer(_cst)) _cst.addTo(map); } else map.removeLayer(_cst); }
 function key(){                                               // 色階
   const M = S.meta || {}, el = document.getElementById('st-k'); let c = [], t = [], u = '';
   if(S.k === 'rain' && M.radar){ c = M.radar.col; t = M.radar.rate; u = '毫米／小時'; } else if(S.k === 'cloud'){ c = ['a5afba', 'cdd4dc', 'f5f7fa', '6fb0ff', '286ee6', '1eaa3c', 'ffd700', 'e11e1e', 'aa1eaa']; t = [0, -15, -25, -32, -40, -50, -60, -70, -80]; u = '雲頂溫度（度）'; }
@@ -76,15 +93,15 @@ function label(){
   const F = S.F[S.i], M = S.meta || {}, e = document.getElementById('st-t'), r = document.getElementById('st-r'); if(!e) return; r.max = Math.max(0, S.F.length - 1); r.value = S.i; e.className = F && (F.fc != null || F.k) ? 'fc' : '';
   const old = F && F.fc == null && !F.k && S.i === S.F.length - 1 && Date.now() - F.t > 45 * 6e4;
   e.innerHTML = !F ? '—' : F.fc != null ? `${hm(F.t)}<small>外延 ${F.d < 60 ? `${F.d} 分鐘後` : `${Math.floor(F.d / 60)} 小時${F.d % 60 ? ` ${F.d % 60} 分` : ''}後`}</small>` : F.k ? `${md(F.t)} ${hm(F.t)}<small>氣象署 WRF 預報</small>` : `${hm(F.t)}<small>${old ? `${md(F.t)} 觀測，資料停在這裡` : '觀測'}</small>`;
-  document.getElementById('st-n').textContent = !S.meta ? '' : S.k === 'rain' ? (!M.radar ? '還沒有雷達資料' : M.radar.warm ? '剛開始累積回波，約 30 分鐘後開始外延' : !M.radar.fc ? '現在沒有明顯降雨，不外延' : '外延約 2 小時內比較可靠；新長出來的對流要看粉紅色三角形') : S.k === 'cloud' ? '顏色愈往紅、紫，雲頂愈高、對流愈強。粉紅色三角形是 20 分鐘內雲頂快速變冷的地方，通常比雷達強回波早' : !(M.vapor && M.vapor.step) ? '還沒有水氣資料' : S.k === 'ivt' ? '箭頭是水氣往哪裡送。250 以上算明顯、750 以上算強；正對著山坡吹的地方雨最大' : '水氣被風吹上坡、全部變成雨時的上限，用來看哪一面山坡會接到雨，不是雨量預報';
+  document.getElementById('st-n').textContent = !S.meta ? '' : S.k === 'rain' ? (!M.radar ? '還沒有雷達資料' : M.radar.warm ? '剛開始累積回波，約 30 分鐘後開始外延' : !M.radar.fc ? '現在沒有明顯降雨，不外延' : '外延約 2 小時內比較可靠；新長出來的對流要看粉紅色三角形') : S.k === 'cloud' ? '顏色愈往紅、紫，雲頂愈高、對流愈強。粉紅色三角形是 20 分鐘內雲頂快速變冷的地方，通常比雷達強回波早；按「西北太平洋」看颱風和鋒面從哪裡來' : !(M.vapor && M.vapor.step) ? '還沒有水氣資料' : S.k === 'ivt' ? '箭頭是水氣往哪裡送。250 以上算明顯、750 以上算強；正對著山坡吹的地方雨最大' : '水氣被風吹上坡、全部變成雨時的上限，用來看哪一面山坡會接到雨，不是雨量預報';
 }
-function layer(k){ stop(); S.k = k; document.querySelectorAll('#st-bar [data-k]').forEach(e=>e.setAttribute('aria-pressed', e.dataset.k === k)); document.getElementById('st-line').style.display = k === 'ivt' || k === 'up' ? '' : 'none'; if(k !== 'ivt' && k !== 'up') closeSec(); frames(); key(); draw(); }
-function play(){ if(S.F.length < 2) return; S.play = true; document.getElementById('st-play').textContent = '❚❚'; if(S.i >= S.F.length - 1) S.i = -1; const step = ()=>{ if(!S.play) return; S.i = S.i + 1; if(S.i >= S.F.length) S.i = 0; draw(); S.tm = setTimeout(step, S.i === S.F.length - 1 ? 1500 : S.k === 'ivt' || S.k === 'up' ? 1100 : 320); }; step(); S.F.forEach(f=>f.f && image(f.f, S.k === 'ivt' || S.k === 'up' ? S.meta.vapor.init.slice(0, 13) : 1).catch(()=>0)); }
+function layer(k){ stop(); S.k = k; document.querySelectorAll('#st-bar [data-k]').forEach(e=>e.setAttribute('aria-pressed', e.dataset.k === k)); document.getElementById('st-line').style.display = k === 'ivt' || k === 'up' ? '' : 'none'; document.getElementById('st-fast').style.display = k === 'cloud' && S.meta && S.meta.sat && S.meta.sat.fast ? '' : 'none'; if(k !== 'cloud') S.fast = false; document.querySelector('#st-bar [data-z=sea]').textContent = k === 'rain' ? '雷達全圖' : '西北太平洋'; if(k !== 'ivt' && k !== 'up') closeSec(); frames(); key(); draw(); }
+function play(){ if(S.F.length < 2) return; S.play = true; document.getElementById('st-play').textContent = '❚❚'; if(S.i >= S.F.length - 1) S.i = -1; const step = ()=>{ if(!S.play) return; S.i = S.i + 1; if(S.i >= S.F.length) S.i = 0; draw(); S.tm = setTimeout(step, S.i === S.F.length - 1 ? 1500 : S.k === 'ivt' || S.k === 'up' ? 1100 : S.fast ? 170 : 300); }; S.F.forEach(f=>[f.f, f.g, S.k === 'cloud' && f.w].forEach(q=>q && blob(q, ver(f)).catch(()=>0))); step(); }
 function stop(){ S.play = false; clearTimeout(S.tm); const b = document.getElementById('st-play'); if(b) b.textContent = '▶'; }
 
 // ── 剖面 ─────────────────────────────────
 function pickLine(){ stop(); S.pick = []; const c = map.getContainer(); c.style.cursor = 'crosshair'; document.getElementById('st-n').textContent = '在地圖上點起點，再點終點'; unpick(); let d = null; const dn = e=>{ d = [e.clientX, e.clientY]; };
-  const ck = e=>{ if(e.target.closest('#st-bar,#st-sec,.leaflet-control')) return; e.stopPropagation(); e.preventDefault(); if(d && Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 6) return; const p = map.mouseEventToLatLng(e); S.pick.push([p.lng, p.lat]); if(S.pick.length === 1){ document.getElementById('st-n').textContent = '再點終點'; return; } S.sec = S.pick; unpick(); label(); section().catch(x=>console.warn('剖面', x.message)); };      // 在捕捉階段攔下來，不會選到鄉鎮
+  const ck = e=>{ if(e.target.closest('#st-bar,#st-sec,.leaflet-control,.pn')) return; e.stopPropagation(); e.preventDefault(); if(d && Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 6) return; const p = map.mouseEventToLatLng(e); S.pick.push([p.lng, p.lat]); if(S.pick.length === 1){ document.getElementById('st-n').textContent = '再點終點'; return; } S.sec = S.pick; unpick(); label(); section().catch(x=>console.warn('剖面', x.message)); };      // 在捕捉階段攔下來，不會選到鄉鎮
   c.addEventListener('mousedown', dn, true); c.addEventListener('click', ck, true); S.un = ()=>{ c.removeEventListener('mousedown', dn, true); c.removeEventListener('click', ck, true); }; }
 function unpick(){ if(S.un) S.un(); S.un = null; if(S.sec) S.pick = null; map.getContainer().style.cursor = S.pick ? 'crosshair' : ''; }
 function closeSec(){ S.sec = S.pick = null; unpick(); if(S.ln){ map.removeLayer(S.ln); S.ln = null; } const e = document.getElementById('st-sec'); if(e) e.remove(); }
@@ -93,7 +110,7 @@ const shade = v=>{ for(let i = 1; i < QCOL.length; i++) if(v <= QCOL[i][0]){ con
 async function section(){
   const F = S.F[S.i], V = S.meta.vapor; if(!F || !F.k || !S.sec) return; const [A, B] = S.sec, D = await cube(F.k), H = await land(); if(!S.sec) return;
   if(S.ln) map.removeLayer(S.ln); S.ln = L.layerGroup([L.polyline([[A[1], A[0]], [B[1], B[0]]], {color:'#fff', weight:5, pane:'stMark', interactive:false}), L.polyline([[A[1], A[0]], [B[1], B[0]]], {color:'#e8432e', weight:2.5, pane:'stMark', interactive:false}), ...[['起', A], ['終', B]].map(([t, p])=>L.marker([p[1], p[0]], {pane:'stMark', interactive:false, icon:L.divIcon({className:'', iconSize:[20, 20], html:`<div style="width:20px;height:20px;border-radius:50%;background:#e8432e;color:#fff;font:700 12px/20px sans-serif;text-align:center;border:1.5px solid #fff">${t}</div>`})}))]).addTo(map);
-  let e = document.getElementById('st-sec'); if(!e){ e = document.createElement('div'); e.id = 'st-sec'; e.innerHTML = '<button aria-label="關閉剖面">×</button><b id="st-sh"></b><canvas></canvas><div style="color:#8ba7bd;margin-top:3px;line-height:1.45">顏色是水氣通量（比濕 × 風速），箭頭是沿線的風；垂直方向放大 15 倍。灰色是地形。</div>'; document.getElementById('map').appendChild(e); L.DomEvent.disableClickPropagation(e); e.querySelector('button').onclick = closeSec; }
+  let e = document.getElementById('st-sec'); if(!e){ e = document.createElement('div'); e.id = 'st-sec'; e.innerHTML = '<button aria-label="關閉剖面">×</button><b id="st-sh"></b><canvas></canvas><div style="color:#8ba7bd;margin-top:3px;line-height:1.45">顏色是水氣通量（比濕 × 風速），箭頭是沿線的風；垂直方向放大 15 倍。灰色是地形。</div>'; e.className = 'pn'; (document.getElementById('main') || document.getElementById('map')).appendChild(e); L.DomEvent.disableClickPropagation(e); e.querySelector('button').onclick = closeSec; }
   const co = Math.cos((A[1] + B[1]) / 2 * Math.PI / 180), dx = (B[0] - A[0]) * 111.32 * co, dy = (B[1] - A[1]) * 110.9, km = Math.hypot(dx, dy) || 1, ex = dx / km, ey = dy / km;
   document.getElementById('st-sh').textContent = `水氣剖面　${md(F.t)} ${hm(F.t)}　${Math.round(km)} 公里`;
   const cv = e.querySelector('canvas'), W = 540, Hh = 240, dp = 2; cv.width = W * dp; cv.height = Hh * dp; const g = cv.getContext('2d'); g.scale(dp, dp); const x0 = 34, x1 = W - 66, y0 = 8, y1 = Hh - 24, top = 9000, N = V.nx * V.ny, X = t=>x0 + (x1 - x0) * t, Y = z=>y1 - (y1 - y0) * z / top;
@@ -111,9 +128,9 @@ async function section(){
 async function load(){ try{ const m = await (await get('meta.json', Math.floor(Date.now() / 12e4))).json(); const ch = !S.meta || m.at !== S.meta.at; S.meta = m; return ch; }catch(e){ console.warn('短時監測', e.message); return false; } }
 async function toggle(v){
   S.on = v == null ? !S.on : v; const b = document.getElementById('bShort'); if(b) b.classList.toggle('on', S.on); ui(); document.getElementById('st-bar').style.display = S.on ? '' : 'none'; const tp = map.getPane('townPane'); if(tp) tp.style.opacity = S.on ? 0 : ''; document.body.classList.toggle('st-on', S.on);
-  clearInterval(S.poll); if(!S.on){ stop(); closeSec(); if(S.ov){ map.removeLayer(S.ov.l); S.ov = null; } marks(); return; }
+  clearInterval(S.poll); far(); if(!S.on){ stop(); closeSec(); ['far', 'near', 'fast'].forEach(clear); marks(); return; }
   document.getElementById('st-n').textContent = '讀取中…'; await load(); if(!S.meta){ document.getElementById('st-n').style.display = 'block'; document.getElementById('st-n').textContent = '還沒有短時資料。第一次更新後約 30 分鐘開始有外延，之後每 10 分鐘更新。'; return; }
-  layer(S.k); panel(); S.poll = setInterval(async ()=>{ if(document.hidden || S.play || !await load()) return; const e = S.i === S.i0; frames(); if(!e) S.i = Math.min(S.i, S.F.length - 1); key(); draw(); panel(); }, 12e4);
+  layer(S.k); if(!secOpen.short) toggleSec('short'); panel(); far(); S.poll = setInterval(async ()=>{ if(document.hidden || S.play || !await load()) return; const e = S.i === S.i0; frames(); if(!e) S.i = Math.min(S.i, S.F.length - 1); key(); draw(); panel(); }, 12e4);
 }
 const rg = ([a, b])=>b < 1 ? '—' : Math.round(a) >= Math.round(b) ? `${Math.round(b)}` : a < 1 ? `到 ${Math.round(b)}` : `${Math.round(a)}–${Math.round(b)}`;
 async function panel(){

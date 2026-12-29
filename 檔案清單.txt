@@ -1,28 +1,26 @@
-上傳方式：解壓縮後，把所有檔案與資料夾直接拖進儲存庫首頁的上傳畫面，保留資料夾結構（bld、vendor、line、ask、opendata）。.github 不用動。
+上傳方式：解壓縮後，把所有檔案與資料夾直接拖進儲存庫首頁的上傳畫面，保留資料夾結構（bld、line）。.github 不用動。
 
-【短時監測：即時衛星、短時降雨、水氣】
-新增 himawari.py　— 讀向日葵 9 號紅外線頻道的原始數值（NOAA 公開），算出雲頂溫度
-新增 nowcast.py　— 每 10 分鐘：雷達回波移動、未來 3 小時降雨外延、快速發展的雲、自動校驗；方法與文獻寫在檔案開頭
-新增 vapor.py　— 氣象署 WRF 每一報：水氣通量、迎風坡抬升、剖面用的立體資料
-新增 live.py　— 把即時圖檔放在 live 分支，只留最新一份，不會讓儲存庫愈來愈大
-新增 short.js　— 地圖上的短時監測畫面與剖面
-修改 fetch_qpesums_hourly.py　— 每 10 分鐘排程加上短時監測；另外帶出 24 小時最大雨量給 3D 用
-修改 cwa_wrf.py　— 多讀等壓面高度
+【版面】
+修改 layout.js　— 地圖滿版，標題列、左側圖示列、警戒與鄉鎮面板、時間列浮在地圖上；拿掉新舊版面切換
+修改 index.html　— 署名加上趙俊傑；加上 2D／3D 切換、影響建物；選單依位置往旁邊或往上開
 
-【3D 災害情境】
-新增 bld3d.html、bld3d-worker.js　— 3D 頁面：淹水、土石流與大規模崩塌，可播放
-新增 bld/　— 22 個縣市的建物資料、各鄉鎮市區影響棟數、坡地影響範圍；README.md 是來源與授權
-新增 bld_pack.py　— 產生上面資料的程式；每小時更新坡地警戒值
-新增 vendor/maplibre-gl.*、vendor/earcut.min.js　— 3D 地圖函式庫（放在自己的儲存庫，不靠外部網站）
-修改 flood_pack.py、probe_api_latency.py　— 配合 3D 的雨量與每小時更新
+【3D 併入主地圖】
+新增 view3d.js　— 2D 開著的圖層（著色、界線、潛勢範圍、雲圖、雷達、設施、颱風…）都轉成 3D；含建物與水面
+修改 bld3d.html　— 舊的 3D 網址自動轉到主地圖
 
-【物資】
-修改 opendata/stock_qty.csv　— 補上六龜、甲仙、茂林、那瑪夏、壽豐、富里
-修改 capacity.py、capacity.json、ask/capacity.json　— 資料日期只寫到年或月也能判斷有沒有過期
+【影響建物】
+新增 impact.js　— 2D、3D 共用的標示、統計、村里彙整、每一棟清單與下載
+新增 bld/list/　— 22 個縣市影響範圍內每一棟的清單
+修改 bld_pack.py、bld/town.json、bld/slope.json、bld/README.md　— 產生上面資料；加上沒有不淹水樓層的棟數、坡地不重複加總
+修改 bld3d-worker.js　— 平面圖只解輪廓，速度較快
 
-【共用】
-修改 index.html、layout.js　— 第一列加「短時監測」、工具選單加「3D 災害情境」
-修改 ask.js、line/worker.js　— FORMOSA 說可以回答未來 3 小時的雨、哪裡影響最多棟，並直接開 3D
-修改 build_offline.py　— 離線版不放 3D
-新增 test_nowcast.py、test_vapor.py、test_short_3d.js　— 測試
-修改 test_ask.js、test_capacity.py、test_road_now.py、verify_html.py　— 測試更新
+【短時監測】
+修改 nowcast.py　— 雷達範圍放到氣象署整張（東經 115–126.5、北緯 18–29），畫面看得到過去 3 小時
+修改 himawari.py　— 加上西北太平洋範圍；颱風接近時接 2.5 分鐘一次的加密觀測
+修改 vapor.py　— 加上西北太平洋的水氣通量（氣象署 WRF 15 公里）
+修改 short.js　— 大範圍、海岸線、颱風加密觀測
+
+【其他】
+修改 ask.js、line/worker.js　— FORMOSA 說回答影響建物時加上沒有不淹水樓層的棟數
+修改 build_offline.py　— 離線版不放需要網路的功能
+修改 test_layout.js、test_nowcast.py、test_short_3d.js、test_vapor.py、verify_html.py　— 測試更新

@@ -124,7 +124,7 @@ window.__FORMOSA_BUILT__ = %s;
       window.__FORMOSA_BUILT__.built + '）　'
       + '此檔不會自動更新，僅供連線中斷時查閱；恢復連線後請改用線上版。';
     document.body.insertBefore(d, document.body.firstChild);
-    ['bVerifyPage', 'b3dPage'].forEach(function(i){ var vp = document.getElementById(i); if(vp) vp.style.display = 'none'; });      // 預報校驗、3D 災害情境是另外的網頁，單檔裡打不開
+    ['bVerifyPage', 'b2d', 'b3d', 'bImpact', 'bShort'].forEach(function(i){ var vp = document.getElementById(i); if(vp) vp.style.display = 'none'; });      // 預報校驗是另外的網頁；3D、影響建物、短時監測要有網路才讀得到資料，單檔裡打不開
   });
 })();
 </script>

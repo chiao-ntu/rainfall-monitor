@@ -1,76 +1,111 @@
-/* 新版面：把既有的按鈕搬到新的位置，不複製、不改動原本的功能。
-   右上角的「新版面／舊版面」按鈕切換，網址不變，選擇記在該瀏覽器；沒有選過的，手機用新版面、電腦用舊版面。
-   本檔載入失敗時，舊版面照常可用。 */
+/* 版面：把既有的按鈕搬到新的位置，不複製、不改動原本的功能。
+   電腦：地圖滿版，標題列、左側圖示列、警戒與鄉鎮面板、下方時間列都浮在地圖上；手機：地圖占滿，其他內容從下方五個鍵打開。
+   本檔載入失敗時，頁面仍以原本的排列顯示，功能照常。 */
 (function(){
-  const KEY = 'formosa-ui', U = new URL(location.href), q = U.searchParams.get('ui');
-  let pref = q || '';
-  try{ if(q) localStorage.setItem(KEY, q); pref = localStorage.getItem(KEY) || pref; }catch(e){}
-  if(q){ try{ U.searchParams.delete('ui'); localStorage.getItem(KEY) && history.replaceState(null, '', U); }catch(e){} }      // 先前用 ?ui= 的網址照樣可用，進來後還原成同一個網址
+  try{ localStorage.removeItem('formosa-ui'); const U = new URL(location.href); if(U.searchParams.has('ui')){ U.searchParams.delete('ui'); history.replaceState(null, '', U); } }catch(e){}
   const phone = window.matchMedia('(max-width:1000px)').matches;                                             // 放得下幾欄
-  const isNew = pref ? pref === 'new' : window.matchMedia('(max-width:760px),(max-width:1000px) and (pointer:coarse)').matches;
-  //  切換：記住選擇後重新整理。地圖位置與目前的時段、模式一併帶過去
-  function swap(){
-    const v = isNew ? 'old' : 'new';
-    try{ const c = map.getCenter(); sessionStorage.setItem('formosa-view', JSON.stringify([c.lat, c.lng, map.getZoom(), winKey, forecastModel])); }catch(e){}
-    try{ localStorage.setItem(KEY, v); if(localStorage.getItem(KEY) !== v) throw 0; location.reload(); }
-    catch(e){ U.searchParams.set('ui', v); location.href = U; }                                                 // 瀏覽器不給存時才用網址
-  }
-  const bSwap = document.createElement('button');
-  bSwap.className = 'b'; bSwap.id = 'bLayout'; bSwap.textContent = isNew ? '舊版面' : '新版面'; bSwap.onclick = swap;
-  bSwap.style.cssText = 'font-size:12px;padding:4px 12px;border-color:#2a4a66;color:#a8c8e0';
-  const ask = document.getElementById('bAsk');
-  if(ask){ ask.before(bSwap); bSwap.style.marginLeft = 'auto'; ask.style.marginLeft = '0'; }
-  (function restore(n){
-    let v = null; try{ v = JSON.parse(sessionStorage.getItem('formosa-view')); }catch(e){}
-    if(!v) return;
-    if(typeof map === 'undefined' || typeof TOWNSHIPS === 'undefined' || !TOWNSHIPS.length || !document.getElementById('day-btns').children.length){ if(n < 40) setTimeout(()=>restore(n + 1), 250); return; }
-    try{ sessionStorage.removeItem('formosa-view'); }catch(e){}
-    setTimeout(()=>{ try{ if(v[3] && v[3] !== winKey && !/^custom|^fut1h/.test(v[3])) setWin(v[3]); if(v[4] && v[4] !== forecastModel) setModel(v[4]); map.setView([v[0], v[1]], v[2], {animate:false}); }catch(e){ console.warn('切換版面後還原檢視失敗：', e.message); } }, 700);
-  })(0);
-  if(!isNew) return;
-
   const $ = id=>document.getElementById(id);
   const el = (tag, cls, html)=>{ const e = document.createElement(tag); if(cls) e.className = cls; if(html != null) e.innerHTML = html; return e; };
   const short = s=>s.replace(/^昨天\((.*)\)$/, '$1').replace(/^今天\((.*)\)$/, '今天').replace(/[（(].[）)]/g, '');
 
   const css = el('style'); css.textContent = `
-body.ui2 #ctrl{gap:0;padding:0;max-height:none}
-body.ui2 #ctrl.collapsed{max-height:0}
-.u2-row{display:flex;align-items:center;gap:6px;padding:5px 14px;border-bottom:1px solid #102a40}
-.u2-row:last-child{border-bottom:0}
-.u2-row .bg{gap:3px;flex-wrap:nowrap}
-
-.u2-a{flex-wrap:wrap}
-.u2-sep{width:1px;height:18px;background:#1e4060;margin:0 4px;flex:none}
-.u2-gap{flex:1}
-body.ui2 #ctrl .b,body.ui2 #ctrl select,body.ui2 #hdr .b{font-size:12px!important;padding:3px 9px!important}
-.u2-time{display:flex;align-items:stretch;padding:0;gap:0}
-.u2-time section{display:flex;align-items:center;gap:6px;padding:5px 10px;min-width:0}
-.u2-time section>b{font-size:12px;white-space:nowrap}
-.u2-obs{background:#08222a;flex:0 1 auto}.u2-obs>b{color:#5fd6c3}
-.u2-hr{background:#0b1b2c;flex:none;border-left:2px solid #2f7d86;border-right:2px solid #a8803a}.u2-hr>b{color:#cfe4f5}
-.u2-fc{background:#1f1a0c;flex:1 1 0}.u2-fc>b{color:#f0c060}
-.u2-cus{background:#140f22;flex:none;border-left:2px solid #5a3a8a}.u2-cus>b{color:#b08ae8}
-.u2-scroll{overflow-x:auto;scrollbar-width:thin;scrollbar-color:#2a5070 transparent}
+:root{--bg:#050f1a;--panel:rgba(7,20,33,.9);--line:#1d425f;--bd:#28557a;--btn:#0b2236;--ink:#e3eef8;--ink2:#a9c6dc;--ink3:#7f9db6;--accent:#6bc8e8;--hot:#ffd08a;--L:92px;--R:10px;--D:10px}
+body.ui2{background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+.pn{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.34);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
+body.ui2 .b,.pn button,.pn select{font-family:inherit;font-size:13px!important;line-height:1.35;padding:4px 10px!important;color:var(--ink2)!important;background:var(--btn);border:1px solid var(--bd)!important;border-radius:6px;cursor:pointer}
+body.ui2 .b:hover,.pn button:hover{background:#123250}
+body.ui2 .b.on,.pn button[aria-pressed=true]{background:#1b5a86!important;color:#fff!important;border-color:#3f95cf!important;font-weight:500}
+body.ui2 .b.vo-btn{border-style:dashed!important}body.ui2 .b.hi-btn.on{background:#8a2f1a!important;border-color:#ff7a55!important}body.ui2 .b.lo-btn.on{background:#1a4a8a!important}
+body.ui2 button:focus-visible,body.ui2 select:focus-visible,body.ui2 input:focus-visible,body.ui2 a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:inline-flex;border:1px solid var(--bd);border-radius:7px;overflow:hidden;flex:none}
+.seg>button,.seg>.b{border:0!important;border-radius:0!important;white-space:nowrap}.seg>*+*{border-left:1px solid var(--bd)!important}
+body.ui2 input[type=range]{-webkit-appearance:none;appearance:none;height:6px;border-radius:3px;background:#1d3f5c;accent-color:#5bb8e6}
+body.ui2 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#5bb8e6;border:2px solid #dff1fb;box-shadow:0 1px 5px rgba(0,0,0,.5);cursor:pointer}
+.u2-row{display:flex;align-items:center;gap:8px}.u2-row .bg{gap:3px;flex-wrap:nowrap}
+#ctrl section{display:flex;align-items:center;gap:7px;min-width:0}#ctrl section>b{font-size:13px;font-weight:500;color:var(--ink3);white-space:nowrap}
+.u2-scroll{overflow-x:auto;scrollbar-width:none}.u2-scroll::-webkit-scrollbar{display:none}
 .u2-obs #past-btns{flex-direction:row-reverse}
-body.ui2 #past-btns .b,body.ui2 #day-btns .b{padding:3px 6px!important}
-body.ui2 #h1-range{width:150px!important}
-body.ui2 #model-row-wrap{display:flex!important;flex-wrap:nowrap;gap:6px}
+body.ui2 #model-row-wrap{display:flex!important;flex-wrap:nowrap}
 body.ui2 #model-row-wrap.u2-off .u2-mdl,body.ui2 #model-row-wrap.u2-off #sys-note{opacity:.35;pointer-events:none}
-.u2-mdl{display:flex;gap:6px;align-items:center}
-.u2-mdl .b b{font-weight:700;color:#fff}
-.u2-mdl .b.on{background:#14507a;border-color:#3a8acc;color:#bfe4fb}
-.u2-only{display:none;font-size:12px;color:#8aa8c0}
-.u2-off .u2-only{display:inline}
-body.ui2 #sys-note>span,body.ui2 #sys-note .b{font-size:11px!important}
-#sys-note{white-space:nowrap;overflow-x:auto;scrollbar-width:thin}
-.u2-panel{max-width:min(420px,94vw)!important}
-.u2-panel .u2-wrap{display:flex;flex-wrap:wrap;gap:5px}
-.u2-panel .b,.u2-panel .ext-btn,.u2-panel select{font-size:12px!important;padding:4px 9px!important}
-body.ui2 #cust-ctrl,body.ui2 #custom-scale-editor{border-top:1px solid #102a40}
-body.ui2 #hdr .dd-btn{border-color:#2a4a66;color:#a8c8e0}
+.u2-mdl{display:flex;gap:6px;align-items:center}.u2-mdl .b b{font-weight:700;color:#fff}
+.u2-only{display:none;font-size:12px;color:var(--ink3)}.u2-off .u2-only{display:inline}
+body.ui2 #sys-note>span,body.ui2 #sys-note .b{font-size:12px!important}
+#sys-note{white-space:nowrap;overflow-x:auto;scrollbar-width:none}#sys-note::-webkit-scrollbar{display:none}#u2NoteMenu #sys-note{white-space:normal;line-height:2.2;overflow:visible}
+body.ui2 .dd-menu{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 13px;font-size:13px;color:var(--ink);box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
+body.ui2 .dd-h{color:var(--accent);font-weight:700;margin:7px 0 4px}body.ui2 .dd-h:first-child{margin-top:0}body.ui2 .dd-it{padding:3px 4px;border-radius:5px}body.ui2 .dd-it:hover{background:rgba(107,200,232,.12)}
+.u2-panel{max-width:min(420px,94vw)!important}.u2-panel .u2-wrap{display:flex;flex-wrap:wrap;gap:6px}
+body.ui2 .ext-btn{font-size:13px;padding:4px 10px;color:var(--ink2);background:var(--btn);border:1px solid var(--bd)!important;border-radius:6px}
+body.ui2 #cust-ctrl,body.ui2 #custom-scale-editor{border-top:1px solid var(--line);background:none!important;border-bottom:0!important;padding:8px 2px 2px!important}
 #u2-nav,#u2-pick{display:none}
-@media (min-width:1001px) and (max-width:1750px){.u2-obs{max-width:23%}body.ui2 #h1-range{width:120px!important}}
+/* 右側面板 */
+body.ui2 #sb{background:var(--panel)}body.ui2 #iTitle{font-size:18px!important;color:#fff!important;padding:12px 40px 6px 14px!important}
+body.ui2 #sbCountyPick,body.ui2 #townSearch{font-size:13px!important;padding:6px 8px!important;background:var(--btn)!important;border:1px solid var(--bd)!important;border-radius:6px!important;color:var(--ink)!important}
+body.ui2 .sec{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none}body.ui2 .sec-h{background:none;color:var(--ink);font-size:14px;font-weight:700;padding:10px 12px}body.ui2 .sec-h:hover{background:rgba(107,200,232,.08)}body.ui2 .sec-arrow{color:var(--ink3)}
+body.ui2 .sec-body{padding:2px 12px 12px}body.ui2 #cv,body.ui2 .sec-body canvas{border-radius:6px}body.ui2 #district-summary{zoom:1.12}
+body.ui2 #sb-scroll{scrollbar-width:thin;scrollbar-color:#2a5070 transparent;padding:0}
+/* 警戒面板 */
+body.ui2 #lsb{background:var(--panel);border:1px solid var(--line)}
+body.ui2 #lsb>div{border-top-color:var(--line)!important;border-top-width:1px!important}body.ui2 #lsb>div:first-child{border-top:0!important}
+body.ui2 #lsb>div>div:first-child{background:none!important;border-bottom:0!important;padding:9px 11px!important}body.ui2 #lsb>div>div:first-child>span:first-child{font-size:13px!important}
+body.ui2 #lsb>div>div:last-child{background:none!important;padding:0 11px 9px!important;font-size:12px!important}
+body.ui2 #lsb button{font-size:11px!important;padding:1px 7px!important;background:none!important;border:1px solid var(--bd)!important;border-radius:5px!important;color:var(--ink3)!important}
+/* 地圖上的圖例 */
+body.ui2 #colorbar,body.ui2 #scalebar-wrap,body.ui2 #overlay-legend,body.ui2 #wf-legend,body.ui2 #typhoon-legend{background:var(--panel)!important;border-color:var(--line)!important;border-radius:9px!important;color:var(--ink)!important;box-shadow:0 4px 16px rgba(0,0,0,.3)!important}
+body.ui2 #colorbar *,body.ui2 #wf-legend *,body.ui2 #typhoon-legend *,body.ui2 #overlay-legend *{color:var(--ink)!important;border-color:rgba(255,255,255,.35)}body.ui2 #cb-title{font-size:12px!important;font-weight:500!important;color:var(--ink2)!important}
+body.ui2 .leaflet-control-scale-line{color:var(--ink)!important;border-color:var(--ink3)!important;text-shadow:none!important}
+body.ui2 .leaflet-container{background:#05101c!important}
+body.ui2 .leaflet-bar{border:1px solid var(--line)!important;border-radius:9px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.3)}body.ui2 .leaflet-bar a{background:var(--panel);color:var(--ink);border-bottom-color:var(--line);width:32px;height:32px;line-height:32px}body.ui2 .leaflet-bar a:hover{background:#123250;color:#fff}body.ui2 .leaflet-bar a.leaflet-disabled{background:var(--panel);color:#46627a}
+body.ui2 .leaflet-control-attribution{background:rgba(7,20,33,.62)!important;color:var(--ink3);font-size:11px;border-radius:6px 0 0 0}body.ui2 .leaflet-control-attribution a{color:var(--ink2)}
+body.ui2 #map-panel-toggle{background:var(--panel)!important;border-color:var(--line)!important;color:var(--ink)!important;border-radius:7px!important}
+body.ui2 #ask{background:var(--panel);border-color:var(--line);border-radius:12px;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);font-size:14px}
+body.st-far .leaflet-overlay-pane canvas{filter:none!important;opacity:.75}
+body.imp-near #colorbar{display:none!important}
+/* 3D：原本的 2D 畫面藏起來，圖示與提示框留在上面 */
+#gl3d{position:absolute;inset:0;z-index:1;background:#0b1d2c}#gl3d canvas{pointer-events:auto!important}
+.is3d .leaflet-map-pane canvas.leaflet-zoom-animated,.is3d .leaflet-map-pane svg.leaflet-zoom-animated,.is3d .leaflet-tile-container,.is3d .leaflet-image-layer,.is3d #map-overlay{visibility:hidden!important;pointer-events:none!important}
+.is3d .leaflet-map-pane{pointer-events:none}.is3d .leaflet-map-pane .leaflet-marker-icon,.is3d .leaflet-map-pane .leaflet-popup{pointer-events:auto}.v3-off{visibility:hidden!important;pointer-events:none!important}
+.is3d .leaflet-control-attribution{display:none}#wf-canvas{transition:opacity .2s}.v3-move #wf-canvas{opacity:0}
+#sb #body-impact button{border:0!important;background:none;padding:4px 0!important;border-radius:4px}#sb #body-impact .im-csv{border:1px solid var(--bd)!important;padding:3px 9px!important}
+.maplibregl-ctrl-attrib{font-size:11px;color:#2b3a46;background:rgba(255,255,255,.72)!important}
+#v3-ctl{position:absolute;z-index:1000;display:flex;flex-direction:column;overflow:hidden}#v3-ctl button{width:34px;height:34px;padding:0!important;border:0!important;border-radius:0;background:none;display:grid;place-items:center}#v3-ctl button+button{border-top:1px solid var(--line)!important}#v3-ctl svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#dock{position:absolute;z-index:1250;display:flex;flex-direction:column;gap:8px;pointer-events:none;align-items:center}#dock>*{pointer-events:auto;width:100%;max-width:960px;box-sizing:border-box}
+@media (min-width:1001px){
+  body.ui2 #main{position:fixed;inset:0;display:block}
+  body.ui2 #map{position:absolute!important;inset:0;width:100%;height:100%}
+  body.ui2 #ctrl-toggle,body.ui2 #ctl-full,body.ui2 #lsb-toggle,body.ui2 #time-nav,body.ui2 #time-nav-show,body.ui2 #compass{display:none!important}
+  body.ui2 #hdr{position:fixed;top:10px;left:10px;right:10px;height:50px;z-index:1500;display:flex;align-items:center;gap:12px;padding:0 12px;flex-wrap:nowrap;box-sizing:border-box}
+  body.ui2 #hdr h1{font-size:18px;letter-spacing:.06em;margin:0;line-height:1.15;color:#fff;display:flex;align-items:baseline;gap:10px}body.ui2 #hdr .sub{font-size:12px;white-space:nowrap;margin-top:2px}
+  body.ui2 #hdr .tag.time{border:0;background:none;padding:0;font-size:12px;font-weight:400;letter-spacing:0;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:26em}
+  body.ui2 #hdr>select{font-size:13px!important}
+  .u2-modes{overflow-x:auto;scrollbar-width:none;min-width:0;flex:0 1 auto}.u2-modes::-webkit-scrollbar{display:none}.u2-modes .bg{gap:0;flex-wrap:nowrap}
+  #u2-rail{position:absolute;left:10px;top:70px;z-index:1300;width:72px;display:flex;flex-direction:column;overflow:hidden}
+  #u2-rail .b,#u2-rail button{width:100%;border:0!important;border-radius:0!important;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 7px!important;font-size:12px!important;white-space:nowrap}#u2-rail>*+*{border-top:1px solid rgba(29,66,95,.7)!important}
+  #u2-rail .b.on{box-shadow:inset 3px 0 0 var(--accent)}
+  #u2-rail svg,#u2-nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  body.ui2 #lsb{position:absolute!important;left:92px;top:70px;width:232px!important;max-height:calc(100% - 70px - 30px);height:auto;z-index:1200;border-radius:10px}body.ui2.no-lsb #lsb{display:none!important}
+  body.ui2 #lsb>div{flex:0 1 auto!important}body.ui2 #lsb>div>div:last-child{max-height:32vh}
+  body.ui2 #sb{position:absolute!important;right:10px;top:70px;bottom:26px;width:336px!important;z-index:1200;border-radius:10px;border:1px solid var(--line)}body.ui2.no-sb #sb{display:none!important}
+  body.ui2 #sb-toggle,body.ui2 #sb-full{position:absolute!important;z-index:1210!important;top:78px;width:26px;height:26px;padding:0!important;border:0!important;background:none!important;writing-mode:horizontal-tb!important;margin:0!important;color:var(--ink3)!important;font-size:15px!important;display:grid;place-items:center}
+  body.ui2 #sb-toggle{right:16px}body.ui2 #sb-full{right:42px}body.ui2.no-sb #sb-full{display:none}body.ui2.no-sb #sb-toggle{right:10px;top:70px;width:34px;height:34px;background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:9px!important}
+  body.ui2.panel-full #sb{left:92px;width:auto!important}body.ui2.panel-full #lsb,body.ui2.panel-full #dock{display:none!important}
+  body.ui2 #dock{left:calc(var(--L) + 10px);right:calc(var(--R) + 10px);bottom:10px}
+  body.ui2 #ctrl{display:flex!important;flex-direction:column;gap:8px;padding:10px 14px;max-height:none;overflow:visible;border-bottom:1px solid var(--line)}
+  body.ui2.st-on #ctrl{display:none!important}
+  #u2-play{width:42px;height:42px;border-radius:50%!important;padding:0!important;font-size:16px!important;background:#1b6fa8!important;color:#fff!important;border-color:#3f95cf!important;flex:none}
+  .u2-hr{flex:1;min-width:0}.u2-hr>b{display:none}body.ui2 #future1h-btns{flex:1!important;gap:8px!important;min-width:0!important}body.ui2 #h1-range{flex:1!important;width:auto!important;min-width:40px}body.ui2 #h1-label{display:none}
+  #u2-val{font-size:15px;font-weight:700;color:#fff;text-align:right;min-width:9.6em;line-height:1.3;font-variant-numeric:tabular-nums;background:none!important;border:0!important;padding:0!important}#u2-val small{display:block;font-weight:400;font-size:12px;color:var(--ink2)}
+  .u2-obs{flex:0 1 auto;max-width:42%}.u2-fc{flex:1 1 0}.u2-cus{margin-left:auto;display:flex;gap:6px;flex:none}
+  body.ui2 #past-btns .b,body.ui2 #day-btns .b{padding:4px 8px!important}
+  #u2-fold{width:26px;height:26px;padding:0!important;border:0!important;background:none!important;flex:none}body.u2-fold #ctrl>*:not(.u2-top){display:none!important}
+  body.ui2 .leaflet-top.leaflet-left{left:calc(var(--L) + 2px);top:60px}body.ui2 .leaflet-bottom.leaflet-right{right:var(--R)}
+  #v3-ctl{right:calc(var(--R) + 10px);top:112px}
+  body.ui2 #compass-wrap{right:calc(var(--R) + 10px)!important;top:76px!important}
+  body.ui2 #map-panel-body{right:calc(var(--R) + 10px)!important;bottom:calc(var(--D) + 12px)!important}body.ui2 #bl-legends{left:calc(var(--L) + 10px)!important;bottom:calc(var(--D) + 12px)!important}
+  #ask{top:70px;right:10px;height:min(640px,calc(100vh - 100px))}
+  .maplibregl-ctrl-bottom-right{right:var(--R)!important}
+}
+@media (min-width:1001px) and (max-width:1420px){body.ui2 #hdr .tag.time{max-width:15em}#ctrl .u2-cus>b{display:none}.u2-mdl{gap:4px}body.ui2 .u2-mdl .b,body.ui2 .u2-cus .b{padding:4px 7px!important}}
+@media (min-width:1001px) and (max-width:1320px){body.ui2 #hdr .sub{display:none}body.ui2 #hdr{gap:8px}}
 @media (max-width:1000px){
   body.ui2{height:100dvh}
   body.ui2 #hdr{flex-wrap:nowrap;padding:6px 12px;gap:10px}
@@ -133,11 +168,28 @@ body.ui2 #hdr .dd-btn{border-color:#2a4a66;color:#a8c8e0}
   body.u2-picked #bl-legends{bottom:62px!important}
   #u2-pick.on{display:flex;position:fixed;left:8px;bottom:calc(66px + env(safe-area-inset-bottom));z-index:1200;align-items:center;gap:10px;background:#0d2a44;border:1px solid #3a8acc;color:#e6f4ff;border-radius:20px;padding:9px 18px;font-size:15px;font-family:inherit;box-shadow:0 4px 16px rgba(0,0,0,.5);white-space:nowrap}
   body[class*="u2s-"] #u2-pick{display:none}
+  :root{--panel:rgba(7,20,33,.985)}
+  .pn{backdrop-filter:none;-webkit-backdrop-filter:none}
+  body.ui2 #main{position:relative}
+  .u2-a .seg{flex-wrap:wrap;border:0;overflow:visible}.u2-a .seg>.b{border:1px solid var(--bd)!important;border-radius:6px!important}
+  body.ui2 #u2-pick.on{bottom:calc(66px + env(safe-area-inset-bottom) + var(--D))}
+  body.ui2 #dock{left:8px;right:8px;bottom:8px}
+  #u2-v3{position:absolute;z-index:1100;right:52px;top:109px;background:var(--panel)}
+  #v3-ctl{right:8px;top:156px}
+  #u2-nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  body.ui2.st-on #bl-legends,body.ui2.st-on #map-panel-body,body.ui2.imp-on #bl-legends,body.ui2.imp-on #map-panel-body{bottom:calc(var(--D) + 12px)!important}
 }`;
   document.head.appendChild(css);
   document.body.classList.add('ui2');
 
-  const ctrl = $('ctrl'), hdr = $('hdr');
+  const ctrl = $('ctrl'), hdr = $('hdr'), main = $('main');
+  const I = {map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>', ctrl:'<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>', lsb:'<path d="M12 4 2.500 20h19L12 4z"/><path d="M12 10v4M12 17v.5"/>', sb:'<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>', ask:'<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+    short:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>', imp:'<path d="M4 20V9l5-4 5 4v11"/><path d="M14 20v-8h6v8M2.500 20h19"/><path d="M8 12h2M8 15.500h2"/>', ty:'<circle cx="12" cy="12" r="2.600"/><path d="M12 5.500a6.500 6.500 0 0 1 6.500 6.500c0 4-3 7-7.500 7.500M12 18.500A6.500 6.500 0 0 1 5.500 12c0-4 3-7 7.500-7.500"/>', haz:'<path d="M3 17c2 0 2-1.500 4.500-1.500S10 17 12 17s2-1.500 4.500-1.500S19 17 21 17M3 21c2 0 2-1.500 4.500-1.500S10 21 12 21s2-1.500 4.500-1.500S19 21 21 21"/><path d="m5 12 5-7 4 5 2-2 3 4"/>', fac:'<path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6"/>', road:'<path d="M8 3 4 21M16 3l4 18M12 4v3M12 10.500v3M12 17v3"/>', base:'<path d="M4 6h16v12H4z"/><path d="m4 15 4-4 4 4 3-3 5 5"/>'};
+  const svg = k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
+  const dock = el('div'); dock.id = 'dock'; main.appendChild(dock);
+  //  面板的寬度與下方時間列的高度，讓圖例、控制鈕與「縮放到這個範圍」都避開
+  function inset(){ const s = document.body.style, c = document.body.classList; if(!phone){ s.setProperty('--L', c.contains('no-lsb') ? '82px' : '324px'); s.setProperty('--R', c.contains('no-sb') ? '0px' : '346px'); } s.setProperty('--D', dock.offsetHeight + (dock.offsetHeight ? 10 : 0) + 'px'); }
+  new ResizeObserver(inset).observe(dock);
   //  下拉：沿用既有的選單機制（點外面自動收起、一次只開一個）
   function drop(id, label, nodes, wrap){
     const btn = el('button', 'b dd-btn', `${label} ▾`), m = el('div', 'dd-menu u2-panel');
@@ -169,29 +221,37 @@ body.ui2 #hdr .dd-btn{border-color:#2a4a66;color:#a8c8e0}
   });
   const bLink = drop('u2LinkMenu', '外部資料', P, false);
 
+
   // ── 工具 ──
-  const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), $('b3dPage'), btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv'), ...(phone ? [bSwap] : [])]);
+  const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv')]);
 
-  // ── 第一列：看什麼 ──
+  // ── 看什麼：指標（累積雨量、ETR2%…）與疊加的圖層 ──
   const base = drop('u2BaseMenu', '底圖', ['bHimawari', 'himaBand', 'bTerrain', 'bWindField', 'bDarkSea', 'bTownName', 'bBlurRender'].map($));
-  const A = el('div', 'u2-row u2-a'), modes = el('div', 'bg'), lay = el('div', 'bg');
+  const typh = drop('u2TyMenu', '颱風', ['bTyphoon', 'bMty'].map($));
+  const A = el('div', 'u2-row u2-a'), modes = el('div', 'bg seg'), lay = el('div', 'bg');
   ['bRain', 'bEtr', 'bRisk', 'bWarn', 'bWind', 'bWave', 'bTemp'].forEach(k=>$(k) && modes.appendChild($(k)));
-  ['bShort', 'bTyphoon', 'bMty', 'bAr6', 'bFac', 'bTrans'].forEach(k=>$(k) && lay.appendChild($(k)));
-  lay.appendChild(base);
-  A.append($('countyPick'), modes, el('span', 'u2-sep'), lay);
+  const lsb = el('button', 'b on', '警戒'); lsb.id = 'u2-lsb'; lsb.onclick = ()=>{ lsb.classList.toggle('on', !document.body.classList.toggle('no-lsb')); inset(); };
+  const LAY = [[lsb, 'lsb', '警戒'], [$('bShort'), 'short', '短時監測'], [$('bImpact'), 'imp', '影響建物'], [$('bAr6'), 'haz', '災害潛勢'], [typh, 'ty', '颱風'], [$('bFac'), 'fac', '公共設施'], [$('bTrans'), 'road', '交通'], [base, 'base', '底圖']];
+  const seg3 = el('span', 'seg'); seg3.id = 'u2-v3'; seg3.setAttribute('role', 'group'); seg3.setAttribute('aria-label', '檢視方式'); ['b2d', 'b3d'].forEach(k=>seg3.appendChild($(k)));
+  const mwrap = el('div', 'u2-modes'); mwrap.appendChild(modes);
+  if(phone){ LAY.slice(1).forEach(([b])=>b && lay.appendChild(b)); A.append($('countyPick'), modes, el('span', 'u2-sep'), lay); main.appendChild(seg3); }
+  else{
+    const rail = el('nav', 'pn'); rail.id = 'u2-rail'; rail.setAttribute('aria-label', '圖層'); LAY.forEach(([b, k, t])=>{ if(!b) return; b.innerHTML = `${svg(k)}<span>${t}</span>`; b.title = ''; rail.appendChild(b); }); main.appendChild(rail);
+    hdr.classList.add('pn'); $('ask').classList.add('pn'); $('sb').classList.add('pn'); hdr.querySelector('h1').appendChild($('base-tag')); const ga = $('bAsk'); hdr.append($('countyPick'), mwrap, seg3, bLink, bTool, ga); seg3.style.marginLeft = 'auto'; ga.style.marginLeft = '0'; ga.textContent = 'FORMOSA 說';
+    const t = $('sb-toggle'), f = $('sb-full'); main.append(f, t); t.onclick = ()=>{ if(_sbFull) toggleSidebarFull(); const c = document.body.classList.toggle('no-sb'); t.textContent = c ? '‹' : '×'; t.setAttribute('aria-label', c ? '打開右側面板' : '收起右側面板'); inset(); }; t.textContent = '×'; t.setAttribute('aria-label', '收起右側面板'); f.setAttribute('aria-label', '右側面板放到全螢幕');
+  }
 
-  // ── 第二列：看何時。觀測｜逐時｜預測，由左到右就是時間先後 ──
-  const T = el('div', 'u2-row u2-time');
-  const sec = (cls, name, ...n)=>{ const s = el('section', cls); s.append(el('b', '', name), ...n); return s; };
+  // ── 看何時：逐時拉桿；觀測｜預測，由左到右就是時間先後 ──
+  const T = el('div', 'u2-row u2-time'), sec = (cls, name, ...n)=>{ const s = el('section', cls); s.append(el('b', '', name), ...n); return s; };
   const roll = n=>{ const d = el('div', 'u2-scroll'); d.appendChild(n); return d; };
   const b6 = drop('u2SegMenu', '6 小時段', [$('future6h-btns')]);
   const past = roll($('past-btns')), day = roll($('day-btns'));
   day.style.flex = '1 1 0'; day.style.minWidth = 0; past.style.minWidth = 0;
   [past, day].forEach(d=>d.addEventListener('wheel', e=>{ if(d.scrollWidth > d.clientWidth && !e.deltaX){ d.scrollLeft += e.deltaY; e.preventDefault(); } }, {passive:false}));      // 放不下時，滑鼠滾輪可以左右捲
   $('bCust').textContent = '範圍'; $('bCustomScale').textContent = '色階級距';                    // 這兩個常一起用，放在一起
-  T.append(sec('u2-obs', '觀測', past), sec('u2-hr', '逐時', $('future1h-btns')), sec('u2-fc', '預測', b6, day), sec('u2-cus', '自訂', $('bCust'), $('bCustomScale')));
+  const hr = sec('u2-hr', '逐時', $('future1h-btns')), cus = sec('u2-cus', '自訂', $('bCust'), $('bCustomScale'));
 
-  // ── 第三列：用哪個預報 ──
+  // ── 用哪個預報 ──
   const wrap = $('model-row-wrap'), row = $('model-row'), G = [['融合', []], ['傳統物理', []], ['AI 模式', []]];
   let gi = -1;
   [...row.children].forEach(n=>{ if(n.tagName === 'SPAN'){ gi++; n.remove(); } else if(G[gi]) G[gi][1].push(n); });
@@ -201,20 +261,35 @@ body.ui2 #hdr .dd-btn{border-color:#2a4a66;color:#a8c8e0}
   row.append(el('span', 'u2-only', '看觀測時不分模式'));
   if($('bNowcast')) mdl.appendChild($('bNowcast'));
   wrap.classList.add('u2-row');
+  //  官方資料狀態、自訂倍率、情境：平常收起來，用到才打開；有套用時按鈕會亮
+  const bNote = phone ? null : drop('u2NoteMenu', '倍率與情境', [$('sys-note'), $('model-src-note')], false); if(bNote) mdl.appendChild(bNote);
 
-  // ── 換上新的三列 ──
-  ctrl.prepend(A, T, wrap);
+  // ── 換上新的排列 ──
+  if(phone){ T.append(sec('u2-obs', '觀測', past), hr, sec('u2-fc', '預測', b6, day), cus); ctrl.prepend(A, T, wrap); lay.append(bLink, bTool); }
+  else{
+    const top = el('div', 'u2-row u2-top'), pl = el('button', '', '▶'), val = el('button'), fold = el('button', '', '▾'); pl.id = 'u2-play'; pl.setAttribute('aria-label', '播放'); val.id = 'u2-val'; val.title = '點選時段'; fold.id = 'u2-fold'; fold.setAttribute('aria-label', '收合時間列');
+    top.append(pl, hr, val, fold); T.append(sec('u2-obs', '觀測', past), sec('u2-fc', '預測', b6, day)); const last = el('div', 'u2-row'); cus.style.marginLeft = 'auto'; last.append(wrap, cus); wrap.style.minWidth = 0; ctrl.classList.add('pn'); ctrl.prepend(top, T, last); dock.appendChild(ctrl);
+    //  ▶ 沿著目前的尺度（逐時、6 小時段、逐日）一格一格往後播
+    let tm = 0; const stop = ()=>{ clearInterval(tm); tm = 0; pl.textContent = '▶'; pl.setAttribute('aria-label', '播放'); }; pl.onclick = ()=>{ if(tm) return stop(); pl.textContent = '❚❚'; pl.setAttribute('aria-label', '暫停'); tm = setInterval(()=>{ const a = $('time-nav-label').textContent; stepWin(1); setTimeout(()=>{ if($('time-nav-label').textContent === a) stop(); }, 60); }, 850); };
+    val.onclick = e=>openTimePicker(e); const MN = {rain:'累積雨量', etr:'ETR2%', risk:'風險指標', warn:'警特報', wind:'風力預測', wave:'浪高', temp:'氣溫'};
+    const show = ()=>{ const s = $('nav-model'), o = s && s.selectedOptions && s.selectedOptions[0], seen = wrap.style.display === 'none'; val.innerHTML = `${$('time-nav-label').textContent.replace(/\s+/g, ' ')}<small>${MN[$('nav-layer').value] || ''}${seen ? '　觀測' : o ? `　${o.textContent}` : ''}</small>`; }; new MutationObserver(show).observe($('time-nav'), {childList:true, characterData:true, subtree:true, attributes:true}); new MutationObserver(show).observe(wrap, {attributes:true, attributeFilter:['style']}); ['nav-model', 'nav-layer'].forEach(k=>$(k).addEventListener('change', show)); document.addEventListener('click', ()=>setTimeout(show, 80)); show();
+    fold.onclick = ()=>{ const c = document.body.classList.toggle('u2-fold'); fold.textContent = c ? '▴' : '▾'; fold.setAttribute('aria-label', c ? '展開時間列' : '收合時間列'); };
+    let auto = false; new MutationObserver(()=>{ const i = document.body.classList.contains('imp-on'); if(i !== auto){ auto = i; if(document.body.classList.contains('u2-fold') !== i) fold.click(); } }).observe(document.body, {attributes:true, attributeFilter:['class']});      // 看影響建物時，時間列收成一列
+  }
+  if(!phone && window.innerWidth < 1280) lsb.onclick();                      // 螢幕較窄：警戒面板先收著，按左側「警戒」打開
   old.forEach(r=>{ if(r !== wrap && r.id !== 'cust-ctrl' && r.id !== 'custom-scale-editor') r.style.display = 'none'; });
-  if(phone) lay.append(bLink, bTool); else hdr.append(bLink, bTool, bSwap, $('bAsk'));
-  bSwap.style.marginLeft = '0'; if(!phone) bLink.style.marginLeft = 'auto';
+  inset();
+  //  縮放到縣市、路段時避開面板；固定尺寸的截圖與動畫（animate:false）不受影響
+  if(!phone){ const fit = map.fitBounds; map.fitBounds = function(b, o){ o = o || {}; if(o.animate === false || o.paddingTopLeft) return fit.call(map, b, o); const s = getComputedStyle(document.body), v = k=>parseFloat(s.getPropertyValue(k)) || 0, p = (o.padding || [10, 10])[0]; return fit.call(map, b, {...o, padding:null, paddingTopLeft:[v('--L') + p, 64 + p], paddingBottomRight:[v('--R') + p, v('--D') + p]}); }; }
 
   // ── 目前的選擇要看得到：收進選單的項目，把選到的名稱寫在按鈕上 ──
   function sync(){
     MB.forEach(([name, nodes, b])=>{ const on = nodes.find(n=>n.classList.contains('on')); b.innerHTML = `${name}${on ? `　<b>${on.textContent.trim()}</b>` : ''} ▾`; b.classList.toggle('on', !!on); });
     const s = [...$('future6h-btns').children].find(n=>n.classList.contains('on'));
     b6.innerHTML = `6 小時段${s ? `　<b>${s.title || s.textContent}</b>` : ''} ▾`; b6.classList.toggle('on', !!s);
+    typh.classList.toggle('on', ['bTyphoon', 'bMty'].some(k=>$(k) && $(k).classList.contains('on')));
     base.classList.toggle('on', ['bHimawari', 'bTerrain', 'bWindField', 'bDarkSea', 'bTownName'].some(k=>$(k) && $(k).classList.contains('on')));
-    wrap.classList.toggle('u2-off', wrap.style.display === 'none');
+    wrap.classList.toggle('u2-off', wrap.style.display === 'none'); if(bNote) bNote.classList.toggle('on', !!bNote._menu.querySelector('.b.on'));
   }
   function label(){                                      // 日期去掉星期的括號，放得下一整排；完整日期留在提示
     [$('past-btns'), $('day-btns')].forEach(c=>[...c.children].forEach(b=>{ const t = b.textContent, s = short(t); if(s !== t){ b.title = t; b.textContent = s; } }));
@@ -222,16 +297,16 @@ body.ui2 #hdr .dd-btn{border-color:#2a4a66;color:#a8c8e0}
     [...$('future6h-btns').children].forEach(b=>{ const m = b.textContent.match(/^(\d+\/\d+) /); if(m) d = m[1]; if(d && !b.title) b.title = m ? b.textContent : `${d} ${b.textContent}`; b.onmouseup = ()=>hide(b6._menu); });
     past.scrollLeft = 1e5;
   }
+
   let tk = 0; const later = ()=>{ if(!tk) tk = requestAnimationFrame(()=>{ tk = 0; label(); sync(); }); };
   const mo = new MutationObserver(later);
   ['past-btns', 'day-btns', 'future6h-btns'].forEach(k=>mo.observe($(k), {childList:true, subtree:true, attributes:true, attributeFilter:['class']}));
   MB.forEach(([, nodes])=>nodes.forEach(n=>mo.observe(n, {attributes:true, attributeFilter:['class']})));
-  mo.observe(base._menu, {subtree:true, attributes:true, attributeFilter:['class']});
-  mo.observe(wrap, {attributes:true, attributeFilter:['style']});
+  [base, typh].forEach(b=>mo.observe(b._menu, {subtree:true, attributes:true, attributeFilter:['class']}));
+  mo.observe(wrap, {attributes:true, attributeFilter:['style']}); if(bNote) mo.observe($('sys-note'), {childList:true, subtree:true, attributes:true, attributeFilter:['class']});
   later();
 
   // ── 手機：地圖占滿，其他內容從下方五個鍵打開 ──
-  const I = {map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>', ctrl:'<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>', lsb:'<path d="M12 4 2.5 20h19L12 4z"/><path d="M12 10v4M12 17v.5"/>', sb:'<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>', ask:'<path d="M4 5h16v11H10l-5 4v-4H4z"/>'};
   const nav = el('nav'); nav.id = 'u2-nav';
   const SHEET = ['ctrl', 'lsb', 'sb'];
   function open(k){
@@ -254,5 +329,6 @@ body.ui2 #hdr .dd-btn{border-color:#2a4a66;color:#a8c8e0}
   //  點了鄉鎮：地圖下方出現地名，點它看詳情（電腦版右側面板的內容）
   const pick = el('button'); pick.id = 'u2-pick'; pick.onclick = ()=>open('sb'); document.body.appendChild(pick);
   new MutationObserver(()=>{ const t = $('iTitle').textContent.trim(), on = typeof selected !== 'undefined' && !!selected; pick.classList.toggle('on', on); document.body.classList.toggle('u2-picked', on); pick.textContent = `${t}　看詳情 ›`; }).observe($('iTitle'), {childList:true, characterData:true, subtree:true});
-  setTimeout(()=>{ try{ _afterMapResize(); if(phone) !sessionStorage.getItem('formosa-view') && map.fitBounds([[21.85, 119.95], [25.35, 122.05]], {animate:false}); }catch(e){} }, 350);
+
+  setTimeout(()=>{ try{ _afterMapResize(); const s = map.options.zoomSnap; map.options.zoomSnap = phone ? s : .1; map.fitBounds([[21.85, 119.95], [25.35, 122.05]], phone ? {animate:false} : {padding:[6, 6]}); map.options.zoomSnap = s; }catch(e){} }, 350);      // 開場讓本島剛好填滿面板之間的空間
 })();

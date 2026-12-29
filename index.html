@@ -228,7 +228,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       href="https://www.facebook.com/profile.php?id=100047634052574&amp;locale=zh_TW"
       target="_blank" rel="noopener" style="color:#8aa8c0;text-decoration:none"
       onmouseover="this.style.textDecoration='underline'"
-      onmouseout="this.style.textDecoration='none'">周貝珊</a></span></div>
+      onmouseout="this.style.textDecoration='none'">周貝珊</a>　<a
+      href="https://www.instagram.com/chrisccchao/"
+      target="_blank" rel="noopener" style="color:#8aa8c0;text-decoration:none"
+      onmouseover="this.style.textDecoration='underline'"
+      onmouseout="this.style.textDecoration='none'">趙俊傑</a></span></div>
   </div>
   <span class="tag time" id="base-tag"></span>
   <button class="b" id="bAsk" onclick="askToggle()" style="margin-left:auto;border-color:#3a8a5a;color:#7ee8a8;font-size:12px;padding:4px 12px">💬 FORMOSA 說</button>
@@ -325,6 +329,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       </select>
       <button class="b"    id="bShort" onclick="toggleShort()"
         style="border-color:#1b6fa8;color:#8cd0ff">⏱ 短時監測</button>
+      <button class="b"    id="bImpact" onclick="toggleImpact()"
+        style="border-color:#8a4a2a;color:#ffb08a">🏠 影響建物</button>
       <button class="b"    id="bTerrain" onclick="toggleTerrainLayer()"
         style="border-color:#6a5a3a;color:#d8c090">⛰ 地形</button>
       <button class="b"    id="bWindField" onclick="toggleWindField()"
@@ -387,8 +393,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       style="border-color:#3a6a9a;color:#8ab8e8;text-decoration:none;display:inline-block">✎ 繪圖地圖</a>
     <a href="verify.html" target="_blank" class="b" id="bVerifyPage"
       style="border-color:#2a7a4a;color:#5ad88a;text-decoration:none;display:inline-block">✓ 預報校驗</a>
-    <a href="bld3d.html" target="_blank" class="b" id="b3dPage" onclick="this.href=_url3d()"
-      style="border-color:#2b7fd9;color:#8cc4ff;text-decoration:none;display:inline-block">🏙 3D 災害情境</a>
+    <button class="b on" id="b2d" onclick="toggle3d(false)">2D</button>
+    <button class="b" id="b3d" onclick="toggle3d(true)">3D</button>
   </div>
   <div id="cust-ctrl">
     <!-- ★ 時間動畫：併在自訂範圍裡（使用者指定），在選定的範圍內播放 -->
@@ -778,6 +784,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
   <div id="sb-scroll" style="overflow-y:auto;flex:1;padding:0 4px">
     <div id="iCont-hint" class="hint" style="padding:10px 10px"></div>
 
+    <!-- 影響建物：按下「影響建物」才出現 -->
+    <div class="sec" id="sec-impact" style="display:none">
+      <div class="sec-h" onclick="toggleSec('impact'); drawImpact()">
+        <span>影響建物</span><span class="sec-arrow" id="arrow-impact">▾</span>
+      </div>
+      <div class="sec-body" id="body-impact"></div>
+    </div>
     <!-- 未選鄉鎮時：各分署摘要 + 整合圖表 -->
     <div class="sec" id="sec-all-summary" style="display:block">
       <div class="sec-h" onclick="toggleSec('all-summary')">
@@ -1425,7 +1438,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-29T02:00Z';
+const FORMOSA_BUILD = '2026-12-29T06:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -1977,6 +1990,7 @@ function _hexA(hex, a){
 const WF_TIMELAPSE = 10000;
 function _wfPxPerMs(){
   try{
+    if(document.body.classList.contains('is3d')) return (1 * WF_TIMELAPSE / 60 / 1000) * View3D.pxPerKm();
     const c = map.getCenter();
     const p1 = map.latLngToContainerPoint(c);
     const p2 = map.latLngToContainerPoint([c.lat + 0.1, c.lng]);   // 0.1° ≈ 11.1 km
@@ -2207,7 +2221,8 @@ function _wfStart(){
     // 0.7~1.2 度之間漸進淡出，避免硬邊。
     if(dist > 1.2) return null;
     const support = Math.max(0, Math.min(1, (1.2 - dist) / 0.5));
-    return [ux / m2 * px, uy / m2 * px, ws, support];
+    const q = document.body.classList.contains('is3d') ? View3D.turn(ux / m2 * px, uy / m2 * px) : [ux / m2 * px, uy / m2 * px];      // 3D：跟著視角轉
+    return [q[0], q[1], ws, support];
   };
 
 
@@ -2654,15 +2669,15 @@ const _DD = {};
 function _ddToggle(id, btn){
   const m = document.getElementById(id);
   if(!m) return;
-  const open = m.style.display !== 'block';
+  const open = m.style.display !== 'block', r = btn.getBoundingClientRect(), side = !!btn.closest('#u2-rail');      // 先量位置：按鈕自己也可能在等一下要收起來的選單裡
   Object.keys(_DD).forEach(k=>{ const o = document.getElementById(k); if(o) o.style.display = 'none'; });
   if(!open) return;
-  const r = btn.getBoundingClientRect();
-  m.style.left = Math.min(r.left, window.innerWidth - 240) + 'px';
-  m.style.top = (r.bottom + 3) + 'px';
-  m.style.maxHeight = Math.max(220, window.innerHeight - r.bottom - 16) + 'px';
-  m.style.overflowY = 'auto';
-  m.style.display = 'block';
+  m.style.overflowY = 'auto'; m.style.maxHeight = (window.innerHeight - 24) + 'px'; m.style.display = 'block';
+  //  左側圖示列的選單往右開；下方時間列的選單往上開；其他往下開。一律不超出畫面
+  const w = m.offsetWidth, h = m.offsetHeight, H = window.innerHeight, up = !side && r.top > H * .6, x = side ? r.right + 8 : r.left, y = side ? r.top : up ? Math.max(12, r.top - 6 - Math.min(h, r.top - 18)) : r.bottom + 4;
+  m.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px';
+  m.style.top = Math.max(12, side ? Math.min(y, H - h - 12) : y) + 'px';
+  if(!side) m.style.maxHeight = Math.max(200, up ? r.top - 18 : H - r.bottom - 16) + 'px';
 }
 function _ddRegister(id){
   _DD[id] = 1;
@@ -3119,7 +3134,7 @@ function _askSay(text, more, me, place, chart, win, topic){
   log.appendChild(p);
   if(chart && place) _askChart(chart, place, win);
   const B = (more || []).map(m=>[m, ()=>askSend(m)]);
-  if(topic === 'd3' || place && place.t && /^(flood|cap)$/.test(topic)) B.unshift(['看 3D', ()=>window.open(_url3d(place && place.t ? place.c + place.t : ''), '_blank')]);
+  if(topic === 'd3' || place && place.t && /^(flood|cap)$/.test(topic)) B.unshift(['看 3D', ()=>open3d(place && place.t ? place.c + place.t : '')]);
   if(place && place.t) B.unshift(['在地圖上看', ()=>{ if(topic === 'flood' && !_haz.flood) _hazPick('flood', '24h350'); focusTownship(place.c, place.t); if(innerWidth < 700 || (innerWidth <= 1000 && document.body.classList.contains('ui2'))) askToggle(); }]);
   if(B.length){ const d = document.createElement('div'); B.forEach(([t, f])=>{ const b = document.createElement('button'); b.textContent = t; b.onclick = f; d.appendChild(b); }); log.appendChild(d); }
   log.scrollTop = me ? log.scrollHeight : Math.min(log.scrollHeight, p.offsetTop - 60);
@@ -3380,12 +3395,26 @@ function _cpLegendHtml(){
 let _shortP = null;
 const _shortLib = ()=>window.Short ? Promise.resolve() : _shortP || (_shortP = new Promise((ok, no)=>{ const e = document.createElement('script'); e.src = 'short.js?t=' + FORMOSA_BUILD; e.onload = ok; e.onerror = ()=>{ _shortP = null; no(new Error('short.js 載入失敗')); }; document.head.appendChild(e); }));
 const toggleShort = v=>_shortLib().then(()=>Short.toggle(v)).catch(e=>console.warn(e.message)), drawShort = ()=>secOpen.short && _shortLib().then(()=>Short.panel()).catch(e=>console.warn(e.message));
-//  3D 災害情境（另一個網頁）：帶著目前選的鄉鎮市區開過去
-const _url3d = (k, m)=>{ const t = k || (selected ? selected.county + selected.township : ''); return 'bld3d.html' + (t ? `?t=${encodeURIComponent(t)}${m ? '&m=' + m : ''}` : ''); };
+//  按了才載入的模組共用：影響建物（impact.js）、3D 檢視（view3d.js）
+const _libP = {}, _lib = (f, css)=>_libP[f] || (_libP[f] = new Promise((ok, no)=>{ if(css){ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = css; document.head.appendChild(l); } const e = document.createElement('script'); e.src = f + '?t=' + FORMOSA_BUILD; e.onload = ok; e.onerror = ()=>{ delete _libP[f]; no(new Error(f + ' 載入失敗')); }; document.head.appendChild(e); }));
+const dockEl = ()=>document.getElementById('dock') || document.getElementById('map');
+const toggleImpact = (v, o)=>_lib('impact.js').then(()=>Impact.toggle(v, o)).catch(e=>console.warn(e.message)), drawImpact = ()=>window.Impact && Impact.S.on && Impact.panel();
+//  2D／3D 切換：同一張地圖，2D 開著的圖層 3D 都看得到
+let _can3d = null; const can3d = ()=>{ if(_can3d == null) try{ _can3d = !!document.createElement('canvas').getContext('webgl2'); }catch(e){ _can3d = false; } return _can3d; };
+async function toggle3d(v){
+  const b2 = document.getElementById('b2d'), b3 = document.getElementById('b3d'), mark = on=>{ if(b2) b2.classList.toggle('on', !on); if(b3) b3.classList.toggle('on', on); };
+  if(v && !can3d()){ if(b3){ b3.textContent = '不支援 3D'; b3.disabled = true; b3.title = '這個瀏覽器沒有開啟 WebGL 2'; } return false; }
+  if(!v && !window.View3D) return false; mark(v);
+  try{ if(v){ await _lib('impact.js'); await _lib('vendor/maplibre-gl.js', 'vendor/maplibre-gl.css'); await _lib('view3d.js'); } mark(await View3D.toggle(v)); }catch(e){ console.warn('3D', e.message); mark(false); }
+}
+//  直接看某個鄉鎮市區的 3D 影響建物（面板與 FORMOSA 說使用）
+async function open3d(tw, haz, o){ const t = tw || (selected ? selected.county + selected.township : ''); await toggleImpact(true, {haz, ...o}); if(!window.Impact || !Impact.S.on) return; if(t) Impact.go(t); await toggle3d(true); if(t) Impact.go(t, true); }
+//  網址帶 ?3d=1&t=縣市鄉鎮&m=slope 進來時直接打開（bld3d.html 的舊網址會轉到這裡）
+window.addEventListener('load', ()=>{ const q = new URLSearchParams(location.search); if(!q.has('3d')) return; const t = (q.get('t') || '').replace(/^台/, '臺'), R = +q.get('r') || 0; const go = n=>{ if((typeof TOWNSHIPS === 'undefined' || !TOWNSHIPS.length) && n < 40) return setTimeout(()=>go(n + 1), 250); t ? open3d(t, q.get('m') === 'slope' ? 'slope' : 'flood', R ? {R} : {}) : toggle3d(true); }; setTimeout(()=>go(0), 900); });
 async function drawCapacity(){
   const el = document.getElementById('body-cap'); if(!el || !secOpen.cap || !await _cpLoad()) return;
   const c = selected ? selected.county : _pickedCounty || '', tw = selected ? selected.county + selected.township : '';
-  let h = `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:11px;color:#8ab0cc">情境 ${_cpSel()}<label style="margin-left:auto;display:flex;gap:3px;align-items:center;cursor:pointer"><input type="checkbox"${_cp.on ? ' checked' : ''} onchange="_cpSet(this.checked)">顯示在地圖</label>${tw ? `<a href="${_url3d(tw)}" target="_blank" style="color:#7ec8ff;text-decoration:none">看 3D</a>` : ''}</div>`;
+  let h = `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;font-size:11px;color:#8ab0cc">情境 ${_cpSel()}<label style="margin-left:auto;display:flex;gap:3px;align-items:center;cursor:pointer"><input type="checkbox"${_cp.on ? ' checked' : ''} onchange="_cpSet(this.checked)">顯示在地圖</label>${tw ? `<a href="javascript:void 0" onclick="open3d('${tw}')" style="color:#7ec8ff;text-decoration:none">看 3D</a>` : ''}</div>`;
   const row = (k, lv, t, sub)=>`<div style="display:flex;gap:8px;padding:4px 0;border-top:1px solid #12324a;font-size:12px">${_cpBadge(k, lv)}<div style="min-width:0"><div><b>${CP_IT[k][0]}</b><span style="color:${lv === 2 ? '#ffd9a0' : '#8ab0cc'}">　${t}</span></div><div style="color:#a9c2d6;line-height:1.5">${sub}</div></div></div>`;
   if(tw){
     const S = _cpSt(tw), e = _cp.data.t[tw] || {}, i = _cpIdx(tw);
@@ -4551,6 +4580,7 @@ map.addControl(new SnapControl());
 //   放大後不糊掉比檔案大小重要。
 const SNAP_H = 2400;
 function snapMap(){
+  if(document.body.classList.contains('is3d')){ View3D.shot().then(b=>{ const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `FORMOSA_3D_${new Date().toISOString().slice(0, 10)}.png`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000); }); return; }      // 3D 存目前的畫面
   const mp = document.getElementById('map');
   if(!mp) return;
   // ★ 只取本島（排除澎湖、金門、馬祖）：離島散布極廣，一併納入會讓
@@ -10487,6 +10517,7 @@ function updateInfo(t){
     try{ drawRoadWarn(); }catch(e){ console.warn('道路預警失敗', e); }
     try{ drawCapacity(); }catch(e){ console.warn('整備量能失敗', e); }
     try{ drawShort(); }catch(e){ console.warn('短時降雨失敗', e); }
+    try{ drawImpact(); }catch(e){ console.warn('影響建物失敗', e); }
     try{ drawEtrWaterfall(t); }catch(e){ console.warn('ETR2 瀑布圖失敗', e); }
 
     // 各鄉鎮分布：全臺或指定縣市都要顯示
@@ -18170,6 +18201,6 @@ function toggleBlurRender(){
       id="scn-apply" onclick="scnApplyAndClose()">確定套用</button>
   </div>
 </div>
-<script src="layout.js?v=20261229v" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
+<script src="layout.js?v=20261229w" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
 </body>
 </html>

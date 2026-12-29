@@ -1,4 +1,4 @@
-/* 3D 災害情境的背景工作：解開一塊建物（格式見 bld_pack.py），做成可以直接畫的頂點。
+/* 影響建物（impact.js、view3d.js）的背景工作：解開一塊建物（格式見 bld_pack.py），做成可以直接畫的頂點。
    每個頂點 16 位元組：x、y（圖磚內座標，int16）、z、這棟的高度（公寸，uint16）、
    四種雨量的淹水深度×50（uint8×4）、法線 x、y（int8×2）、是不是屋頂、旗標（1 沒有高度、2 在影響範圍內） */
 importScripts('vendor/earcut.min.js');
@@ -51,9 +51,9 @@ function mesh(D){
   return {vtx:buf, idx:Uint32Array.from(idx)};
 }
 if(typeof self !== 'undefined') self.onmessage = async e=>{
-  const {id, buf, n} = e.data;
+  const {id, buf, n, mesh:want} = e.data;
   try{
-    const D = decode(await gunzip(buf), n), M = mesh(D);
-    self.postMessage({id, D, M}, [M.vtx, M.idx.buffer, D.xy.buffer]);
+    const D = decode(await gunzip(buf), n), M = want === false ? null : mesh(D);      // 平面圖只要輪廓，不做立體
+    self.postMessage({id, D, M}, M ? [M.vtx, M.idx.buffer, D.xy.buffer] : [D.xy.buffer]);
   }catch(err){ self.postMessage({id, err:String(err && err.message || err)}); }
 };

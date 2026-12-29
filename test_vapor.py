@@ -109,5 +109,20 @@ for name, G in (('單位不對', {k: file(h, bad=True) for h, k in ((h, W.URL.fo
     except W.Unsupported as e:
         ok(True, f'{name}：擋下來（{e}）')
 ok(out['now/v2026122502.png'][:4] == b'\x89PNG' and all(len(v) < 6e5 for v in out.values()), f"圖與資料大小：{ {k[4:]: len(v) // 1000 for k, v in list(out.items())[:3]} } KB")
+#  大範圍（15 公里模式）：同一套讀法，另外一份檔案；和臺灣附近分兩輪算
+def wide(h, ref=(2026, 12, 24, 12)):
+    b = b''
+    for p in V.LEV:
+        b += b''.join(msg(c, k, h, x, p, ref=ref).replace(struct.pack('>II', 3000000, 3000000), struct.pack('>II', 15000000, 15000000)).replace(s4(19e6) + s4(116e6), s4(1e6) + s4(97e6)) for c, k, x in ((0, 0, TT[p] + xx * 0.), (2, 2, 20 + xx * 0.), (2, 3, xx * 0.), (1, 1, RH[p] + xx * 0.)))
+    return b + msg(1, 8, h, xx * .1, ref=ref)
+
+
+G2 = {V.WURL.format(h): wide(h) for h in V.HOURS}
+o3, v3 = {}, dict(M)
+ok(V.widen(server(G2)[0], o3, v3) is True and len(v3['wide']['step']) == 7 and v3['wide']['arrow'] == [29, 33], '西北太平洋的水氣通量：七個時刻')
+A = np.frombuffer(zlib.decompress(o3['now/a2026122502.bin']), '<i2').reshape(2, 29, 33)
+w20 = np.sum((Q[:-1] + Q[1:]) / 2 * (P[:-1] - P[1:])) * 100 / V.G * 20
+ok(abs(A[0, 14, 16] - w20) / w20 < .02 and abs(A[1]).max() < 2, f'數值和公式直接算的一樣（{A[0, 14, 16]}，{w20:.0f}）')
+ok(V.widen(server(G2)[0], {}, v3) is None, '同一報不重算')
 print(f'{n - f}/{n} 通過')
 sys.exit(f > 0)

@@ -58,8 +58,9 @@ js = lambda v, x0, y0, t: json.dumps({'cwaopendata': {'dataset': {'datasetInfo':
 big = np.full((881, 921), -99., np.float32)
 big[160 + 100, 240 + 50] = 40
 t, z = N.crop(N.parse(json.loads(js(big, 115.0, 18.0, '2026-08-01T10:00:00+08:00'))))
-ok(z.shape == (ny, nx) and z[100, 50] == 40 and np.isnan(z[0, 0]) and t.hour == 10, '回波網格裁成和雨量網格同一範圍，位置不偏移')
-for bad in ((115.004, 18.0), (119.0, 18.0)):
+_, q = N.crop(N.parse(json.loads(js(big[160:721, 240:681], 118.0, 20.0, '2026-08-01T10:00:00+08:00'))))
+ok(z.shape == (ny, nx) == (881, 921) and z[260, 290] == 40 and np.isnan(z[0, 0]) and t.hour == 10 and q.shape == z.shape and q[260, 290] == 40 and np.isnan(q[:160]).all() and np.isnan(q[:, :240]).all(), '雷達用整張範圍，官方雨量放進同一張網格，位置不偏移')
+for bad in ((115.004, 18.0), (117.0, 25.0)):
     try:
         N.crop(N.parse(json.loads(js(big, *bad, '2026-08-01T10:00:00+08:00'))))
         ok(False, '網格不同要擋下來')
@@ -67,7 +68,10 @@ for bad in ((115.004, 18.0), (119.0, 18.0)):
         ok(True, f'網格起點 {bad}：擋下來')
 ok(abs(float(N.rain(np.array(40.))) - (10 ** 4 / 32.5) ** (1 / 1.65)) < .01 and N.rain(np.array(np.nan)) == 0 and N.rain(np.array(80.)) == N.rain(np.array(53.)), 'Z = 32.5 R^1.65，回波上限 53 dBZ')
 B = N.adjust([np.full((ny, nx), 10.)] * 6, np.full((ny, nx), 5.))
-ok(abs(B.mean() - 5.5 / 10.5) < .01 and (N.adjust([np.full((ny, nx), 1.)] * 6, np.full((ny, nx), 90.)) <= 3).all(), '用官方雨量修正回波換算的偏差，修正幅度有上下限')
+c_ = N.inner(B)[100:-100, 100:-100]
+ok(abs(c_.mean() - 5.5 / 10.5) < .01 and abs(B[:60, :60] - 1).max() < .01 and (N.adjust([np.full((ny, nx), 1.)] * 6, np.full((ny, nx), 90.)) <= 3).all(), '用官方雨量修正回波換算的偏差，修正幅度有上下限；沒有官方雨量的外圍不修正')
+F_ = N.FEATHER
+ok(F_[0, 0] == 0 and F_[N.QJ + 200, N.QI + 200] == 1 and np.abs(np.diff(F_, axis=1)).max() < .06, '官方預報和外延在範圍邊緣漸變銜接，沒有接縫')
 # 3. 圖：對齊麥卡托
 from PIL import Image                                                # noqa: E402
 a = np.zeros((ny, nx))
@@ -104,7 +108,17 @@ hd = H.header(head(1101, cn))
 c, l = H.index(hd, np.array([121.0]), np.array([23.5]))
 cn2 = cn.copy()
 cn2[int(round(l[0] - 1101)) - 3:int(round(l[0] - 1101)) + 4, int(round(c[0] - 1)) - 3:int(round(c[0] - 1)) + 4] = 3500
-tt, v = H.grid([head(1651, cn), head(1101, cn2)])
+D = H.load([head(1651, cn), head(1101, cn2)])
+tt, v = D[0], H.project(D)
+x_, y_ = H.lonlat(hd, c, l)
+ok(abs(x_[0] - 121) < 1e-6 and abs(y_[0] - 23.5) < 1e-6, '經緯度與衛星影像位置可以來回換算')
+try:
+    H.project(D, H.WIDE, H.WRES)
+    ok(False, '範圍超出抓到的段落要擋下來')
+except ValueError:
+    ok(True, '範圍超出抓到的段落：擋下來')
+p_ = H.project(D, (118., 30., 125., 40.), .1, True)
+ok(np.isnan(p_[0]).all() and np.isfinite(p_[-1]).all(), '颱風加密觀測只有一部分有資料時，其餘留白')
 j, i = np.unravel_index(np.nanargmin(v), v.shape)
 j, i = (np.argwhere(v < np.nanmin(v) + 1).mean(0))
 ok(tt.year == 2027 and abs(H.BOX[0] + (i + .5) * H.RES - 121) < .03 and abs(H.BOX[3] - (j + .5) * H.RES - 23.5) < .03, f'冷雲的位置對得上（{H.BOX[0] + (i + .5) * H.RES:.2f}, {H.BOX[3] - (j + .5) * H.RES:.2f}）')
@@ -146,17 +160,18 @@ with tempfile.TemporaryDirectory() as d:
             t = (t0 + timedelta(minutes=10 * cur[0])).isoformat()
             if 'O-A0059' in u:
                 r = R[cur[0]]
-                v = np.full((881, 921), -99., np.float32)
-                v[160:721, 240:681] = np.where(r >= .1, 10 * np.log10(32.5 * np.maximum(r, .1) ** 1.65), -9)
+                v = np.where(r >= .1, 10 * np.log10(32.5 * np.maximum(r, .1) ** 1.65), -9)
                 return js(v, 115.0, 18.0, t)
             if 'O-B0045' in u:
-                return js(np.mean(R[max(0, cur[0] - 5):cur[0] + 1], 0), 118.0, 20.0, t)
+                return js(N.inner(np.mean(R[max(0, cur[0] - 5):cur[0] + 1], 0)), 118.0, 20.0, t)
             raise RuntimeError('HTTP 404')
         old_http, old_v = N.http, N.vapor_step
         N.http = lambda key: get
         N.vapor_step = lambda *a: None
         dn = sys.stdout
         sys.stdout = io.StringIO()
+        real = N.forecast
+        N.forecast = lambda *a: real(*a) if cur[0] in (6, 12) else None      # 只有整點那兩次要驗外延，其他輪次省略，測試快一點
         for cur[0] in range(0, 13):
             N.main()
         s1 = live.head()
@@ -164,19 +179,29 @@ with tempfile.TemporaryDirectory() as d:
         log, sys.stdout = sys.stdout.getvalue(), dn
         M = json.loads(live.read(s1, 'now/meta.json'))['radar']
         V = json.loads(live.read(s1, 'now/verify.json'))
-        ok(len(M['past']) == N.PAST and M['fc'] == 18 and M['t'].startswith('2026-08-01T11:00') and not M['cwa'] and len(M['towns']) > 50, f"保留 {len(M['past'])} 張回波、外延 18 步、{len(M['towns'])} 個鄉鎮市區")
+        ok(len(M['past']) == 13 and M['fc'] == 18 and M['t'].startswith('2026-08-01T11:00') and not M['cwa'] and len(M['towns']) > 50, f"保留 {len(M['past'])} 張回波、外延 18 步、{len(M['towns'])} 個鄉鎮市區")
         ok(all(len(x) == 3 and all(a[0] <= a[1] for a in x) for x in M['towns'].values()), '每個鄉鎮市區三個小時，平均不會大於可能最大')
         ok(live.head() == s1 and '沒有新的圖' in log, '同一張回波不重算、不重推')
         ok(V['2026-08']['1'][6] >= 1 and V['2026-08']['1'][0] > V['2026-08']['1'][3], f"整點自動校驗：外延命中 {V['2026-08']['1'][0]} 格、維持原樣 {V['2026-08']['1'][3]} 格")
         L = live.names(s1, 'now/')
-        ok(len([x for x in L if x.startswith('now/r')]) == N.PAST and len([x for x in L if x.startswith('now/z')]) == N.PAST and 'now/fc.png' in L, '過期的回波圖會刪掉')
+        ok(len([x for x in L if x.startswith('now/r')]) == 13 and len([x for x in L if x.startswith('now/z')]) == N.PAST and len([x for x in L if x.startswith('now/f')]) == 18, '畫面留得到過去 3 小時，計算用的原始回波只留 1 小時')
+        ok(len({len(x[4:]) for x in L if x.startswith('now/f')}) == 1 and Image.open(io.BytesIO(live.read(s1, 'now/f00.png'))).size == (921, 881), '外延每 10 分鐘一張，範圍和雷達相同')
+        #  假裝線上是先前範圍較小的版本
+        m_ = json.loads(live.read(s1, 'now/meta.json'))
+        m_['radar']['box'] = [118.0, 20.0, 123.5, 27.0]
+        live.publish({'now/meta.json': json.dumps(m_).encode()}, keep=lambda p: True)
+        sys.stdout = io.StringIO()
+        N.main()
+        sys.stdout = dn
+        q_ = json.loads(live.read(live.head(), 'now/meta.json'))['radar']
+        ok(q_['warm'] and len(q_['past']) == 1 and q_['box'] == [115.0, 18.0, 126.5, 29.0], '範圍改過之後，先前範圍的圖不會混進來')
         cur[0] = 20                                                 # 中間斷了 80 分鐘
         sys.stdout = io.StringIO()
         N.main()
         sys.stdout = dn
         M = json.loads(live.read(live.head(), 'now/meta.json'))['radar']
-        ok(M['fc'] == 0 and M['warm'] and len(M['past']) == 1, '回波中斷後重新累積，不拿舊的硬接')
-        N.http, N.vapor_step = old_http, old_v
+        ok(M['fc'] == 0 and M['warm'], '回波中斷後重新累積，不拿舊的硬接')
+        N.http, N.vapor_step, N.forecast = old_http, old_v, real
     finally:
         os.chdir(cwd)
 print(f'{n - f}/{n} 通過')

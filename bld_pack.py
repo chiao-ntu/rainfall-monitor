@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""全臺建物輪廓與高度（FlatGeobuf）→ bld/{縣市代碼}.bin、bld/town.json：給 3D 災害情境（bld3d.html）使用
+"""全臺建物輪廓與高度（FlatGeobuf）→ bld/{縣市代碼}.bin、bld/town.json：給影響建物（impact.js）與 3D 檢視（view3d.js）使用
 
 來源：taiwan_buildings_merged.fgb、taiwan_parts.fgb（由人工取得，不放進儲存庫）
       輪廓與高度以 3D-GloBFP 為主（Che et al. 2024, ESSD 16, 5357；CC BY 4.0），OpenStreetMap 補漏（ODbL）。
@@ -15,9 +15,14 @@
 檔案格式：4 位元組長度 + JSON {"v","z":14,"ext":8192,"zones":[編號…],"t":{"x/y":[起點,長度,棟數]}} + 一塊塊 gzip。
   每塊＝一個第 14 層圖磚，變長整數（varint）：每棟 [旗標, 高度×2, (離地高度×2), (淹水四碼 a+6b+36c+216d), (範圍序號), 頂點數, x0, y0, dx, dy…]
   旗標：1 沒有高度、2 在影響範圍內、4 有離地高度（建物部件）、8 會淹水。x0、y0 是和前一棟第一點的差（zigzag），其餘是和前一點的差。
-bld/slope.json：每條土石流潛勢溪流、每處大規模崩塌潛勢區 [影響範圍內棟數, 警戒值, 鄉鎮市區＋村里, 保全戶數, 鄉鎮市區名稱長度]；警戒值取自 data.json，
+bld/slope.json：每條土石流潛勢溪流、每處大規模崩塌潛勢區 [影響範圍內棟數, 警戒值, 鄉鎮市區＋村里, 保全戶數, 鄉鎮市區名稱長度, 不重複的棟數]；警戒值取自 data.json，
       由 probe_api_latency.py 每小時 23 分的排程執行  python3 bld_pack.py slope  更新（有變動才重寫）。
-bld/town.json：各鄉鎮市區 [棟數, [各雨量的棟數（深度 0.3–0.5、0.5–1、1–2、2–3、3 公尺以上）], 影響最集中的位置, [土石流範圍棟數, 大規模崩塌範圍棟數], 坡地最集中的位置]
+bld/list/{縣市代碼}.bin：影響範圍內每一棟的清單（淹水 24 小時 650 毫米會淹到 30 公分以上，或在土石流、大規模崩塌影響範圍內），面板的統計、村里彙整和下載都由這份來
+      4 位元組長度 + JSON {"n","vill":[[鄉鎮市區, 村里]…],"zones":[編號…]} + gzip（各欄依序排列）：
+      村里序號 u16、經度與緯度（十萬分之一度，和前一棟的差，i32）、高度×2 u16（0＝沒有高度資料）、四種雨量的淹水級別 u16（同上）、土石流序號＋1 u16、大規模崩塌序號＋1 u16。
+沒有不淹水的樓層：周圍淹 1 公尺以上，而且估計最高樓層的樓地板低於水面（樓高以 3.3 公尺計）。留在家裡往樓上躲的前提是家裡有不會淹到的房間（日本內閣府《避難情報指引》2021 的屋內安全確保條件）。
+      ★ 衛星估的高度對矮房子偏低，這個數字是「要先去確認的名單」，不是定論；沒有高度的另外列，不當成有樓上。
+bld/town.json：各鄉鎮市區 [棟數, [各雨量的棟數（深度 0.3–0.5、0.5–1、1–2、2–3、3 公尺以上）], 影響最集中的位置, [土石流範圍棟數, 大規模崩塌範圍棟數], 坡地最集中的位置, [各雨量沒有不淹水樓層的棟數], [各雨量淹 1 公尺以上但沒有高度資料的棟數]]
 """
 import gzip
 import json
@@ -35,6 +40,7 @@ REP = (0, .4, .75, 1.5, 2.5, 3.5)                                 # 各級別的
 STEP = tuple(range(200, 651, 50))
 OUT = 'bld'
 DROP = ('water', 'offshore', 'thin_tall')
+FLOOR = 3.3
 
 
 def varint(u, np):
@@ -93,7 +99,8 @@ def load(folder, np):
 
 def slope():
     """影響範圍的警戒值與保全戶數 → bld/slope.json；沒有變動就不重寫"""
-    d, nb = B.rd('data.json'), B.rd(f'{OUT}/town.json').get('z') or {}
+    d, tj = B.rd('data.json'), B.rd(f'{OUT}/town.json')
+    nb = tj.get('z') or {}
     A, L, I = d.get('debris_alerts') or {}, d.get('landslide_alerts') or {}, B.rd('impact_geo.json')
     if len(A) < 1000:
         print('3D 坡地：警戒值資料不完整，沿用舊檔')
@@ -108,6 +115,13 @@ def slope():
         v = i.get('Vill01') or a.get('vill') or a.get('village') or ''
         if tw:
             out[k] = [nb.get(k, 0), round(a.get('alert_adj') or a.get('alert') or 0), tw + v, (i.get('Total_Res') or 0) if k in G else hh.get(tw + v, 0), len(tw)]
+    #  第 6 欄：不重複的棟數；同時在幾處範圍內的，只算在警戒值最低（最先達到）的那一處
+    for v in out.values():
+        v.append(v[0])
+    for *ks, n in tj.get('m') or []:
+        ks = [k for k in ks if k in out]
+        for k in sorted(ks, key=lambda k: (out[k][1] or 9999, k))[1:]:
+            out[k][5] -= n
     out = {'z': dict(sorted(out.items()))}
     try:
         if B.rd(f'{OUT}/slope.json') == out:
@@ -117,6 +131,54 @@ def slope():
     B.wr(f'{OUT}/slope.json', out)
     print(f"3D 坡地：{len(out['z'])} 處，沒有警戒值的 {sum(not v[1] for v in out['z'].values())} 處")
     return True
+
+
+def listing(np, shapely, g):
+    """影響範圍內的每一棟 → bld/list/{縣市代碼}.bin"""
+    u, tw, name, code, own, lv = g['u'], g['tw'], g['name'], g['code'], g['own'], g['lv']
+    Z1, Z2 = np.full(g['nb'], -1), np.full(g['nb'], -1)             # 同一棟的任一個輪廓碰到就算；兩種範圍分開記
+    for a, b in ((g['a'][~g['isla'][g['a']]], g['b'][~g['isla'][g['a']]]), (g['a'][g['isla'][g['a']]], g['b'][g['isla'][g['a']]])):
+        T = Z1 if len(a) and not g['isla'][a[0]] else Z2
+        T[b[::-1]] = a[::-1]
+    for T in (Z1, Z2):
+        w = np.full(len(g['h']), -1)
+        w[own[T >= 0]] = T[T >= 0]
+        T[:] = w[own]
+    k = u[(lv[u, 3] > 0) | (Z1[u] >= 0) | (Z2[u] >= 0)]
+    #  村里：在同一個鄉鎮市區裡找，界線外一點點的取最近的
+    V, P = [], []
+    for c, m in B.rd('villages/index.json')['counties'].items():
+        for f in B.rd('villages/' + m['file'])['feats']:
+            V.append((c + f['t'], f['v']))
+            P.append(shapely.make_valid(shapely.from_geojson(json.dumps({'type': 'MultiPolygon', 'coordinates': [x for x in f['p'] if len(x[0]) >= 4]}))))
+    P, vt = np.array(P), np.array([v[0] for v in V])
+    vi = np.full(len(k), -1)
+    for t in np.unique(tw[k]):
+        m, q = np.flatnonzero(tw[k] == t), np.flatnonzero(vt == name[t])
+        if len(q):
+            i, j = shapely.STRtree(P[q]).query_nearest(g['pt'][k[m]], all_matches=False)
+            vi[m[i]] = q[j]
+    os.makedirs(os.path.join(B.HERE, OUT, 'list'), exist_ok=True)
+    cc, size = np.array([code[t][:5] for t in tw[k]]), 0
+    for c in np.unique(cc):
+        K = np.flatnonzero(cc == c)
+        key = [(name[tw[k[i]]], V[vi[i]][1] if vi[i] >= 0 else '') for i in K]
+        names = sorted(set(key), key=lambda x: (code[name.index(x[0])], x[1]))
+        n_ = np.array([{x: i for i, x in enumerate(names)}[x] for x in key])
+        lo, la = np.rint(g['ll'][k[K]] * 1e5).astype(np.int64).T
+        o = np.lexsort((lo, la // 200, n_))
+        K, n_, lo, la = K[o], n_[o], lo[o], la[o]
+        zs = np.unique(np.concatenate([Z1[k[K]], Z2[k[K]]]))
+        zs = zs[zs >= 0]
+        ix = lambda T: np.where(T[k[K]] >= 0, np.searchsorted(zs, T[k[K]]) + 1, 0)
+        hu = np.where(g['no'][own[k[K]]], 0, np.clip(np.rint(np.nan_to_num(g['h'][own[k[K]]]) * 2), 1, 1200))
+        col = [(n_, '<u2'), (np.diff(lo, prepend=0), '<i4'), (np.diff(la, prepend=0), '<i4'), (hu, '<u2'), (lv[k[K]] @ np.array([1, 6, 36, 216]), '<u2'), (ix(Z1), '<u2'), (ix(Z2), '<u2')]
+        z = gzip.compress(b''.join(np.asarray(v).astype(t).tobytes() for v, t in col), 9, mtime=0)
+        J = json.dumps({'n': len(K), 'vill': names, 'zones': [g['zid'][i] for i in zs]}, ensure_ascii=False, separators=(',', ':')).encode()
+        with open(os.path.join(B.HERE, OUT, 'list', f'{c}.bin'), 'wb') as f:
+            f.write(struct.pack('<I', len(J)) + J + z)
+        size += len(z) + len(J)
+    print(f'影響範圍內的建物清單 {len(k):,} 棟，找不到村里的 {(vi < 0).sum()} 棟，{size / 1e6:.2f} MB')
 
 
 def main(folder):
@@ -217,12 +279,16 @@ def main(folder):
     rep = np.array(REP)[lv[u]]
     stat = {}
     cls = lambda d: np.searchsorted([.3, .5, 1, 2, 3], d, 'right')
-    H = []
+    H, NF, UK = [], [], []
+    hh_, nk = np.clip(np.rint(np.nan_to_num(h[own[u]]) * 2), 1, 1200) / 2, no[own[u]]      # 和清單、圖磚存的高度取相同的精度（0.5 公尺），棟數才對得上
+    top = (np.maximum(np.rint(hh_ / FLOOR), 1) - 1) * FLOOR        # 估計最高樓層的樓地板高度
     for R_ in STEP:
         j = max(k for k in range(4) if RAIN[k] <= R_)
         f = 0 if j == 3 else (R_ - RAIN[j]) / (RAIN[j + 1] - RAIN[j])
         d = rep[:, j] if j == 3 else rep[:, j] * (1 - f) + rep[:, j + 1] * f
         H.append(np.stack([np.bincount(tw[u], cls(d) == c_, len(name)) for c_ in range(1, 6)], 1).astype(int))
+        NF.append(np.bincount(tw[u], (d >= 1) & ~nk & (top < d), len(name)).astype(int))
+        UK.append(np.bincount(tw[u], (d >= 1) & nk, len(name)).astype(int))
     tot = np.bincount(tw[u], minlength=len(name))
     zc = np.stack([np.bincount(tw[u], zone2[u, k], len(name)) for k in (0, 1)], 1).astype(int)
 
@@ -248,7 +314,8 @@ def main(folder):
     s1, s2 = spot(rep[:, 2]), spot(zone2[u].any(1).astype(float))
     for t in range(len(name)):
         if tot[t]:
-            stat[name[t]] = [int(tot[t]), [H[j][t].tolist() for j in range(len(STEP))], s1[t], zc[t].tolist(), s2[t]]
+            stat[name[t]] = [int(tot[t]), [H[j][t].tolist() for j in range(len(STEP))], s1[t], zc[t].tolist(), s2[t], [int(a[t]) for a in NF], [int(a[t]) for a in UK]]
+    listing(np, shapely, dict(u=u, tw=tw, name=name, code=code, pt=pt, lv=lv, h=h, no=no, own=own, a=za, b=zb_, isla=isla, zid=zid, nb=nb, ll=ll(cx, cy)))
     #  打包
     d = show[own]
     X0, Y0 = q[st, 0], q[st, 1]
@@ -303,8 +370,15 @@ def main(folder):
         size += off
         print(f'  {cc} {name[tw[K[0]]][:3]} {len(K):,} 個、{len(head)} 塊、{(off + len(J)) / 1e6:.2f} MB')
     cn = {c_[:5]: nm[:3] for c_, nm in zip(code, name)}
-    zb = np.unique(np.stack([za, own[zb_]], 1)[cnt[zb_]], axis=0)[:, 0]          # 每處影響範圍內有幾棟（同一棟只算一次）
-    B.wr(f'{OUT}/town.json', {'src': '3D-GloBFP（Che et al. 2024）、OpenStreetMap', 'step': list(STEP), 'c': {nm: c_ for c_, nm in sorted(cn.items())}, 'z': {zid[i]: int(c_) for i, c_ in zip(*np.unique(zb, return_counts=True))}, 't': stat})
+    pr = np.unique(np.stack([za, own[zb_]], 1)[cnt[zb_]], axis=0)
+    zb = pr[:, 0]                                                  # 每處影響範圍內有幾棟（同一棟只算一次）
+    pr = pr[np.argsort(pr[:, 1], kind='stable')]
+    mul = {}                                                       # 同時在兩處以上的：加總時只算在最先達到警戒值的那一處（slope()）
+    for g_ in np.split(pr[:, 0], np.flatnonzero(np.diff(pr[:, 1])) + 1):
+        if len(g_) > 1:
+            k_ = tuple(sorted(zid[i] for i in g_))
+            mul[k_] = mul.get(k_, 0) + 1
+    B.wr(f'{OUT}/town.json', {'src': '3D-GloBFP（Che et al. 2024）、OpenStreetMap', 'step': list(STEP), 'c': {nm: c_ for c_, nm in sorted(cn.items())}, 'z': {zid[i]: int(c_) for i, c_ in zip(*np.unique(zb, return_counts=True))}, 'm': [[*k, v] for k, v in sorted(mul.items())], 't': stat})
     slope()
     print(f'合計 {size / 1e6:.1f} MB；24 小時 500 毫米淹水 0.3 公尺以上 {int(H[6].sum()):,} 棟、影響範圍內 {int(zone2[u].any(1).sum()):,} 棟、總數 {int(tot.sum()):,} 棟')
 

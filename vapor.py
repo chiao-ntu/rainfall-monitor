@@ -34,6 +34,10 @@ ICOL = ('d9f0ff', '9fd3f5', '5aa9e6', '2f74c9', '7a4fc0', 'c13aa8', 'e2413b', '8
 UP = (1, 2, 5, 10, 20, 30, 50)
 UCOL = ('fff3c4', 'ffe08a', 'ffc145', 'ff9421', 'f0592a', 'c62828', '7b1040')
 BUDGET = 170
+#  大範圍（看颱風、鋒面、西南氣流從哪裡把水氣送過來）：氣象署 WRF 15 公里
+WURL = 'https://cwaopendata.s3.ap-northeast-1.amazonaws.com/Model/M-A0061-{:03d}.grb2'
+WBOX, WDX = (105.0, 5.0, 145.0, 40.0), .25
+WNX, WNY = 161, 141
 G = 9.80665
 
 
@@ -66,7 +70,7 @@ def terrain(get):
     return out
 
 
-def layout(R, url):
+def layout(R, url, need=tuple(VAR)):
     """逐欄位讀開頭，找出需要的變數與層 → {(變數, 百帕): (位置, 開頭)}"""
     p, out, seen = 0, {}, []
     for _ in range(200):
@@ -77,15 +81,16 @@ def layout(R, url):
         k = (m['disc'], m.get('cat'), m.get('num'))
         seen.append([*k, m.get('hpa')])
         for v, c in VAR.items():
-            if k == c and m.get('hpa') and round(m['hpa']) in LEV:
+            if v in need and k == c and m.get('hpa') and round(m['hpa']) in LEV:
                 out[v, round(m['hpa'])] = (p, m)
         p += m['len']
+        if len(out) == len(need) * len(LEV):
+            break
     return out, seen
 
 
-def cube(R, h, L, ij):
+def cube(R, url, L, ij, need=tuple(VAR)):
     """一個預報時刻：只抓臺灣附近那幾列（簡單壓縮的欄位可以從中間讀起）→ {變數: (層, NY, NX)}"""
-    url = W.URL.format(h)
     i, j = ij
     j0, j1 = int(np.floor(j.min())), int(np.ceil(j.max())) + 1
 
@@ -108,12 +113,14 @@ def cube(R, h, L, ij):
         return k, ((f[a, c] * (1 - w) + f[a, c + 1] * w) * (1 - u) + (f[a + 1, c] * (1 - w) + f[a + 1, c + 1] * w) * u).astype(np.float32)
     with ThreadPoolExecutor(8) as ex:
         F = dict(ex.map(one, L))
-    return {v: np.stack([F[v, p] for p in LEV]) for v in VAR}
+    return {v: np.stack([F[v, p] for p in LEV]) for v in need}
 
 
 def check(C):
     """單位或欄位判讀錯誤時不輸出"""
     for v, lo, hi in (('t', 180, 330), ('rh', -5, 125), ('u', -110, 110), ('v', -110, 110), ('w', -40, 40)):
+        if v not in C:
+            continue
         a, b = float(np.nanmin(C[v])), float(np.nanmax(C[v]))
         if a < lo or b > hi:
             raise W.Unsupported(f'{v} 超出合理範圍（{a:.1f}–{b:.1f}）')
@@ -137,18 +144,18 @@ def flux(C, H):
     return integ(qu), integ(qv), np.maximum(fu * gx + fv * gy, 0) * 3600, q
 
 
-def picture(a, cut, col):
+def picture(a, cut, col, box=BOX, dx=DX, k=6):
     """網格 → 放大 6 倍、對齊麥卡托投影的索引色 PNG"""
     import nowcast as N
-    k = 6
-    lat = N.merc((0, BOX[1], 0, BOX[3]), NY * k)
-    y, x = np.meshgrid((lat - BOX[1]) / DX, (np.arange(NX * k) + .5) / (NX * k) * (NX - 1), indexing='ij')
-    v = N.sample(a, np.clip(y, 0, NY - 1.001), np.clip(x, 0, NX - 1.001))
+    ny, nx = a.shape
+    lat = N.merc((0, box[1], 0, box[3]), ny * k)
+    y, x = np.meshgrid((lat - box[1]) / dx, (np.arange(nx * k) + .5) / (nx * k) * (nx - 1), indexing='ij')
+    v = N.sample(a, np.clip(y, 0, ny - 1.001), np.clip(x, 0, nx - 1.001))
     return N.png(np.searchsorted(cut, v, 'right').astype(np.uint8), col)
 
 
 def run(sha, get, out, meta, old, read):
-    """有新的一報才算；失敗時保留上一次的結果"""
+    """有新的一報才算，算了回 True；失敗時保留上一次的結果"""
     t0 = time.time()
     rng = W.http_get() if get is None else get
     R = W.Reader(rng, t0)
@@ -174,7 +181,7 @@ def run(sha, get, out, meta, old, read):
     ij = W.grid_index(next(iter(A[0][0].values()))[1]['grid'], lat, lon)
     steps = []
     for h, (L, _) in zip(HOURS, A):
-        C = cube(R, h, L, ij)
+        C = cube(R, W.URL.format(h), L, ij)
         check(C)
         iu, iv, up, q = flux(C, H)
         k = (init + timedelta(hours=h)).astimezone(TPE).strftime('%Y%m%d%H')
@@ -187,3 +194,37 @@ def run(sha, get, out, meta, old, read):
         steps.append([k, round(float(np.hypot(iu, iv)[(H > 5)].max())), round(float(up.max()))])
     meta['vapor'] = {'init': init.isoformat(), 'step': steps, 'box': BOX, 'nx': NX, 'ny': NY, 'lev': LEV, 'z': [STD[p] for p in LEV], 'arrow': [len(range(0, NY, 4)), len(range(0, NX, 4))], 'ivt': IVT, 'icol': ICOL, 'up': UP, 'ucol': UCOL}
     print(f'    水氣通量：{init:%m-%d %H}Z 起報，{len(steps)} 個時刻，最大 {max(s[1] for s in steps)} kg/(m·s)，{time.time() - t0:.0f} 秒')
+    return True
+
+
+def widen(get, out, V):
+    """大範圍的整層水氣通量；V＝meta['vapor']，結果放在 V['wide']"""
+    t0, old, need = time.time(), V.get('wide') or {}, ('t', 'rh', 'u', 'v')
+    rng = W.http_get() if get is None else get
+    R = W.Reader(rng, t0)
+    init = W.parse_head(rng(WURL.format(HOURS[-1]), 0, W.HEAD - 1))['ref'].replace(tzinfo=timezone.utc)
+    if old.get('init') == init.isoformat() and not old.get('err'):
+        return
+    with ThreadPoolExecutor(len(HOURS)) as ex:
+        A = list(ex.map(lambda h: layout(R, WURL.format(h), need), HOURS))
+    for h, (L, seen) in zip(HOURS, A):
+        if len(L) != len(need) * len(LEV):
+            raise W.Unsupported(f'{h:03d} 檔欄位不齊（{len(L)}/{len(need) * len(LEV)}）：{sorted({s[3] for s in seen if s[3]})}')
+        if {m['ref'].replace(tzinfo=timezone.utc) for _, m in L.values()} != {init}:
+            raise W.Unsupported('檔案正在更新，下一輪再抓')
+    lon, lat = np.meshgrid(WBOX[0] + np.arange(WNX) * WDX, WBOX[1] + np.arange(WNY) * WDX)
+    ij = W.grid_index(next(iter(A[0][0].values()))[1]['grid'], lat, lon)
+    P, steps = np.array(LEV, float), []
+    dp = (P[:-1] - P[1:])[:, None, None] * 100
+    for h, (L, _) in zip(HOURS, A):
+        C = cube(R, WURL.format(h), L, ij, need)
+        check(C)
+        q = np.stack([humid(C['t'][k], C['rh'][k], p) for k, p in enumerate(P)])
+        iu, iv = (((a[:-1] + a[1:]) / 2 * dp).sum(0) / G for a in (q * C['u'], q * C['v']))
+        k = (init + timedelta(hours=h)).astimezone(TPE).strftime('%Y%m%d%H')
+        out[f'now/i{k}.png'] = picture(np.hypot(iu, iv), IVT, ICOL, WBOX, WDX, 4)
+        out[f'now/a{k}.bin'] = zlib.compress(np.stack([iu, iv])[:, ::5, ::5].round().astype('<i2').tobytes(), 9)      # 1.25 度一支箭頭
+        steps.append([k, round(float(np.hypot(iu, iv).max()))])
+    V['wide'] = {'init': init.isoformat(), 'step': steps, 'box': WBOX, 'arrow': [len(range(0, WNY, 5)), len(range(0, WNX, 5))], 'dx': WDX * 5}
+    print(f'    大範圍水氣通量：{init:%m-%d %H}Z 起報，{len(steps)} 個時刻，{time.time() - t0:.0f} 秒')
+    return True
