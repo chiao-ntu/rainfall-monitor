@@ -64,7 +64,9 @@ body.imp-near #colorbar{display:none!important}
 #gl3d{position:absolute;inset:0;z-index:1;background:#0b1d2c}#gl3d canvas{pointer-events:auto!important}
 .is3d .leaflet-map-pane canvas.leaflet-zoom-animated,.is3d .leaflet-map-pane svg.leaflet-zoom-animated,.is3d .leaflet-tile-container,.is3d .leaflet-image-layer,.is3d #map-overlay{visibility:hidden!important;pointer-events:none!important}
 .is3d .leaflet-map-pane{pointer-events:none}.is3d .leaflet-map-pane .leaflet-marker-icon,.is3d .leaflet-map-pane .leaflet-popup{pointer-events:auto}.v3-off{visibility:hidden!important;pointer-events:none!important}
-.is3d .leaflet-control-attribution{display:none}#wf-canvas{transition:opacity .2s}.v3-move #wf-canvas{opacity:0}
+.is3d .leaflet-control-attribution{display:none}
+/* 3D 時面板不做毛玻璃：背後的畫面每一格都在變，每一格都要重新模糊一次 */
+.is3d .pn,.is3d .dd-menu,body.is3d.ui2 #ask{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;--panel:rgba(7,20,33,.95)}
 #sb #body-impact button{border:0!important;background:none;padding:4px 0!important;border-radius:4px}#sb #body-impact .im-csv{border:1px solid var(--bd)!important;padding:3px 9px!important}
 .maplibregl-ctrl-attrib{font-size:11px;color:#2b3a46;background:rgba(255,255,255,.72)!important}
 #v3-ctl{position:absolute;z-index:1000;display:flex;flex-direction:column;overflow:hidden}#v3-ctl button{width:34px;height:34px;padding:0!important;border:0!important;border-radius:0;background:none;display:grid;place-items:center}#v3-ctl button+button{border-top:1px solid var(--line)!important}#v3-ctl svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -184,7 +186,7 @@ body.imp-near #colorbar{display:none!important}
 
   const ctrl = $('ctrl'), hdr = $('hdr'), main = $('main');
   const I = {map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>', ctrl:'<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>', lsb:'<path d="M12 4 2.500 20h19L12 4z"/><path d="M12 10v4M12 17v.5"/>', sb:'<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>', ask:'<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
-    short:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>', imp:'<path d="M4 20V9l5-4 5 4v11"/><path d="M14 20v-8h6v8M2.500 20h19"/><path d="M8 12h2M8 15.500h2"/>', ty:'<circle cx="12" cy="12" r="2.600"/><path d="M12 5.500a6.500 6.500 0 0 1 6.500 6.500c0 4-3 7-7.500 7.500M12 18.500A6.500 6.500 0 0 1 5.500 12c0-4 3-7 7.500-7.500"/>', haz:'<path d="M3 17c2 0 2-1.500 4.500-1.500S10 17 12 17s2-1.500 4.500-1.500S19 17 21 17M3 21c2 0 2-1.500 4.500-1.500S10 21 12 21s2-1.500 4.500-1.500S19 21 21 21"/><path d="m5 12 5-7 4 5 2-2 3 4"/>', fac:'<path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6"/>', road:'<path d="M8 3 4 21M16 3l4 18M12 4v3M12 10.500v3M12 17v3"/>', base:'<path d="M4 6h16v12H4z"/><path d="m4 15 4-4 4 4 3-3 5 5"/>'};
+    vap:'<path d="M9.500 4c3 3.700 4.500 6 4.500 8.200a4.500 4.500 0 0 1-9 0C5 10 6.500 7.700 9.500 4z"/><path d="M16 8.500h4.500M17 12.500h3.500M15 16.500h5.500M18.800 6.800l1.700 1.700-1.700 1.700"/>', short:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>', imp:'<path d="M4 20V9l5-4 5 4v11"/><path d="M14 20v-8h6v8M2.500 20h19"/><path d="M8 12h2M8 15.500h2"/>', ty:'<circle cx="12" cy="12" r="2.600"/><path d="M12 5.500a6.500 6.500 0 0 1 6.500 6.500c0 4-3 7-7.500 7.500M12 18.500A6.500 6.500 0 0 1 5.500 12c0-4 3-7 7.500-7.500"/>', haz:'<path d="M3 17c2 0 2-1.500 4.500-1.500S10 17 12 17s2-1.500 4.500-1.500S19 17 21 17M3 21c2 0 2-1.500 4.500-1.500S10 21 12 21s2-1.500 4.500-1.500S19 21 21 21"/><path d="m5 12 5-7 4 5 2-2 3 4"/>', fac:'<path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6"/>', road:'<path d="M8 3 4 21M16 3l4 18M12 4v3M12 10.500v3M12 17v3"/>', base:'<path d="M4 6h16v12H4z"/><path d="m4 15 4-4 4 4 3-3 5 5"/>'};
   const svg = k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
   const dock = el('div'); dock.id = 'dock'; main.appendChild(dock);
   //  面板的寬度與下方時間列的高度，讓圖例、控制鈕與「縮放到這個範圍」都避開
@@ -231,7 +233,7 @@ body.imp-near #colorbar{display:none!important}
   const A = el('div', 'u2-row u2-a'), modes = el('div', 'bg seg'), lay = el('div', 'bg');
   ['bRain', 'bEtr', 'bRisk', 'bWarn', 'bWind', 'bWave', 'bTemp'].forEach(k=>$(k) && modes.appendChild($(k)));
   const lsb = el('button', 'b on', '警戒'); lsb.id = 'u2-lsb'; lsb.onclick = ()=>{ lsb.classList.toggle('on', !document.body.classList.toggle('no-lsb')); inset(); };
-  const LAY = [[lsb, 'lsb', '警戒'], [$('bShort'), 'short', '短時監測'], [$('bImpact'), 'imp', '影響建物'], [$('bAr6'), 'haz', '災害潛勢'], [typh, 'ty', '颱風'], [$('bFac'), 'fac', '公共設施'], [$('bTrans'), 'road', '交通'], [base, 'base', '底圖']];
+  const LAY = [[lsb, 'lsb', '警戒'], [$('bShort'), 'short', '短時監測'], [$('bVapor'), 'vap', '水氣'], [$('bImpact'), 'imp', '影響建物'], [$('bAr6'), 'haz', '災害潛勢'], [typh, 'ty', '颱風'], [$('bFac'), 'fac', '公共設施'], [$('bTrans'), 'road', '交通'], [base, 'base', '底圖']];
   const seg3 = el('span', 'seg'); seg3.id = 'u2-v3'; seg3.setAttribute('role', 'group'); seg3.setAttribute('aria-label', '檢視方式'); ['b2d', 'b3d'].forEach(k=>seg3.appendChild($(k)));
   const mwrap = el('div', 'u2-modes'); mwrap.appendChild(modes);
   if(phone){ LAY.slice(1).forEach(([b])=>b && lay.appendChild(b)); A.append($('countyPick'), modes, el('span', 'u2-sep'), lay); main.appendChild(seg3); }

@@ -35,20 +35,25 @@ function mesh(D){
     I8[c + 12] = nx; I8[c + 13] = ny; U8[c + 14] = up; U8[c + 15] = f;
     return o++;
   };
-  for(let i = 0; i < D.n; i++){
+  //  牆依建物高度由矮到高排在前面、屋頂排在後面：遠處的矮牆不到一個像素，畫的時候可以整段跳過
+  const roof = [], cut = [], H = [0, 3, 5, 8, 12, 18, 30, 60], seq = Array.from({length:D.n}, (_, i)=>i).sort((a, b)=>D.h[a] - D.h[b]); let hi = 0;
+  for(const i of seq){
+    while(hi < H.length && D.h[i] / 2 > H[hi]) cut.push([H[hi++], idx.length]);
     const s = D.at[i], e = D.at[i + 1], m = e - s, top = D.h[i] * 5, bot = D.base[i] * 5, f = D.fl[i], q = D.lv[i];
     const d = [REP[q % 6], REP[(q / 6 | 0) % 6], REP[(q / 36 | 0) % 6], REP[(q / 216 | 0) % 6]], ring = [];
     const r0 = o;
     for(let k = s; k < e; k++){ const x = D.xy[2 * k], y = D.xy[2 * k + 1]; ring.push(x, y); put(x, y, top, top, d, 0, 0, 127, f); }
-    if(m === 3) idx.push(r0, r0 + 1, r0 + 2);
-    else for(const t of earcut(ring)) idx.push(r0 + t);
+    if(m === 3) roof.push(r0, r0 + 1, r0 + 2);
+    else for(const t of earcut(ring)) roof.push(r0 + t);
     for(let k = 0; k < m; k++){
       const x = ring[2 * k], y = ring[2 * k + 1], j = (k + 1) % m, X = ring[2 * j], Y = ring[2 * j + 1], L = Math.hypot(X - x, Y - y) || 1, nx = Math.round((Y - y) / L * 127), ny = Math.round((x - X) / L * 127);
       const a = put(x, y, bot, top, d, nx, ny, 0, f); put(X, Y, bot, top, d, nx, ny, 0, f); put(X, Y, top, top, d, nx, ny, 0, f); put(x, y, top, top, d, nx, ny, 0, f);
       idx.push(a, a + 1, a + 2, a, a + 2, a + 3);
     }
   }
-  return {vtx:buf, idx:Uint32Array.from(idx)};
+  while(hi < H.length) cut.push([H[hi++], idx.length]);
+  const all = new Uint32Array(idx.length + roof.length); all.set(idx); all.set(roof, idx.length);
+  return {vtx:buf, idx:all, cut};      // cut：高度不到 H 公尺的牆到第幾個索引為止
 }
 if(typeof self !== 'undefined') self.onmessage = async e=>{
   const {id, buf, n, mesh:want} = e.data;

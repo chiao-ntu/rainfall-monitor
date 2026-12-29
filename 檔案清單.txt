@@ -1,26 +1,17 @@
-上傳方式：解壓縮後，把所有檔案與資料夾直接拖進儲存庫首頁的上傳畫面，保留資料夾結構（bld、line）。.github 不用動。
+FORMOSA 更新包（2026-12-29 x）
+上傳方式：解壓縮後，把資料夾「裡面」的全部檔案與資料夾一次拖進 GitHub 儲存庫首頁 → Commit changes。.github 不用動。
+上傳後約 10 分鐘，排程會用新的色階重畫水氣圖；在那之前水氣會先顯示原本的顏色。
 
-【版面】
-修改 layout.js　— 地圖滿版，標題列、左側圖示列、警戒與鄉鎮面板、時間列浮在地圖上；拿掉新舊版面切換
-修改 index.html　— 署名加上趙俊傑；加上 2D／3D 切換、影響建物；選單依位置往旁邊或往上開
-
-【3D 併入主地圖】
-新增 view3d.js　— 2D 開著的圖層（著色、界線、潛勢範圍、雲圖、雷達、設施、颱風…）都轉成 3D；含建物與水面
-修改 bld3d.html　— 舊的 3D 網址自動轉到主地圖
-
-【影響建物】
-新增 impact.js　— 2D、3D 共用的標示、統計、村里彙整、每一棟清單與下載
-新增 bld/list/　— 22 個縣市影響範圍內每一棟的清單
-修改 bld_pack.py、bld/town.json、bld/slope.json、bld/README.md　— 產生上面資料；加上沒有不淹水樓層的棟數、坡地不重複加總
-修改 bld3d-worker.js　— 平面圖只解輪廓，速度較快
-
-【短時監測】
-修改 nowcast.py　— 雷達範圍放到氣象署整張（東經 115–126.5、北緯 18–29），畫面看得到過去 3 小時
-修改 himawari.py　— 加上西北太平洋範圍；颱風接近時接 2.5 分鐘一次的加密觀測
-修改 vapor.py　— 加上西北太平洋的水氣通量（氣象署 WRF 15 公里）
-修改 short.js　— 大範圍、海岸線、颱風加密觀測
-
-【其他】
-修改 ask.js、line/worker.js　— FORMOSA 說回答影響建物時加上沒有不淹水樓層的棟數
-修改 build_offline.py　— 離線版不放需要網路的功能
-修改 test_layout.js、test_nowcast.py、test_short_3d.js、test_vapor.py、verify_html.py　— 測試更新
+新增 flow.js　— 地面風場與水氣的流線（2D、3D 共用）：風改成白線，愈粗風愈強；水氣是流動的寬光帶與等值線
+修改 view3d.js　— 3D 流暢度：移動時不再重算底下的 2D 地圖、不向顯示卡回讀、水面與遠處建物減量、依電腦速度自動調整解析度
+修改 bld3d-worker.js　— 建物的牆依高度排序，遠處看不到的牆可以略過
+修改 vapor.py　— 水氣專用的青色連續色階；西北太平洋的流向資料加密到 0.5 度；換色階後立即重算
+修改 short.js　— 水氣通量重做、滑鼠位置的數值與方向、剖面同色系；看水氣時地面風場自動收起
+修改 impact.js　— 淹水深度全部用公尺，級距 0–0.3、0.3–0.5、0.5–1、1–2、2–3、3 公尺以上
+修改 index.html　— 接上以上功能；左側多一個「水氣」；風級換算補到 17 級（原本只到 12 級，「13 級以上」不會出現）
+修改 layout.js　— 左側「水氣」圖示；3D 時面板不做毛玻璃
+修改 ask.js、line/worker.js　— 對話裡的淹水深度改用公尺
+修改 capacity.py、bld_pack.py　— 說明文字改用公尺，計算不變
+修改 build_offline.py、verify_html.py、audit_frontend.py　— 離線版與檢查跟著更新
+新增 test_3d_speed.js　— 防止 3D 再變慢的測試
+修改 test_ask.js、test_layout.js、test_short_3d.js、test_vapor.py　— 測試更新

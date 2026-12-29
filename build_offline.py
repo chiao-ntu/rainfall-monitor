@@ -66,6 +66,13 @@ def build(src='index.html', out='formosa_offline.html'):
             else:
                 miss.append(js)
 
+    #  風場的畫法（檔名後面帶版本號）
+    m = re.search(r'<script src="(flow\.js)\?v=[^"]*"></script>', html)
+    if m and os.path.exists(m[1]):
+        html = html.replace(m[0], '<script>' + _read(m[1]) + '</script>')
+    elif m:
+        miss.append(m[1])
+
     # ── ② 內嵌圖檔 ──
     for img in IMAGE_FILES:
         if os.path.exists(img) and img in html:

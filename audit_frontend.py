@@ -186,12 +186,15 @@ item('W', 'OK' if not _haze else 'FAIL',
      f'不得用半透明黑覆蓋做殘影（{len(_haze)} 處；會在地圖上累積霧氣）')
 item('W', 'OK' if 'const TY_TRAIL ' in CODE else 'FAIL',
      '颱風粒子也改用逐粒子軌跡（同類問題一起處理）')
-item('W', 'OK' if 'p.tr.splice(0, p.tr.length - WF_TRAIL * 2)' in CODE else 'FAIL',
+_flow = open('flow.js', encoding='utf-8').read()                  # 風場與水氣的畫法在這裡
+item('W', 'OK' if 'p.tr.splice(0, p.tr.length - this.nodes * 2)' in _flow and 'nodes: WF_TRAIL / 3' in CODE else 'FAIL',
      '軌跡緩衝有上限（否則長度無限成長、愈跑愈慢）')
-item('W', 'OK' if 'p.tr = null;' in CODE else 'FAIL',
+item('W', 'OK' if 'p.tr = null;' in CODE and 'seed(p, V){ p.tr = [];' in _flow else 'FAIL',
      '粒子重生時清空軌跡（否則會從舊位置拉一條線過來）')
-item('W', 'OK' if 'ctx.clearRect(0, 0, cv._cw, cv._ch)' in CODE else 'FAIL',
+item('W', 'OK' if 'ctx.clearRect(0, 0, _tyCv._cw, _tyCv._ch)' in CODE and 'g.clearRect(0, 0, V.w, V.h)' in _flow else 'FAIL',
      '每幀整張清空（畫布上不留任何累積）')
+item('W', 'OK' if '51.0,56.1]' in CODE else 'FAIL',
+     '風級換算到 17 級（只到 12 級時，「13 級以上」永遠不會出現）')
 
 # ── [V] 預報校驗：取值與排名必須單一來源 ──────────────────────
 #  ★ 2026-12-24 面板獨立成 verify.html；這一段改讀那個檔，檢查完再換回來。

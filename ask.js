@@ -237,8 +237,8 @@ var AskFormosa = (function(){
     const nm = i=>D.names[i].replace(/^(\d+)h(\d+)$/, '$1 小時 $2 毫米'), MM = [200, 350, 500, 650], L = [], km = (x, t)=>x < .1 ? '不到 0.1 平方公里' : `約 ${x.toFixed(1)} 平方公里${t ? `（全區${x / t < .01 ? '不到 1%' : ` ${Math.round(100 * x / t)}%`}）` : ''}`;
     if(p && p.t){
       const t = D.t[name(p)], q = F && F[name(p)];
-      if(!t || !t.a[3][0]) return `${nick(p)}在水利署的模擬裡，24 小時下到 650 毫米都沒有淹超過 30 公分的地方。`;
-      L.push(`${nick(p)}會淹超過 30 公分的範圍（水利署模擬，24 小時雨量）：`);
+      if(!t || !t.a[3][0]) return `${nick(p)}在水利署的模擬裡，24 小時下到 650 毫米，水深都不到 0.3 公尺。`;
+      L.push(`${nick(p)}會淹 0.3 公尺以上的範圍（水利署模擬，24 小時雨量）：`);
       MM.forEach((m, i)=>t.a[i][0] > 0 && L.push(`${m} 毫米：${km(t.a[i][0], t.km)}${t.a[i][2] >= .1 ? `，其中${km(t.a[i][2]).replace('約', '')}會超過 1 公尺` : ''}`));
       if(F) L.push(!q ? '未來 3 天的預報雨量都還沒到模擬裡最小的情境（24 小時 200 毫米）。' : `未來 3 天的預報雨量${q[0] >= 0 ? `大約是 ${nm(q[0])}的情境` : '還沒到模擬的情境'}${q[1] !== q[0] ? `，強降雨的話會到 ${nm(q[1])}` : ''}。`);
       const S = Object.entries(t.s || {}).filter(([k])=>FK[k]).map(([k, v])=>[FK[k], v.filter(x=>+x[1][1])]).filter(x=>x[1].length);
@@ -322,7 +322,7 @@ var AskFormosa = (function(){
     const K = Object.keys(B.t).filter(k=>!p || k.startsWith(p.c + (p.t || ''))), at = m=>B.step.indexOf(m), n = (k, m)=>B.t[k][1][at(m)].reduce((a, b)=>a + b, 0), all = f=>K.reduce((a, k)=>a + f(B.t[k]), 0), N = v=>v.toLocaleString();
     if(!K.length) return '這裡沒有建物資料。';
     const L = [200, 350, 500, 650].map(m=>[m, K.reduce((a, k)=>a + n(k, m), 0)]), z = all(v=>v[3][0]), y = all(v=>v[3][1]);
-    let s = `${p ? nick(p) : '全臺'}有 ${N(all(v=>v[0]))} 棟建物。24 小時雨量不同，周圍會淹到 30 公分以上的有：\n${L.map(([m, v])=>`${m} 毫米：${N(v)} 棟`).join('\n')}`;
+    let s = `${p ? nick(p) : '全臺'}有 ${N(all(v=>v[0]))} 棟建物。24 小時雨量不同，周圍會淹 0.3 公尺以上的有：\n${L.map(([m, v])=>`${m} 毫米：${N(v)} 棟`).join('\n')}`;
     if(K.length > 1) s += `\n500 毫米時最多的是${K.map(k=>[k, n(k, 500)]).filter(x=>x[1]).sort((a, b)=>b[1] - a[1]).slice(0, 5).map(([k, v])=>`${p ? k.slice(3) : k} ${N(v)} 棟`).join('、')}。`;
     const T5 = all(v=>(v[5] || [])[at(500)] || 0), U5 = all(v=>(v[6] || [])[at(500)] || 0);
     if(T5 || U5) s += `\n500 毫米時${T5 ? `估計有 ${N(T5)} 棟沒有不淹水的樓層，沒辦法往樓上躲，要先離開` : ''}${T5 && U5 ? '；' : ''}${U5 ? `另外 ${N(U5)} 棟淹 1 公尺以上但樓層不明，要先去確認` : ''}。`;
@@ -331,7 +331,7 @@ var AskFormosa = (function(){
   }
   const capHow = C=>[`五項各看各的，不加總，因為一項不足不能靠別項補：水不夠，便當再多也沒用。英國的 NEWS2 病況評分也是這樣，單一項目嚴重就要處理。`,
     `收容：能用的收容所收得下多少人，對上要收容的人數。會去收容所的比例用 NCDR 整理的 37 場颱風豪雨，土石流三到五成、水災六到七成。`,
-    `後送：受影響的機構有沒有路可以避開坡災影響範圍、也不經過淹水 30 公分以上的地方（Pregnolato 等人 2017）。`,
+    `後送：受影響的機構有沒有路可以避開坡災影響範圍、也不經過淹水 0.3 公尺以上的地方（Pregnolato 等人 2017）。`,
     `物資：存量除以人數和每天用量，食物跟水取先用完的，再和安全存量日數比。衛福部訂 ${C.days[''][0]} 天，${Object.entries(C.days).filter(([k])=>k).map(([k, v])=>`${k} ${v[0]} 天`).join('、')}，取比較嚴的。`,
     `交通：易成孤島地區有沒有路可以避開影響範圍。維生：供水的淨水場、當地的變電所會不會受影響。`, `沒有資料的我會直接說沒有，不會當成沒問題。`].join('\n');
   function capText(C, N, p, q){

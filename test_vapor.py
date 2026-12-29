@@ -119,10 +119,10 @@ def wide(h, ref=(2026, 12, 24, 12)):
 
 G2 = {V.WURL.format(h): wide(h) for h in V.HOURS}
 o3, v3 = {}, dict(M)
-ok(V.widen(server(G2)[0], o3, v3) is True and len(v3['wide']['step']) == 7 and v3['wide']['arrow'] == [29, 33], '西北太平洋的水氣通量：七個時刻')
-A = np.frombuffer(zlib.decompress(o3['now/a2026122502.bin']), '<i2').reshape(2, 29, 33)
+ok(V.widen(server(G2)[0], o3, v3) is True and len(v3['wide']['step']) == 7 and v3['wide']['arrow'] == [71, 81], '西北太平洋的水氣通量：七個時刻')
+A = np.frombuffer(zlib.decompress(o3['now/a2026122502.bin']), '<i2').reshape(2, 71, 81)
 w20 = np.sum((Q[:-1] + Q[1:]) / 2 * (P[:-1] - P[1:])) * 100 / V.G * 20
-ok(abs(A[0, 14, 16] - w20) / w20 < .02 and abs(A[1]).max() < 2, f'數值和公式直接算的一樣（{A[0, 14, 16]}，{w20:.0f}）')
+ok(abs(A[0, 35, 40] - w20) / w20 < .02 and abs(A[1]).max() < 2, f'數值和公式直接算的一樣（{A[0, 35, 40]}，{w20:.0f}）')
 ok(V.widen(server(G2)[0], {}, v3) is None, '同一報不重算')
 print(f'{n - f}/{n} 通過')
 sys.exit(f > 0)

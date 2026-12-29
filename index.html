@@ -39,6 +39,7 @@
      若本地檔缺失，下面的 onerror 會自動退回 CDN，不會直接開天窗。 -->
 <link rel="stylesheet" href="vendor/leaflet.css"/>
 <script src="vendor/leaflet.js"></script>
+<script src="flow.js?v=20261229x"></script>
   <!-- 截圖：直接擷取現有畫面，不另行重繪（重繪容易與畫面不一致） -->
   <script src="vendor/html2canvas.min.js"></script>
   <script>
@@ -329,6 +330,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       </select>
       <button class="b"    id="bShort" onclick="toggleShort()"
         style="border-color:#1b6fa8;color:#8cd0ff">⏱ 短時監測</button>
+      <button class="b"    id="bVapor" onclick="toggleVapor()"
+        style="border-color:#14939a;color:#9beadd">💧 水氣</button>
       <button class="b"    id="bImpact" onclick="toggleImpact()"
         style="border-color:#8a4a2a;color:#ffb08a">🏠 影響建物</button>
       <button class="b"    id="bTerrain" onclick="toggleTerrainLayer()"
@@ -1438,7 +1441,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-29T06:00Z';
+const FORMOSA_BUILD = '2026-12-29T15:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -1741,7 +1744,7 @@ let _terrainImg = null;
 //    的鄰近鄉鎮加權插值後移動，留下淡化的軌跡 —— 與 Windy 相同原理。
 //    不用真實格點是因為官方只給到鄉鎮，硬要內插成細格點會造出假細節。
 // ══════════════════════════════════════════════════════════
-let _windFieldOn = false, _wfCanvas = null, _wfTimer = null, _wfParticles = [];
+let _windFieldOn = false, _wfFlow = null;
 // ★ 粒子數由 900 降到 420：900 顆在臺灣這個面積上過密，
 //   線條糊成一片反而看不出流向（使用者回報「很密很可怕」）。
 // ★ 粒子數改為「依畫布面積計算」，不再是固定值（使用者回報：
@@ -1974,6 +1977,7 @@ function _wfRefreshNodes(){
       nodes.push(n2); nodes._byKey[key] = n2;
     }
   });
+  if(typeof Flow !== 'undefined') Flow.windField(nodes);
 }
 
 function _hexA(hex, a){
@@ -2007,308 +2011,32 @@ function toggleWindField(){
   if(_windFieldOn) _wfStart(); else _wfStop();
 }
 function _wfStop(){
-  if(_wfTimer){ cancelAnimationFrame(_wfTimer); _wfTimer = null; }
-  if(_wfCanvas){ _wfCanvas.remove(); _wfCanvas = null; }
-  _wfParticles = [];
+  if(_wfFlow) _wfFlow.stop();
+  _wfFlow = null;
   const _lg = document.getElementById('wf-legend');
   if(_lg) _lg.style.display = 'none';
 }
+//  畫法在 flow.js（2D、3D 共用）。風用白線的粗細表示強弱，不用顏色：顏色留給雨量，兩者疊在一起才分得清楚。
+//  看水氣通量時先收起來（_wfHold）：地面風和整層水氣是兩種流動，同時畫會分不出是哪一種。
+let _wfHold = false;
 function _wfStart(){
   _wfStop();
-  const mp = document.getElementById('map');
-  if(!mp) return;
-  const cv = document.createElement('canvas');
-  cv.id = 'wf-canvas';
-  // ★ z-index 必須高於所有 Leaflet pane：
-  //   seaPane 390、townPane 395、overlayPane 400、markerPane 600。
-  //   原本設 399 會被鄉鎮色塊（townPane，且陸地已改為完全不透明）
-  //   與縣市界蓋住 —— 節點都建好了卻什麼都看不到，正是這個原因。
-  //   取 650（低於 popupPane 700，不擋彈出視窗）。
-  cv.style.cssText = 'position:absolute;inset:0;z-index:650;pointer-events:none';
-  mp.appendChild(cv);
-  _wfCanvas = cv;
-  const fit = ()=>{
-    const r = mp.getBoundingClientRect();
-    _fitOverlayCanvas(cv, Math.round(r.width), Math.round(r.height));
-  };
-  fit();
-  // ★ 移動／縮放後只需重設畫布並把粒子散到新視野，
-  //   不可清空陣列 —— 清空後 forEach 沒東西可跑，粒子永遠不會重生，
-  //   畫面就一片空白（使用者回報「一移動風場就消失」）。
-  const reseed = ()=>{
-    fit();
-    for(const p of _wfParticles){
-      p.x = Math.random() * cv._cw;
-      p.y = Math.random() * cv._ch;
-      p.age = Math.random() * WF_LIFE;
-      p.node = null;                    // 視野變了，重抽所屬測站
-      //  ★★ 2026-10-09：縮放／平移時必須一併清掉軌跡與速度。
-      //    粒子被傳送到新的隨機位置，但 p.tr 還留著舊位置 ——
-      //    下一幀就從舊位置往新位置拉出一條橫跨地圖的直線，
-      //    然後軌跡被擠出緩衝區、整條消失。
-      //    （使用者回報：縮放時粒子間連成直線並消失。）
-      p.tr = null;
-      p.vx = null; p.vy = null;         // 舊視野的速度在新比例尺下沒有意義
-    }
-  };
-  map.on('move zoom resize', reseed);
-  // 取各鄉鎮的風向風速（依目前時間視窗）
-  // ★ 存成模組層變數，動畫時只更新內容、不重建粒子
-  const nodes = (window._wfNodes = window._wfNodes || []);
-  nodes.length = 0;
-  nodes._byKey = null;
-  (TOWNSHIPS || []).forEach(t=>{
-    if(t.lat == null || t.lng == null) return;
-    const w = _windOf(t);
-    if(!w || w.ws == null) return;
-    const ser = _windSeries(t);
-    let wd = null;
-    if(Array.isArray(ser) && ser.length){
-      // ★ 階梯取值（與其他圖層一致）：取該時刻之前最近的一筆，
-      //   有效至下一筆為止。用「最接近」會在資料間隔大時取到未來的值。
-      const tgt = _windAtMs();
-      const pts = ser.filter(p=>p && p.ms != null && p.wd != null)
-                     .sort((a, b)=>a.ms - b.ms);
-      let best = pts.length ? pts[0] : null;
-      for(const p of pts){ if(p.ms <= tgt) best = p; else break; }
-      if(best) wd = best.wd;
-    }
-    if(wd == null) return;
-    nodes.push({lat: t.lat, lng: t.lng, ws: w.ws, wd, key: (t.county || '') + (t.township || '')});
+  if(_wfHold || typeof Flow === 'undefined') return;
+  const nodes = window._wfNodes = [];
+  _wfRefreshNodes();
+  if(nodes.length < 3){ console.warn(`風場：只有 ${nodes.length} 個鄉鎮有風向資料，不畫`); return; }
+  _wfFlow = Flow.wind({
+    count: _wfCount, life: WF_LIFE, nodes: WF_TRAIL / 3, every: 3, bands: WF_BANDS, inertia: WF_INERTIA,
+    //  真實風速 × 固定的時間壓縮倍率，換成目前縮放下的像素。第 10 層以上不再加快，不然放大之後線會一閃而過
+    speed: (ws, V)=>{ const z = Math.log2(V.W / 256), W = V.W / 2 ** Math.max(0, z - 10);
+      return (0.05 + ws * WF_TIMELAPSE / 60 * W / 40075016 / 0.916) * WF_SPEED; }
   });
-  // ★ 診斷：分別統計「有風速」與「有風向」的鄉鎮數。
-  //   風速 368 個有值但風場是空的 → 表示 wd 欄位沒進來（後端未抓或格式不符）。
-  let _nWs = 0, _nWd = 0, _nRaw = 0, _nLatLng = 0;
-  (TOWNSHIPS || []).forEach(t=>{
-    if(t.lat != null && t.lng != null) _nLatLng++;
-    // 原始資料層：WIND_FCST 裡該鄉鎮有沒有 wd
-    const raw = ((window.WIND_FCST || {})[t.county] || {})[t.township] || [];
-    if(raw.some(x=>x && x.wd != null)) _nRaw++;
-    const w2 = _windOf(t);
-    if(w2 && w2.ws != null) _nWs++;
-    const s2 = _windSeries(t);
-    if(Array.isArray(s2) && s2.some(p=>p && p.wd != null)) _nWd++;
-  });
-  const _sample = (()=>{
-    const t0 = (TOWNSHIPS || []).find(t=>((window.WIND_FCST || {})[t.county] || {})[t.township]);
-    if(!t0) return '（WIND_FCST 完全沒有對到任何鄉鎮）';
-    const arr = ((window.WIND_FCST || {})[t0.county] || {})[t0.township] || [];
-    return `${t0.county}${t0.township} 共 ${arr.length} 筆，首筆 `
-      + JSON.stringify(arr[0] || null);
-  })();
-  console.log(`風場診斷：有座標 ${_nLatLng}｜WIND_FCST 有 wd ${_nRaw}`
-    + `｜_windOf 有 ws ${_nWs}｜_windSeries 有 wd ${_nWd}｜節點 ${nodes.length}`);
-  console.log('風場樣本：' + _sample);
-  if(nodes.length < 3){
-    const ctx0 = cv.getContext('2d');
-    ctx0.fillStyle = '#7a94ac'; ctx0.font = '13px sans-serif';
-    ctx0.fillText(_nWd === 0
-      ? '無風向資料：後端 wind_fcst 缺 wd 欄位（需重新部署 fetch_rainfall.py）'
-      : '此時段無風向資料（CWA 逐 3 小時預報）', 14, 24);
-    return;
-  }
-  console.log(`風場：${nodes.length} 個鄉鎮有風向資料`);
-  // ★ 圖例：粒子顏色對應風速，沒有圖例會看不出快慢。
-  //   改為更新 DOM（見 #wf-legend 的說明），每幀呼叫但只在內容變動時重寫。
-  const _wfLegend = ()=>{
-    const el = document.getElementById('wf-legend');
-    if(!el) return;
-    if(el._built){ el.style.display = 'block'; return; }
-    const sw = ([c, t2])=>`<span style="display:inline-flex;align-items:center;gap:3px">
-        <span style="display:inline-block;width:14px;height:4px;border-radius:2px;
-          background:${c};border:1px solid #99a;box-sizing:border-box"></span>
-        <span>${t2}</span></span>`;
-    el.innerHTML = `<div style="display:flex;align-items:center;gap:7px;white-space:nowrap">
-        <b style="font-weight:700">風級</b>${BF_BANDS.map(b=>sw([b.color, b.name])).join('')}
-      </div>`;
-    el.style.display = 'block';
-    el._built = true;
-  };
-
-  // 反距離加權：回傳畫布座標處的 [dx, dy]（像素／幀）
-  // ★ 隨機取樣取代向量平均（使用者提議，氣象上更誠實）：
-  //   每顆粒子依高斯權重「抽一個測站」跟隨它的風向，而不是先把
-  //   鄰站平均成一個向量。
-  //   風向一致的區域 —— 抽到誰都差不多，粒子整齊流動，看起來與平均法相同。
-  //   風向分歧的區域 —— 粒子自然分成幾群往不同方向走，呈現真實的亂流感，
-  //   而不是被平均成一個假的旋渦、也不是整片消失。
-  //   粒子總數不變，等於自動依分歧程度「分掉」密度。
-  //   ★ 每顆粒子固定跟隨同一個測站（存在 p.node），否則每幀重抽
-  //     會抖動成雜訊而非流線。
-  const pickNode = (x, y)=>{
-    const ll = map.containerPointToLatLng([x, y]);
-    let tot = 0;
-    const cand = [];
-    nodes.forEach(n=>{
-      const dx = n.lng - ll.lng, dy = n.lat - ll.lat;
-      const d2 = dx*dx + dy*dy + 1e-4;
-      // 影響半徑 1.2 度（約 130km）：涵蓋 100km 海警線，不再外推
-      if(d2 > 1.44) return;
-      const w = Math.exp(-d2 / (2 * 0.45 * 0.45));   // σ≈50km
-      tot += w;
-      cand.push({n, w, d2});
-    });
-    if(!cand.length) return null;
-    let r = Math.random() * tot;
-    for(const c of cand){ r -= c.w; if(r <= 0) return c; }
-    return cand[cand.length - 1];
-  };
-
-  // 鄰站的加權平均場（供一致性判斷與流線混合用）
-  const avgAt = (x, y)=>{
-    const ll = map.containerPointToLatLng([x, y]);
-    let sw = 0, su = 0, sv = 0, sm = 0;
-    nodes.forEach(n=>{
-      const dx = n.lng - ll.lng, dy = n.lat - ll.lat;
-      const d2 = dx*dx + dy*dy + 1e-4;
-      if(d2 > 1.44) return;
-      const w = Math.exp(-d2 / (2 * 0.45 * 0.45));
-      const rad = (n.wd + 180) * Math.PI / 180;
-      su += w * Math.sin(rad) * n.ws;
-      sv += w * -Math.cos(rad) * n.ws;
-      sw += w; sm += w * n.ws;
-    });
-    if(!sw) return null;
-    const ux = su / sw, uy = sv / sw;
-    const mag = Math.hypot(ux, uy);
-    // 一致性：合成長度 ÷ 風速加權平均。1＝完全一致、0＝彼此抵消
-    const coh = (sm > 0) ? Math.min(1, mag / (sm / sw)) : 0;
-    return {ux, uy, mag, coh};
-  };
-
-  // ★ 混合模式（使用者指定）：
-  //   一致性高 → 直接用平均場，粒子走整齊的流線。
-  //   一致性低 → 主要跟隨自己抽中的測站（呈現真實的分歧），
-  //     但仍混入一部分平均場，讓軌跡帶點弧度而不是八方直線。
-  //   權重就用 coh 本身：coh=1 純流線、coh=0 仍保留 25% 的共同分量。
-  const uvOf = (c, x, y)=>{
-    if(!c) return null;
-    const n = c.n;
-    // ★ 速度 ＝ 真實風速 × 固定的時間壓縮倍率，再換算成當下縮放的像素。
-    //   真實時間下 10 m/s 在 zoom 7 每 65 秒才移動 1 px，完全看不出在動，
-    //   所以必須壓縮時間（Windy 也是同一數量級）。關鍵是「比例正確」：
-    //   先前用固定的 px/幀，放大地圖時粒子看起來變慢、縮小時變快，
-    //   同樣的風在不同縮放下速度不一致。現在依 km/px 換算，
-    //   任何縮放下「同樣風速走過同樣的地理距離」。
-    const k = _wfPxPerMs(), base = 0.05;
-    const rad = (n.wd + 180) * Math.PI / 180;   // 氣象風向是「來向」
-    let ux = Math.sin(rad), uy = -Math.cos(rad);
-    let ws = n.ws || 0;
-    const A = avgAt(x, y);
-    if(A && A.mag > 1e-6){
-      // 共同分量的比例：一致性高時幾乎全用平均場
-      const f = 0.25 + 0.75 * A.coh;
-      const ax = A.ux / A.mag, ay = A.uy / A.mag;
-      ux = ux * (1 - f) + ax * f;
-      uy = uy * (1 - f) + ay * f;
-      ws = ws * (1 - A.coh) + A.mag * A.coh;
-    }
-    const m2 = Math.hypot(ux, uy) || 1e-6;
-    //  ★ WF_SPEED：使用者指定放慢（流線才看得出走向，而不是一閃而過）
-    const px = (base + ws * k) * WF_SPEED;
-    // ★ 支撐度要用「粒子當下的位置」重算，不能沿用抽測站當時的距離。
-    //   先前用 c.d2（抽中的瞬間），粒子飄出資料範圍後 support 不變，
-    //   就會拖出一條無限延伸的線 —— 使用者看到的正是這個。
-    let near = 9e9;
-    const ll2 = map.containerPointToLatLng([x, y]);
-    nodes.forEach(n=>{
-      const dx = n.lng - ll2.lng, dy = n.lat - ll2.lat;
-      const d = dx*dx + dy*dy;
-      if(d < near) near = d;
-    });
-    const dist = Math.sqrt(near);
-    // 超過 1.2 度就不再畫（回 null → 粒子重生），
-    // 0.7~1.2 度之間漸進淡出，避免硬邊。
-    if(dist > 1.2) return null;
-    const support = Math.max(0, Math.min(1, (1.2 - dist) / 0.5));
-    const q = document.body.classList.contains('is3d') ? View3D.turn(ux / m2 * px, uy / m2 * px) : [ux / m2 * px, uy / m2 * px];      // 3D：跟著視角轉
-    return [q[0], q[1], ws, support];
-  };
-
-
-  const ctx = cv.getContext('2d');
-  const spawn = ()=>({x: Math.random() * cv._cw, y: Math.random() * cv._ch,
-                      age: Math.random() * WF_LIFE, node: null, vx: null, vy: null,
-                      tr: null});
-  const _wfN = _wfCount(cv._cw, cv._ch);
-  for(let i = 0; i < _wfN; i++) _wfParticles.push(spawn());
-
-  const step = ()=>{
-    if(!_windFieldOn || !_wfCanvas) return;
-    // ★★ 2026-10-09（使用者指定，推翻先前的拖尾設定）：
-    //   移除殘影 —— 每幀整張清空，只畫當前這一段位移。
-    //   先前用 destination-in + rgba(0,0,0,0.975) 讓舊軌跡慢慢淡出，
-    //   拖尾長度約 91 幀，蓋在地圖上會干擾底下的色塊判讀。
-    ctx.clearRect(0, 0, cv._cw, cv._ch);
-    ctx.globalCompositeOperation = 'source-over';
-    //   沒有拖尾之後單幀墨量大減，線寬回到 1.2 才看得清楚風向
-    ctx.lineWidth = 1.2;
-    _wfParticles.forEach(p=>{
-      // ★ 粒子固定跟隨一個測站；重生時才重抽（每幀重抽會變雜訊）
-      if(!p.node) p.node = pickNode(p.x, p.y);
-      const uv = uvOf(p.node, p.x, p.y);
-      if(!uv || p.age > WF_LIFE ||
-         p.x < 0 || p.y < 0 || p.x > cv._cw || p.y > cv._ch){
-        Object.assign(p, spawn()); p.age = 0;
-        p.node = pickNode(p.x, p.y);
-        p.vx = null; p.vy = null;
-        p.tr = null;              // ★ 不清掉的話新粒子會從舊位置拉一條線過來
-        return;
-      }
-      // ★ 慣性：氣塊有動量，不會每一幀瞬間換成當地的風。
-      //   先前直接用當地向量當位移，測站之間一換就是一個折角 ——
-      //   線條看起來是一段段折線而不是流線（使用者：沒有流體的感覺）。
-      //   朝當地風鬆弛，轉折就變成平滑的彎。
-      if(p.vx == null){ p.vx = uv[0]; p.vy = uv[1]; }
-      p.vx += (uv[0] - p.vx) * WF_INERTIA;
-      p.vy += (uv[1] - p.vy) * WF_INERTIA;
-      const nx = p.x + p.vx, ny = p.y + p.vy;
-      //  ★★ 2026-10-09：真正的流線 —— 每個粒子自己存一段軌跡。
-      //    先前兩種作法都不對：
-      //      (a) 半透明覆蓋淡出 → 整張圖累積一層霧（使用者：白白綠綠一整塊）
-      //      (b) 每幀只畫一小段 → 只剩點，看起來像下雪
-      //    正解是逐粒子保留位置歷史，每幀清空後畫成漸層折線：
-      //    尾巴要多長由 WF_TRAIL 決定，而且不會在畫布上累積任何東西。
-      if(!p.tr) p.tr = [];
-      p.tr.push(nx, ny);
-      if(p.tr.length > WF_TRAIL * 2) p.tr.splice(0, p.tr.length - WF_TRAIL * 2);
-      // ★ 依「真實風速（m/s）」著色，不是像素位移 ——
-      //   位移已含基礎量，用它判斷會讓弱風也變紅。
-      //   分界比照蒲福風級：<5.5 輕、5.5~10.8 中、≥10.8 強（6級以上）。
-      // ★ 分級沿用風力預測圖層的 BF_BANDS（蒲福風級 4/7/10/13），
-      //   兩個圖層的配色一致，切換時不必重新記一套。
-      const ws0 = uv[2] || 0;
-      const bf0 = _wsToBf(ws0);
-      const band = BF_BANDS.find(b=>bf0 < b.max) || BF_BANDS[BF_BANDS.length-1];
-      const sup = (uv[3] == null) ? 1 : uv[3];
-      const al = 0.25 + 0.65 * sup;                // 外推處明顯較淡
-      ctx.lineWidth = (isFinite(bf0) && bf0 >= 10) ? 2.0
-                    : (bf0 >= 7) ? 1.6 : 1.2;      // 強風線條略粗
-      //  沿軌跡由尾到頭漸亮：尾端幾乎透明，頭端最實，看起來才像流線。
-      //  ★ 分成 WF_BANDS 段著色，一段一次描邊 —— 逐段描邊的話
-      //    78 節 x 數百顆粒子 x 每秒 60 幀，畫面會卡。
-      const np = p.tr.length / 2;
-      if(np >= 2){
-        const per = Math.max(1, Math.ceil((np - 1) / WF_BANDS));
-        for(let b0 = 1; b0 < np; b0 += per){
-          const b1 = Math.min(np - 1, b0 + per - 1);
-          const f = b1 / (np - 1);                 // 0＝最舊、1＝最新
-          ctx.strokeStyle = _hexA(band.color, al * f * f);
-          ctx.beginPath();
-          ctx.moveTo(p.tr[(b0 - 1) * 2], p.tr[(b0 - 1) * 2 + 1]);
-          for(let k = b0; k <= b1; k++) ctx.lineTo(p.tr[k * 2], p.tr[k * 2 + 1]);
-          ctx.stroke();
-        }
-      }
-      p.x = nx; p.y = ny; p.age++;
-    });
-    try{ _wfLegend(); }catch(e){}
-    // 影片錄製時改由外部逐步推進（每格固定步數），不跟真實時間跑
-    if(!window._wfManual) _wfTimer = requestAnimationFrame(step);
-  };
-  window._wfStep = step;
-  step();
+  const el = document.getElementById('wf-legend');
+  if(el){ el.innerHTML = Flow.windKey(BF_BANDS.map(b=>b.name)); el.style.display = 'block'; }
+  _wfFlow.shown = v=>{ if(el) el.style.display = v ? 'block' : 'none'; };      // 放大到街道時不畫（資料只到鄉鎮），圖例跟著收起來
+  _wfFlow.start();
 }
+window._wfStep = ()=>{ if(_wfFlow) _wfFlow.step(); };
 
 function toggleTerrainLayer(){
   _terrainOn = !_terrainOn;
@@ -2934,7 +2662,7 @@ async function renderHazLayer(){
 }
 //  淹水潛勢：水利署第三代淹水潛勢圖原始圖資（flood_pack.py 轉成 flood/{情境}.bin），不再向水利署的圖磚服務取圖。
 //  2026-12-27 前是即時向水利署要圖：官方圖把深度文字印在圖上，去掉文字會留下破洞，縮放後洞還會換位置，逾時就一片空白。現在一個情境一個檔案，載入一次就完整。
-const FLOOD_PAL = [['0.3–0.5', '#b9dbf8'], ['0.5–1', '#7cb9ee'], ['1–2', '#3d8bd6'], ['2–3', '#1a57ab'], ['> 3', '#0a2a66']];      // 官方五級：由淺到深
+const FLOOD_PAL = [['0.3–0.5', '#b9dbf8'], ['0.5–1', '#7cb9ee'], ['1–2', '#3d8bd6'], ['2–3', '#1a57ab'], ['3 以上', '#0a2a66']], FLOOD_LOW = '0–0.3';      // 官方五級：由淺到深；官方圖從 0.3 公尺開始畫，0–0.3 公尺和不淹水分不開，圖例上留空白的一格
 //  紅色 → 棕色，其他顏色與透明處不動
 function _hazBrown(){
   if(document.getElementById('hazBrown')) return;
@@ -3001,7 +2729,7 @@ function _floodAt(lat, lng, v){
   const rgb = FLOOD_PAL.map(x=>[1, 3, 5].map(i=>parseInt(x[1].slice(i, i + 2), 16)));
   return [v, rgb.map((c, i)=>[Math.abs(c[0] - D[o]) + Math.abs(c[1] - D[o + 1]) + Math.abs(c[2] - D[o + 2]), i]).sort((a, b)=>a[0] - b[0])[0][1] + 1];
 }
-const _depthTxt = l=>l ? `${FLOOD_PAL[l - 1][0].replace('> 3', '3')} 公尺${l === 5 ? '以上' : ''}` : '';
+const _depthTxt = l=>l ? l === 5 ? '3 公尺以上' : `${FLOOD_PAL[l - 1][0]} 公尺` : '';
 //  設施與收容所的 fl：24 小時 200、350、500、650 毫米時所在位置的級別（flood_pack.py tag）
 const _flTxt = fl=>fl ? `24 小時 ${[200, 350, 500, 650].map((m, i)=>+fl[i] ? `${m} 毫米淹 ${_depthTxt(+fl[i])}` : '').filter(Boolean).join('、')}` : '';
 function _hazTile(lyr, who){                       // 官方圖磚服務連不上時，只在圖例說明，恢復後自動消失
@@ -3065,7 +2793,7 @@ function _hazLegendHtml(){
   const A = Object.keys(HAZ_POLY).filter(k=>_haz.on[k]).map(k=>`<div>${_hazSwatch(k)}${HAZ_POLY[k][0]}</div>`)
     .concat(Object.keys(HAZ_TILE).filter(k=>_haz.on[k]).map(k=>`<div>${HAZ_TILE[k][2] ? sw(HAZ_TILE[k][2]) : ''}${HAZ_TILE[k][0]}</div>`));
   if(A.length) H.push(`<div style="font-weight:700;margin-bottom:2px">坡地災害潛勢</div>${A.join('')}`);
-  if(_haz.flood) H.push(`<div style="font-weight:700;margin-bottom:2px">淹水潛勢</div>${_haz.flood[0] !== 'f' ? `<div>${FLOOD_NAME(_haz.flood)}降雨時的模擬淹水範圍與深度</div>` : _floodLegend(_haz.flood === 'fch')}`);
+  if(_haz.flood) H.push(`<div style="font-weight:700;margin-bottom:2px">淹水潛勢</div>${_haz.flood[0] !== 'f' ? `<div>${FLOOD_NAME(_haz.flood)}降雨時的模擬淹水範圍與深度</div>` : _floodLegend(_haz.flood === 'fch')}<div style="color:#64748b">官方圖從 0.3 公尺開始畫，沒上色的地方是 0–0.3 公尺或不會淹；圖上是最深的時候，看不出多久會退</div>`);
   if(_haz.risk) H.push(`<div style="font-weight:700;margin-bottom:2px">村里坡地災害風險（${HAZ_RISK.find(x=>x[0] === _haz.risk)[1].replace(/（.*/, '')}）</div><div>數字愈大愈要先留意</div><div>白色：沒有土石流或大規模崩塌保全戶</div>`);
   return H.join('<div style="height:5px"></div>');
 }
@@ -3394,7 +3122,8 @@ function _cpLegendHtml(){
 //  短時監測（short.js）：按了才載入，不影響首頁速度
 let _shortP = null;
 const _shortLib = ()=>window.Short ? Promise.resolve() : _shortP || (_shortP = new Promise((ok, no)=>{ const e = document.createElement('script'); e.src = 'short.js?t=' + FORMOSA_BUILD; e.onload = ok; e.onerror = ()=>{ _shortP = null; no(new Error('short.js 載入失敗')); }; document.head.appendChild(e); }));
-const toggleShort = v=>_shortLib().then(()=>Short.toggle(v)).catch(e=>console.warn(e.message)), drawShort = ()=>secOpen.short && _shortLib().then(()=>Short.panel()).catch(e=>console.warn(e.message));
+const toggleVapor = ()=>_shortLib().then(()=>Short.vapor()).catch(e=>console.warn(e.message));
+const toggleShort = v=>_shortLib().then(()=>v == null ? Short.rain() : Short.toggle(v)).catch(e=>console.warn(e.message)), drawShort = ()=>secOpen.short && _shortLib().then(()=>Short.panel()).catch(e=>console.warn(e.message));
 //  按了才載入的模組共用：影響建物（impact.js）、3D 檢視（view3d.js）
 const _libP = {}, _lib = (f, css)=>_libP[f] || (_libP[f] = new Promise((ok, no)=>{ if(css){ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = css; document.head.appendChild(l); } const e = document.createElement('script'); e.src = f + '?t=' + FORMOSA_BUILD; e.onload = ok; e.onerror = ()=>{ delete _libP[f]; no(new Error(f + ' 載入失敗')); }; document.head.appendChild(e); }));
 const dockEl = ()=>document.getElementById('dock') || document.getElementById('map');
@@ -8987,13 +8716,11 @@ function _tyPartStep(list){
     const mxMs = ax / _u2px, myMs = ay / _u2px;
     const wsG = Math.hypot((tanX + radX * vr) * norm * ws + mxMs,
                            (tanY + radY * vr) * norm * ws + myMs);
-    const bfG = _wsToBf(Math.max(2, wsG));
     p.age++;
     if(nx < -80 || ny < -80 || nx > _tyCv._cw + 80 || ny > _tyCv._ch + 80){
       p.dead = true; return;
     }
     if(p.px != null && Math.hypot(nx - p.px, ny - p.py) < 40){
-      const bd = BF_BANDS.find(b=>bfG < b.max) || BF_BANDS[BF_BANDS.length - 1];
       // 出圈之後逐漸淡出，銜接周邊風場，不要有一圈突然消失的硬邊
       const fade = (u <= 1) ? 1 : Math.max(0, 1 - (u - 1) / (uMax - 1));
       // ★ 透明度先前是「愈靠核心愈濃」（0.32+0.38×(1-u)），方向剛好相反 ——
@@ -9007,9 +8734,8 @@ function _tyPartStep(list){
       const wrap = (TY_TRAIL_FRAMES * Math.hypot(p.vx, p.vy))
                  / Math.max(1e-6, 2 * Math.PI * rpx);
       const a = TY_LINE_A * fade * Math.max(0.08, Math.min(1, 0.9 / Math.max(1e-6, wrap)));
-      ctx.strokeStyle = _hexA(bd.color, a);
       // 核心反而畫細一點（先前核心 1.4 最粗，等於再加一層濃）
-      ctx.lineWidth = u < 0.35 ? 0.9 : 1.15;
+      const _lw = (u < 0.35 ? 0.7 : 0.85) * Math.max(1, Flow.windLook(Math.max(2, wsG)).w * 0.75);      // 粗細看風級，和周邊風場同一套
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       if(!p.tr) p.tr = [];
       p.tr.push(nx, ny);
@@ -9017,11 +8743,16 @@ function _tyPartStep(list){
       //  由尾到頭漸亮（與地圖風場同一種畫法，同樣分段著色避免卡頓）
       const _np = p.tr.length / 2;
       if(_np >= 2){
+        const _h0 = Math.floor(_np / 2);          // 後半段加深色邊，疊在白色或淺色的陸地上才看得見
+        ctx.lineWidth = _lw + 1.6; ctx.strokeStyle = _hexA('#061422', a * 0.35);
+        ctx.beginPath(); ctx.moveTo(p.tr[_h0 * 2], p.tr[_h0 * 2 + 1]);
+        for(let k = _h0 + 1; k < _np; k++) ctx.lineTo(p.tr[k * 2], p.tr[k * 2 + 1]);
+        ctx.stroke();
         const _per = Math.max(1, Math.ceil((_np - 1) / WF_BANDS));
         for(let b0 = 1; b0 < _np; b0 += _per){
           const b1 = Math.min(_np - 1, b0 + _per - 1);
           const f = b1 / (_np - 1);
-          ctx.strokeStyle = _hexA(bd.color, a * f * f);
+          ctx.lineWidth = _lw; ctx.strokeStyle = _hexA('#FFFFFF', a * f * f);
           ctx.beginPath();
           ctx.moveTo(p.tr[(b0 - 1) * 2], p.tr[(b0 - 1) * 2 + 1]);
           for(let k = b0; k <= b1; k++) ctx.lineTo(p.tr[k * 2], p.tr[k * 2 + 1]);
@@ -9358,7 +9089,6 @@ async function exportAnim(){
     //   不跟真實時間跑。每一格在影片中佔用完全相同的時間。
     window._animManual = true;              // 三種動畫改為手動推進
     window._wfManual = true;
-    try{ if(typeof _wfTimer !== 'undefined' && _wfTimer) cancelAnimationFrame(_wfTimer); }catch(e){}
     try{ if(_tyA && _tyA.raf) cancelAnimationFrame(_tyA.raf); }catch(e){}
     const VF = 24;                           // 影片幀率
     const SUB = Math.max(1, Math.round(VF / fps));   // 每個資料格切成幾張影片幀
@@ -11413,7 +11143,7 @@ function _legendSwatch(scale, i){
 
 function renderLegend(){
   if(_haz.risk || _haz.flood){                                       // 底圖換成淹水深度、村里風險時，色條跟著換
-    const it = _haz.flood ? FLOOD_PAL.map(x=>[x[1], x[0]]) : RISK_PAL.map((c, i)=>[c, `${i * 2}–${i * 2 + 2}`]), T = document.getElementById('cb-title'), I = document.getElementById('cb-items');
+    const it = _haz.flood ? [['transparent', FLOOD_LOW], ...FLOOD_PAL.map(x=>[x[1], x[0]])] : RISK_PAL.map((c, i)=>[c, `${i * 2}–${i * 2 + 2}`]), T = document.getElementById('cb-title'), I = document.getElementById('cb-items');
     if(T) T.textContent = _haz.flood ? '淹水深度（公尺）' : '坡地災害風險';
     if(I) I.innerHTML = it.map(([c, l])=>`<div style="display:flex;align-items:center;gap:5px;margin:0"><div style="width:16px;height:16px;background:${c};border:1px solid rgba(0,0,0,.25);border-bottom-width:0;flex-shrink:0"></div><span style="color:#111;font-size:10px;font-weight:600">${l}</span></div>`).join('');
     return;
@@ -12125,8 +11855,8 @@ function setWin(key){
   hideNoData();
   try{ _animInvalidate(); }catch(e){}   // 換視窗 → 幀序列重來
   _refreshAfterFactorChange();
-  // ★ 風場隨時間視窗更新（風向會變，粒子場必須重建）
-  try{ if(_windFieldOn) _wfStart(); }catch(e){}
+  // ★ 風場隨時間視窗更新：只換風向風速，線繼續流動
+  try{ if(_windFieldOn) _wfFlow ? _wfRefreshNodes() : _wfStart(); }catch(e){}
 }
 
 function updateModelRowVisibility(show){
@@ -14989,7 +14719,8 @@ function _bfColor(bf){
 // 由風速(m/s)換算蒲福風級（官方已給 bf 時優先用官方值，此為備援）
 function _wsToBf(ws){
   if(ws == null || !isFinite(ws)) return null;
-  const th = [0.3,1.6,3.4,5.5,8.0,10.8,13.9,17.2,20.8,24.5,28.5,32.7];
+  //  氣象署風級表到 17 級。原本只列到 12 級，「13 級以上」這一級永遠不會出現
+  const th = [0.3,1.6,3.4,5.5,8.0,10.8,13.9,17.2,20.8,24.5,28.5,32.7,37.0,41.5,46.2,51.0,56.1];
   let bf = 0;
   for(let i=0;i<th.length;i++) if(ws >= th[i]) bf = i+1;
   return bf;
@@ -18201,6 +17932,6 @@ function toggleBlurRender(){
       id="scn-apply" onclick="scnApplyAndClose()">確定套用</button>
   </div>
 </div>
-<script src="layout.js?v=20261229w" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
+<script src="layout.js?v=20261229x" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
 </body>
 </html>

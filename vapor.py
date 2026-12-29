@@ -29,8 +29,26 @@ HOURS = (6, 12, 18, 24, 30, 36, 42)
 LEV = (1000, 925, 850, 700, 500, 400, 300)
 VAR = {'t': (0, 0, 0), 'rh': (0, 1, 1), 'u': (0, 2, 2), 'v': (0, 2, 3), 'w': (0, 2, 9)}
 STD = {1000: 110, 925: 760, 850: 1460, 700: 3010, 500: 5570, 400: 7180, 300: 9160}      # 各層大約高度（公尺），用來判斷是不是在地面下、剖面的縱軸
-IVT = (100, 250, 400, 500, 600, 750, 1000, 1250)
-ICOL = ('d9f0ff', '9fd3f5', '5aa9e6', '2f74c9', '7a4fc0', 'c13aa8', 'e2413b', '8f0f1a')
+VER = 2                                                             # 圖的畫法改了就加一，不等下一報就會重算
+TICK = (250, 500, 750, 1000)                                        # Ralph et al. 2019 的分級界線：網頁畫成等值線
+IVT = tuple(range(0, 1251, 10))
+
+
+def _ramp():
+    """水氣專用的色階：同一個青色調，愈強愈亮，在 OKLab 色彩空間內插，亮度一路往上不回頭。
+    雨量用藍綠黃紅，水氣如果也用就分不出來；同一色調、只靠亮度分強弱，也比彩虹色不容易看錯（Stauffer et al. 2015, BAMS 96, 203）"""
+    A = ((0, '081c29'), (100, '0a2937'), (250, '0f6370'), (500, '14939a'), (750, '5fcdb8'), (1000, 'c6f0cf'), (1250, 'fffbe2'))
+    M1 = np.array([[.4122214708, .5363325363, .0514459929], [.2119034982, .6806995451, .1073969566], [.0883024619, .2817188376, .6299787005]])
+    M2 = np.array([[.2104542553, .7936177850, -.0040720468], [1.9779984951, -2.4285922050, .4505937099], [.0259040371, .7827717662, -.8086757660]])
+    c = np.array([[int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)] for _, h in A])
+    lab = np.cbrt(np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4) @ M1.T) @ M2.T
+    q = np.stack([np.interp(IVT, [a for a, _ in A], lab[:, k]) for k in range(3)], 1)
+    rgb = np.clip((q @ np.linalg.inv(M2).T) ** 3 @ np.linalg.inv(M1).T, 0, 1)
+    rgb = np.where(rgb <= .0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - .055)
+    return tuple('%02x%02x%02x' % tuple(int(round(v * 255)) for v in x) for x in rgb)
+
+
+ICOL = _ramp()
 UP = (1, 2, 5, 10, 20, 30, 50)
 UCOL = ('fff3c4', 'ffe08a', 'ffc145', 'ff9421', 'f0592a', 'c62828', '7b1040')
 BUDGET = 170
@@ -160,7 +178,7 @@ def run(sha, get, out, meta, old, read):
     rng = W.http_get() if get is None else get
     R = W.Reader(rng, t0)
     init = W.parse_head(rng(W.URL.format(HOURS[-1]), 0, W.HEAD - 1))['ref'].replace(tzinfo=timezone.utc)
-    if (old or {}).get('init') == init.isoformat() and not old.get('err'):
+    if (old or {}).get('init') == init.isoformat() and old.get('v') == VER and not old.get('err'):
         meta['vapor'] = old
         return
     raw = read(sha, 'now/terrain.bin')
@@ -189,10 +207,10 @@ def run(sha, get, out, meta, old, read):
         out[f'now/u{k}.png'] = picture(up, UP, UCOL)
         i8 = lambda a, s: np.clip(np.round(a * s), -127, 127).astype(np.int8)
         body = np.stack([np.clip(np.round(q * 1e4), 0, 255).astype(np.uint8).view(np.int8), i8(C['u'], 1.5), i8(C['v'], 1.5), i8(C['w'], 25)])      # 比濕 0.1 g/kg、風 2/3 m/s、垂直速度 4 cm/s
-        ar = np.stack([iu, iv])[:, ::4, ::4].round().astype('<i2')      # 0.2 度一支箭頭
+        ar = np.stack([iu, iv])[:, ::4, ::4].round().astype('<i2')      # 0.2 度一點，給網頁畫流動
         out[f'now/x{k}.bin'] = zlib.compress(ar.tobytes() + body.tobytes(), 9)
         steps.append([k, round(float(np.hypot(iu, iv)[(H > 5)].max())), round(float(up.max()))])
-    meta['vapor'] = {'init': init.isoformat(), 'step': steps, 'box': BOX, 'nx': NX, 'ny': NY, 'lev': LEV, 'z': [STD[p] for p in LEV], 'arrow': [len(range(0, NY, 4)), len(range(0, NX, 4))], 'ivt': IVT, 'icol': ICOL, 'up': UP, 'ucol': UCOL}
+    meta['vapor'] = {'v': VER, 'tick': TICK, 'init': init.isoformat(), 'step': steps, 'box': BOX, 'nx': NX, 'ny': NY, 'lev': LEV, 'z': [STD[p] for p in LEV], 'arrow': [len(range(0, NY, 4)), len(range(0, NX, 4))], 'ivt': IVT, 'icol': ICOL, 'up': UP, 'ucol': UCOL}
     print(f'    水氣通量：{init:%m-%d %H}Z 起報，{len(steps)} 個時刻，最大 {max(s[1] for s in steps)} kg/(m·s)，{time.time() - t0:.0f} 秒')
     return True
 
@@ -203,7 +221,7 @@ def widen(get, out, V):
     rng = W.http_get() if get is None else get
     R = W.Reader(rng, t0)
     init = W.parse_head(rng(WURL.format(HOURS[-1]), 0, W.HEAD - 1))['ref'].replace(tzinfo=timezone.utc)
-    if old.get('init') == init.isoformat() and not old.get('err'):
+    if old.get('init') == init.isoformat() and old.get('v') == VER and not old.get('err'):
         return
     with ThreadPoolExecutor(len(HOURS)) as ex:
         A = list(ex.map(lambda h: layout(R, WURL.format(h), need), HOURS))
@@ -223,8 +241,8 @@ def widen(get, out, V):
         iu, iv = (((a[:-1] + a[1:]) / 2 * dp).sum(0) / G for a in (q * C['u'], q * C['v']))
         k = (init + timedelta(hours=h)).astimezone(TPE).strftime('%Y%m%d%H')
         out[f'now/i{k}.png'] = picture(np.hypot(iu, iv), IVT, ICOL, WBOX, WDX, 4)
-        out[f'now/a{k}.bin'] = zlib.compress(np.stack([iu, iv])[:, ::5, ::5].round().astype('<i2').tobytes(), 9)      # 1.25 度一支箭頭
+        out[f'now/a{k}.bin'] = zlib.compress(np.stack([iu, iv])[:, ::2, ::2].round().astype('<i2').tobytes(), 9)      # 0.5 度一點，給網頁畫流動
         steps.append([k, round(float(np.hypot(iu, iv).max()))])
-    V['wide'] = {'init': init.isoformat(), 'step': steps, 'box': WBOX, 'arrow': [len(range(0, WNY, 5)), len(range(0, WNX, 5))], 'dx': WDX * 5}
+    V['wide'] = {'v': VER, 'init': init.isoformat(), 'step': steps, 'box': WBOX, 'arrow': [len(range(0, WNY, 2)), len(range(0, WNX, 2))], 'dx': WDX * 2}
     print(f'    大範圍水氣通量：{init:%m-%d %H}Z 起報，{len(steps)} 個時刻，{time.time() - t0:.0f} 秒')
     return True

@@ -98,7 +98,7 @@ const L = (c, t)=>({c, t});
     const L = async f=>f === 'ask/flood.json' ? D : f === 'formosa_now.json' ? N : load(f), Q4 = q=>A.ask(q, L, null, '2026-09-01T07:00');
     r = await Q4('大同鄉會淹水嗎'); ok(r.topic === 'flood' && ['200 毫米：不到 0.1 平方公里', '350 毫米：約 2.0 平方公里（全區 2%），其中 0.5 平方公里會超過 1 公尺', '大約是 24 小時 200 毫米的情境，強降雨的話會到 24 小時 350 毫米', '收容所 1 處（甲國小）', '醫院 1 處（丙醫院）'].every(x=>r.text.includes(x)), r.text);
     N.flood = {}; r = await Q4('大同鄉積水'); ok(r.text.includes('還沒到模擬裡最小的情境'), r.text); delete N.flood; r = await Q4('大同鄉積水'); ok(!r.text.includes('未來 3 天'), r.text);
-    r = await Q4('南澳鄉淹水'); ok(r.text.includes('沒有淹超過 30 公分的地方'), r.text); N.flood = {'宜蘭縣大同鄉':[-1, 7]}; r = await Q4('哪裡會淹水'); ok(r.topic === 'flood' && r.text.includes('1 個鄉鎮市區：宜蘭縣大同鄉（24 小時 350 毫米）'), r.text);
+    r = await Q4('南澳鄉淹水'); ok(r.text.includes('水深都不到 0.3 公尺'), r.text); N.flood = {'宜蘭縣大同鄉':[-1, 7]}; r = await Q4('哪裡會淹水'); ok(r.topic === 'flood' && r.text.includes('1 個鄉鎮市區：宜蘭縣大同鄉（24 小時 350 毫米）'), r.text);
     for(const [q, t] of [['大同鄉適用水災的收容所', 'shelter'], ['大同鄉哪條路會淹水', 'road'], ['大同鄉明天雨量', 'rain']]) ok((await Q4(q)).topic === t, `${q} 仍要回答 ${t}`); }
   ok((await Q2('南澳土石流警戒')).topic === 'alert' && (await Q2('南澳今天會下多少雨')).topic === 'rain', '原本的問法不受影響');
   r = await Q2('南澳風大嗎'); ok(r.text.includes('12/29（二）　最大 7 級'), r.text);
