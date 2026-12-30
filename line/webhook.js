@@ -13,7 +13,8 @@ async function _signed(body, sig, secret){
 }
 function _loader(site){
   const m = {};
-  return f=>m[f] || (m[f] = fetch(new URL(f, site), {cf:{cacheTtl:/brief|now/.test(f) ? 120 : 3600, cacheEverything:true}}).then(r=>{ if(!r.ok) throw new Error(`${f} HTTP ${r.status}`); return r.json(); }));
+  return f=>/^ask\/(places|spots)\.json$/.test(f) ? Promise.reject(new Error('LINE 版不用地標'))      // 1.4 MB，超過免費 Worker 一次能用的運算時間
+    : m[f] || (m[f] = fetch(new URL(f, site), {cf:{cacheTtl:/brief|now/.test(f) ? 120 : 3600, cacheEverything:true}}).then(r=>{ if(!r.ok) throw new Error(`${f} HTTP ${r.status}`); return r.json(); }));
 }
 async function _answer(ev, env){
   const s = ev.source || {}, id = s.groupId || s.roomId || s.userId || '', M = ev.message || {}, group = !!(s.groupId || s.roomId);

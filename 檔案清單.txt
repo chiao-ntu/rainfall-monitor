@@ -1,12 +1,33 @@
 上傳方式：解壓縮後，把裡面全部的檔案和資料夾拖進 GitHub 儲存庫首頁（Add file → Upload files），按 Commit changes。這份檔案清單不用上傳。
-這一包只改網頁，不影響排程；上傳後約 1–2 分鐘生效，請按 Ctrl+F5 重新整理。
+網頁約 1–2 分鐘後生效，請按 Ctrl+F5 重新整理。收容所座標更正、整備量能重算、觀光署景點由排程處理，約一小時內完成。
 
-修改 cwa_win.js　— 和氣象署對照的兩張圖同樣補上底色
-修改 flow.js　— 風場：拿掉數字牌；圖例寫目前風級，7、10、13 級用虛線圈範圍
-修改 index.html　— 主頁：風場接上新的圖例
-修改 layout.js　— 風力圖例的版面、手機本島往上留一點，不被圖例蓋住
-修改 short.js　— 水氣剖面：底色、標題、單位、說明都畫進圖裡，複製出來一樣
+新增 ahead.js　— 預測時段：預設未來 72 小時，可自訂起訖
+新增 archive/outlook.json　— 逐段預報（之後每小時自動更新）
+修改 ask.js　— FORMOSA 說：地標、我這裡、接著問、閒聊
+新增 ask/places.json　— 合併後的據點清單（之後由排程自動更新）
+修改 base_data.py　— 收容所座標核對與更正
+修改 capacity.py　— 位置待確認的收容所不算進能用的量能
+修改 fetch_rainfall.py　— 排程：每小時算逐段預報
+修改 flood_live.js　— 淹水感測器的點加大、放大後點得到
+修改 flow.js　— 風向與級數常駐在外海，放大後標在各鄉鎮市區
+修改 impact.js　— 影響建物：打開時先看預測時段的雨量
+修改 index.html　— 主頁：點位改由 places.js 畫、點選後固定、預測時段、整備量能圖示
+修改 infra_data.py　— 濾掉已停用的海嘯警報臺
+修改 line/webhook.js　— LINE 版不載入地標清單
+修改 line/worker.js　— 同步 ask.js
+新增 outlook.py　— 後端：每 6 小時一格的預報，給自訂時段用
+新增 places.js　— 據點圖示、合併、固定卡片、手機面板、3D 建物對應、我的位置
+新增 places.py　— 後端：把同一個地方的不同身分合成一筆；觀光署景點每週抓一次
+修改 probe_api_latency.py　— 排程：基礎資料更新後接著合併據點
+修改 sources.json　— 登錄新的資料來源
 修改 test_3d_speed.js　— 自動測試
-修改 test_base_data.py　— 自動測試
-新增 test_chart_bg.js　— 自動測試
-修改 test_live_recalc.js　— 自動測試
+新增 test_ahead.js　— 自動測試
+修改 test_ask.js　— 自動測試
+修改 test_hazard_ui.js　— 自動測試
+修改 test_infra.py　— 自動測試
+修改 test_know_chat.js　— 自動測試
+修改 test_layout.js　— 自動測試
+修改 test_new_layers.js　— 自動測試
+新增 test_places.py　— 自動測試
+新增 test_places_ui.js　— 自動測試
+修改 view3d.js　— 3D：有名字的建物上色，圖示立在屋頂

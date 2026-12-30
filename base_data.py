@@ -37,7 +37,7 @@ MOA = 'https://data.moa.gov.tw/OpenData/GetOpenDataFile.aspx?id=%s&FileType=SHP&
 #  代號: (資料集, 檔號, 應有筆數, 簡化公差（度）)。影響範圍多半只有一兩百公尺寬，公差取約 3 公尺
 GEO = {'df': ('J73', 71085, 1500, 0.00003), 'la': ('J75', 66657, 80, 0.00003), 'lp': ('J74', 66656, 80, 0.00005), 'ws': ('J72', 66654, 1500, 0.0002)}
 STATE = os.path.join(HERE, 'archive', 'base', 'state.json')
-VER = '20261226n'                              # 處理方式有改時換號：排程下一輪就重做一次，不等隔天
+VER = '20261230p'                              # 處理方式有改時換號：排程下一輪就重做一次，不等隔天
 TOL = 0.01                                     # 約 1 公里
 SLOPE = '土石流'
 n_ = lambda s: re.sub(r'[\[\]\s]', '', str(s or '')).replace('台', '臺')
@@ -293,6 +293,53 @@ def parse_shelters(text, zones=None):
     return ok, bad
 
 
+#  座標和登記的村里對不上：官方檔裡有一批座標落在同鄉鎮的別的村里（最遠差 17 公里），淹水、影響範圍、收容量能、最近收容所都會跟著錯
+FAR, ODD = .3, 1.                                                   # 公里：超出登記村里多少才處理、多少算「位置待確認」
+
+
+def relocate(feats, zones=None):
+    """逐筆核對座標在不在登記的村里。學校改用各級學校範圍圖的官方位置（要同鄉鎮、同校名只有一所，而且那個位置就在登記的村里），記 mv＝移動幾公里；
+    找不到官方位置可以更正、又差 1 公里以上（或和另一處收容所共用同一個座標）的，記 dz＝離登記村里幾公里，後面不拿來算量能，也不當成最近的收容所。→ (更正幾處, 待確認幾處)"""
+    import places
+    ix, V, S, n = rd('villages/index.json')['counties'], {}, {}, [0, 0]
+    sk = lambda nm, tw: re.sub('實驗', '', places.core(nm, tw))                      # 改制成實驗學校的，名冊常沿用舊名
+    for q in rd('schools.json')['feats']:
+        S.setdefault((n_(q['tw']), sk(q.get('nm') or q['n'], n_(q['tw']))), []).append(q['c'])
+    same = {}                                                                        # 名稱對不起來的兩處收容所用了同一個座標：至少有一筆是錯的
+    for f in feats:
+        p = f['properties']
+        same.setdefault(tuple(f['geometry']['coordinates']), []).append({'n': p['name'], 'tw': n_(p.get('cty')) + n_(p.get('twn'))})
+    same = {k for k, v in same.items() if any(places.two(a, b) for a in v for b in v)}
+    for f in feats:
+        p, c = f['properties'], f['geometry']['coordinates']
+        p.pop('mv', None)
+        p.pop('dz', None)
+        ct, tw, vil = n_(p.get('cty')), n_(p.get('twn')), n_(p.get('vil'))
+        if ct not in ix or not vil:
+            continue
+        if ct not in V:
+            V[ct] = {}
+            for v in rd('villages/' + ix[ct]['file'])['feats']:
+                V[ct].setdefault((n_(v['t']), n_(v['v'])), []).extend(g[0] for g in v['p'])
+        R = V[ct].get((tw, vil))                                       # 村里名稱對不到（名冊缺字、里已整併）就不判斷
+        off = lambda q: 0 if any(inside(*q, r) for r in R) else min(edge_dist(*q, r) for r in R) * 108
+        if not R or off(c) <= FAR:
+            continue
+        d, k = off(c), S.get((ct + tw, sk(p['name'], ct + tw))) or []
+        if len(k) == 1 and places.SCH.match(places.core(p['name'], ct + tw)) and not re.search('分校|分部|舊校|舊址', p['name']) and off(k[0]) <= FAR:
+            p['mv'], f['geometry']['coordinates'] = round(km(c, k[0]), 1), [round(k[0][0], 6), round(k[0][1], 6)]
+            p.pop('z', None)
+            p.pop('fl', None)
+            z = zones.at(*k[0]) if zones else []
+            if z:
+                p['z'] = z
+            n[0] += 1
+        elif d > ODD or tuple(c) in same:
+            p['dz'] = round(d, 1)
+            n[1] += 1
+    return n
+
+
 # ── 縣市政府的收容所名單 ──────────────────────────────────
 #   收容安置由衛福部主管、各縣市社會局處執行，但衛福部沒有公開全國名單；全國性的只有消防署點位檔。
 #   高雄市（128142）的名單比消防署的還舊，不採用。
@@ -513,7 +560,7 @@ def villages(zones, feats, P):
                 g = by.setdefault((d['county'], f['t'], n_(f['v'])), {'id': f['id'], 'p': []})
                 g['p'] += [q[0] for q in f['p']]
     towns = {(c, t) for c, t, _ in by}
-    sh = [(f['geometry']['coordinates'], f['properties']) for f in feats if SLOPE in f['properties'].get('haz', []) and not f['properties'].get('z')]
+    sh = [(f['geometry']['coordinates'], f['properties']) for f in feats if SLOPE in f['properties'].get('haz', []) and not f['properties'].get('z') and not f['properties'].get('dz')]
     miss = []
     for k, (kind, i) in zones.info.items():
         c, t, v = n_(i['County01']), n_(i['Town01']), n_(i['Vill01'])
@@ -564,7 +611,7 @@ def ask_files(feats, bad, vill, P):
                 T.setdefault(c, {}).setdefault(f['t'], {'s': [], 'v': {}})['v'][f['v']] = [a[0], a[2]]
     for f, xy in [(f['properties'], f['geometry']['coordinates']) for f in feats] + [(p, [None, None]) for p in bad]:
         t = T.setdefault(f['cty'], {}).setdefault(f.get('twn') or '', {'s': [], 'v': {}})
-        t['s'].append([f['name'], f.get('vil', ''), f.get('addr', ''), f.get('cap'), f.get('haz', []), f.get('z', []), *xy, '縣市政府的名單裡找不到這處，要先確認' if f.get('chk') else ''])
+        t['s'].append([f['name'], f.get('vil', ''), f.get('addr', ''), f.get('cap'), f.get('haz', []), f.get('z', []), *xy, '縣市政府的名單裡找不到這處，要先確認' if f.get('chk') else '座標和登記的村里對不上，出發前先確認位置' if f.get('dz') else ''])
     idx = {}
     for c in sorted(T):
         i = C[c]['file'][1:3] if c in C else None
@@ -607,6 +654,8 @@ def build(text, P, city=None):
     if len(feats) < 5000:
         raise RuntimeError(f'收容所只有 {len(feats)} 處，不採用')
     stat = merge_city(feats, bad, city or {}, z)
+    a, b = relocate(feats, z)
+    print(f'  收容所座標核對：{a} 處改用學校的官方位置，{b} 處和登記的村里對不上，標為位置待確認')
     vill, miss = villages(z, feats, P)
     return feats, bad, vill, miss, stat
 

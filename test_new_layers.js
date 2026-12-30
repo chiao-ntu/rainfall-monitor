@@ -12,22 +12,22 @@ const puppeteer=require('puppeteer');
  pg.on('request',r=>req.push(r.url()));
  await pg.goto('http://127.0.0.1:8899/_local.html',{waitUntil:'networkidle2',timeout:120000});
  await new Promise(r=>setTimeout(r,6000));
- const early=req.filter(u=>/ar6\/|villages\/|transport\.json|schools\.json|multity\.json/.test(u));
+ const early=req.filter(u=>!/^data:/.test(u)&&/ar6\/|villages\/|transport\.json|schools\.json|multity\.json/.test(u));
  const R=await pg.evaluate(async(early)=>{
   const fails=[], log=[];
   const ok=(c,m)=>{ if(!c) fails.push(m); log.push((c?'OK  ':'!!  ')+m); };
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
-  ok(early.length===0, `①未開啟前不下載新圖資（實得 ${early.length} 筆）`);
+  //  2026-12-30 點位改由 places.js 統一畫（同一地點合成一個、擠在一起的標數量）：PTS＝目前畫面上代表的據點，TIPS＝各據點卡片內容
+  const PTS=async()=>{ await Places.load(); Places.render(); return [...Places._M.values()].flatMap(m=>m.s); };
+  const TIPS=(S,ks)=>S.flatMap(s=>s.r.filter(q=>ks.includes(q.k)).map(q=>_trPointTip(q.k,_tr.data[q.k][q.i],_tr.data.line_color||{})));
+  ok(early.length===0, `①未開啟前不下載新圖資（實得 ${early.length} 筆${early.length ? '：' + early : ''}）`);
   ['bAr6','bTrans','bFac','bMty'].forEach(id=>ok(!!document.getElementById(id), `①按鈕 ${id} 存在`));
   ok(!document.querySelector('#layer-row2 button#bRoads'), '①原「道路」按鈕已併入「交通」下拉');
   const bench=()=>{ const t=performance.now(); try{ renderLayer(); }catch(e){} return performance.now()-t; };
   bench(); const base=Math.min(bench(),bench(),bench());
 
   // ── AR6 ──
-  openAr6Menu(document.getElementById('bAr6'));
-  const m=document.getElementById('ddAr6');
-  ok(m && m.style.display==='block' && m.querySelectorAll('input[type=radio]').length===4,
-     '②AR6 下拉：四種情境可選');
+  ok(AR6_SC.length===4, '②AR6：四種情境（選單已併入「災害潛勢」）');
   await _ar6Set('flood', true); await wait(1500);
   ok(_ar6.layers.length>=1, `②淹水危害度疊圖 ${_ar6.layers.length} 張`);
   ok(map.getPane('ar6Pane').style.pointerEvents==='none', '②ar6Pane 不攔截點擊');
@@ -47,7 +47,7 @@ const puppeteer=require('puppeteer');
   await _trSet('airport', true); await wait(500);
   ok(_tr.data && _tr.data.rail.length>10, `③交通圖資載入（臺鐵 ${_tr.data && _tr.data.rail.length} 條）`);
   ok(map.getPane('railPane').style.pointerEvents==='none', '③railPane 不攔截點擊');
-  ok(_tr.pt && _tr.pt.getLayers().length>0, `③車站／機場點 ${_tr.pt && _tr.pt.getLayers().length} 個`);
+  { const n=(await PTS()).length; ok(n>0, `③車站／機場點 ${n} 個`); }
   ok(/交通/.test(document.getElementById('overlay-legend').innerHTML), '③圖例列出交通');
   const withL=Math.min(bench(),bench(),bench());
   ok(withL < base*2+25, `③不拖慢鄉鎮著色（${base.toFixed(0)}→${withL.toFixed(0)}ms）`);
@@ -78,23 +78,20 @@ const puppeteer=require('puppeteer');
   ok(ja&&ja.sys.length===2&&ja.ln.includes('環狀線')&&ja.ln.includes('中和新蘆線'), '③跨系統同站（景安）合併');
   map.setView(TW_HOME.center, TW_HOME.zoom, {animate:false}); await wait(300);
   ['st_tra','st_mrt','port','mrt'].forEach(k=>_tr.on[k]=true); renderTransLayer(); await wait(300);
-  const cnt=k=>_tr.pt.getLayers().filter(m=>(m.getTooltip()||{})._content!==undefined).length;
-  const nAll=_tr.pt.getLayers().length;
-  ok(nAll >= 265+12+150+20+250, `③全臺視野（預設縮放）勾選即顯示所有點位（${nAll} 個）`);
+  const all0=await PTS(), nAll=all0.length;
+  ok(nAll >= 640, `③全臺視野（預設縮放）勾選即顯示所有點位（${nAll} 個）`);
   const leg=document.getElementById('overlay-legend').innerHTML;
   ok(!/放大到|級顯示/.test(leg), '③圖例不出現「放大到 N 級顯示」');
   ok(/#E3002C|rgb\(227, 0, 44\)/i.test(leg) && /#8246AF|rgb\(130, 70, 175\)/i.test(leg), '③圖例列出各線官方色');
-  const ptTip=_tr.pt.getLayers().map(m=>m.getTooltip()&&m.getTooltip()._content||'').find(t=>/漁港/.test(t))||'';
+  const ptTip=TIPS(all0,['port']).find(t=>/漁港/.test(t))||'';
   ok(/類別<\/span>　漁港/.test(ptTip), '③碼頭 tooltip 列出類別');
   ok(/圖資日期<\/span>　\d{4}\/\d{2}/.test(ptTip), '③點位 tooltip 列出圖資日期');
   const ap=_tr.data.airport.find(f=>f.n2==='恆春航空站');
   ok(ap && /^<div[^>]*>恆春航空站<\/div>/.test(_trPointTip('airport',ap,{})) && /全名/.test(_trPointTip('airport',ap,{})), '③機場標題用通稱、全名另列');
   ok(['mCwa','mCwaf'].every(id=>!document.getElementById(id).title), '③CWA／CWA+F 按鈕不加 tooltip');
-  const badge=document.querySelector('.tr-badge span');
-  const bg=badge?getComputedStyle(badge).backgroundColor:'';
-  ok(badge && bg!=='rgba(0, 0, 0, 0)' && bg!=='transparent', `③機場／碼頭為實心色底圖示（${bg}）`);
+  ok(document.querySelectorAll('.pl .pl-g').length>20 && !document.querySelector('.tr-badge'), '③車站、機場、碼頭都是有圖案的圖示，不是色點');
   map.setView([25.05, 121.52], 13, {animate:false}); await wait(400); renderTransLayer();
-  const tipTxt=_tr.pt.getLayers().map(m=>m.getTooltip()&&m.getTooltip()._content||'').join('|');
+  const tipTxt=TIPS(await PTS(),['st_mrt','st_tra','st_hsr']).join('|');
   ok(/板南線/.test(tipTxt)&&/淡水信義線/.test(tipTxt), '③車站 tooltip 列出所屬路線');
   ok(/出入口（\d+ 處(，無障礙 \d+ 處)?）/.test(tipTxt) && /<span>\w+ (號)?出口<\/span><span>[^<]*[路街口站]/.test(tipTxt), '③捷運站 tooltip 列出各出入口位置');
   // ── 臺北捷運官方出入口（2026-11-09 併入：資料服務／出入口座標／無障礙電梯坡道／電梯位置）──
@@ -122,17 +119,17 @@ const puppeteer=require('puppeteer');
   ok(/站碼/.test(tipTxt) && /站址/.test(tipTxt), '③捷運站 tooltip 列出站碼、站址');
   ok(/路線<\/span>　縱貫線/.test(tipTxt) && /電話/.test(tipTxt), '③臺鐵站 tooltip 列出路線與電話');
   ['rail','hsr','st_hsr','airport','st_tra','st_mrt','port','mrt'].forEach(k=>_tr.on[k]=false); renderTransLayer();
-  ok(!_tr.pt || _tr.pt.getLayers().length===0, '③交通關閉後清空');
+  await wait(200); ok(Places._M.size===0, '③交通關閉後清空');
 
   // ── 學校 ──
   map.setView([25.03, 121.52], 14, {animate:false}); await wait(400);
   await _facSet('school', true); await wait(600);
-  ok(_fac.pt && _fac.pt.getLayers().length>5, `④學校點（臺北市中心 ${_fac.pt && _fac.pt.getLayers().length} 處）`);
+  { const n=(await PTS()).length; ok(n>5, `④學校點（臺北市中心 ${n} 處）`); }
   ok(!!_fac.poly, '④放大 14 級顯示校地範圍');
   map.setView(TW_HOME.center, TW_HOME.zoom, {animate:false}); await wait(500); renderFacLayer();
-  ok(_fac.pt && _fac.pt.getLayers().length>3000, `④全臺視野勾選即顯示學校（${_fac.pt && _fac.pt.getLayers().length} 所）`);
+  const sAll=await PTS(); ok(sAll.length>3000, `④全臺視野勾選即顯示學校（${sAll.length} 所）`);
   ok(!/放大到|級顯示/.test(document.getElementById('overlay-legend').innerHTML), '④圖例不出現縮放級數');
-  const stip=_fac.pt.getLayers()[0].getTooltip()._content;
+  const s0=sAll[0].r.find(q=>q.k==='school'), stip=_facTip('school',_fac.school.feats[s0.i]);
   ok(/學制/.test(stip) && /校地面積/.test(stip), '④學校 tooltip 列出學制與校地面積');
   ok(/位置<\/span>　\S+[縣市]\S+[鄉鎮市區]/.test(stip) && /圖資日期<\/span>　\d{4}\/\d{2}/.test(stip), '④學校 tooltip 列出所在鄉鎮與圖資日期');
   ok((_fac.school.feats||_fac.school).every(f=>f.tw && f.k && f.d), '④每所學校都有鄉鎮、學制、圖資日期（schools.json 為新版）');
@@ -150,7 +147,7 @@ const puppeteer=require('puppeteer');
   for(const k of ['eoc','fire','camp']) await _facSet(k, true);
   ok(_fac.data && _fac.data.eoc.length>=22 && _fac.data.fire.length>700 && _fac.data.camp.length>1500,
      `④設施筆數：應變中心 ${_fac.data.eoc.length}、消防 ${_fac.data.fire.length}、露營場 ${_fac.data.camp.length}`);
-  ok(_fac.pt.getLayers().length >= _fac.data.eoc.length+_fac.data.fire.length+_fac.data.camp.length-5, '④全臺視野勾選即全部顯示');
+  { const q=(await PTS()).flatMap(s=>s.r).filter(x=>['eoc','fire','camp'].includes(x.k)).length; ok(q >= _fac.data.eoc.length+_fac.data.fire.length+_fac.data.camp.length-25, `④全臺視野勾選即全部顯示（${q}）`); }
   const leg2=document.getElementById('overlay-legend').innerHTML;
   ok(/災害應變中心/.test(leg2)&&/消防單位/.test(leg2)&&/露營場/.test(leg2), '④圖例列出三類');
   const camp=_fac.data.camp.find(f=>!f.legal&&f.vio);
@@ -158,7 +155,7 @@ const puppeteer=require('puppeteer');
   const allIn=_fac.data.fire.every(f=>f.c[0]>118&&f.c[0]<122.5&&f.c[1]>21.5&&f.c[1]<26.5&&f.tw);
   ok(allIn, '④消防單位座標皆經縣市核對（無 0 座標）');
   for(const k of ['eoc','fire','camp']) await _facSet(k, false);
-  ok(!_fac.pt || _fac.pt.getLayers().length===0, '④全部關閉後清空');
+  await wait(200); ok(Places._M.size===0, '④全部關閉後清空');
 
   // ── 2026-11-09（二）雨量測站、避難收容所併入重要公共設施；地下水／地層下陷監測 ──
   ok(!document.querySelector('button#bStnLayer') && !document.querySelector('button#bShelter'),
@@ -171,13 +168,13 @@ const puppeteer=require('puppeteer');
      '④沒有資料的類別（警察、醫院、海嘯警報臺）不出現空選項');
   _ddToggle('ddFac', document.getElementById('bFac'));
   await _facSet('shelter', true); await wait(1500);
-  ok(_shelterOn && !!_shelterLayer, '④從選單開啟避難收容所');
+  const shS=await PTS(); ok(_shelterOn && shS.length>5000, `④從選單開啟避難收容所（${shS.length} 處）`);
   ok(document.getElementById('bFac').classList.contains('on'), '④開啟收容所時「重要公共設施」按鈕亮起');
-  const shTips=_shelterLayer.getLayers().map(m=>m.getTooltip()._content).join('|');
-  ok(!/管理人/.test(shTips) && !(_shelterData.features||[]).some(f=>'mgr' in f.properties || 'tel' in f.properties),
+  Places.open(shS[0]); await wait(2500); const shTips=document.querySelector('.pc').innerText; Places.close();
+  ok(/可收容/.test(shTips) && !/管理人/.test(shTips) && _shelterData && !_shelterData.features.some(f=>'mgr' in f.properties || 'tel' in f.properties),
      '④收容所不含管理人姓名、電話（圖資與 tooltip 都沒有）');
   await _facSet('shelter', false);
-  ok(!_shelterOn && !_shelterLayer, '④從選單關閉避難收容所');
+  await wait(200); ok(!_shelterOn && Places._M.size===0, '④從選單關閉避難收容所');
   await _facSet('rainstn', true); await wait(300);
   ok(_stnLayerOn, '④從選單開啟雨量測站'); await _facSet('rainstn', false);
   ok(!_stnLayerOn && !document.getElementById('bFac').classList.contains('on'), '④全部關閉後按鈕熄滅');
@@ -220,6 +217,7 @@ const puppeteer=require('puppeteer');
 
   // ── 各國颱風路徑 ──
   await _mtyLoad();
+  if(!_mtyGroups().size){ log.push('略過 ⑥目前沒有颱風，各國路徑沒有東西可畫'); return {fails, log}; }
   ok(_mtyGroups().size>=2, `⑥各國路徑分組 ${_mtyGroups().size} 組`);
   if(!showTyphoon) toggleTyphoonLayer(); await wait(500);
   ok(_mty.layer && _mty.layer.getLayers().length>0, '⑥颱風圖層開啟時畫出各國路徑');

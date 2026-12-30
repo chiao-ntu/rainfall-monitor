@@ -573,6 +573,20 @@
    ]
   },
   {
+   "g": "暴露度與脆弱度",
+   "n": "景點位置（讓「FORMOSA 說」認得太平山、日月潭這些地名）",
+   "org": "交通部觀光署",
+   "k": "gov",
+   "u": "每週",
+   "url": "https://data.gov.tw/dataset/7777",
+   "h": [
+    "media.taiwan.net.tw"
+   ],
+   "f": [
+    "ask/spots.json"
+   ]
+  },
+  {
    "g": "底圖與行政區",
    "n": "縣市界、鄉鎮市區界、村里界",
    "org": "內政部國土測繪中心",
@@ -705,6 +719,7 @@
     "lead_stats.json",
     "verify.json",
     "model_skill.json",
+    "archive/outlook.json",
     "forecast_log.json",
     "archive/"
    ]
@@ -720,7 +735,8 @@
     "risk_vill.json",
     "capacity.json",
     "ask/capacity.json",
-    "road_risk.json"
+    "road_risk.json",
+    "ask/places.json"
    ]
   }
  ],

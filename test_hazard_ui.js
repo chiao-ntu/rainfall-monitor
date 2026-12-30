@@ -11,10 +11,11 @@ ok(/AskFormosa\.score\(/.test(fn('_riskScore')), '地圖與助理用同一支風
 ok(/'0'/.test(fn('_riskScore')) && /haz-risk/.test(s) && /if\(_haz\.risk \|\| _haz\.flood\) return/.test(fn('_townFill')), '顯示村里風險、淹水潛勢時雨量著色讓開');
 ok(/_haz\.geo/.test(fn('renderDebrisLayer')) && /G\.la/.test(fn('renderLandslideLayer')) && /G\.lp/.test(fn('renderLandslideLayer')), '警戒圖層的影響範圍改讀 impact_geo.json');
 ok(!/_debrisGeo\.affect\b(?!\s*\|\|\s*\{\};\s*\/\/舊)/.test(fn('renderDebrisLayer')), '不再使用縮成一點的舊多邊形');
-// 選單標籤 ↔ 圖層
+// 選單標籤 ↔ 圖層。預測時段（ahead.js）另有 test_ahead.js，這裡用替身
+const AH = global.Ahead = {S:{d:{f:{}}}, label:()=>'未來 72 小時', html:()=>'<i>預測時段</i>', key:()=>'', flood:k=>AH.S.d.f[k] || [-1, -1], cap:()=>-1}; global.TMAP = {};
 const mk = haz=>new Function('_haz', 'showDebris', 'showLandslide', 'showDisaster', s.match(/const HAZ_POLY = [\s\S]*?const RISK_PAL[^\n]*\n/)[0] + s.match(/const HAZ_SWCB = [^\n]*\n/)[0] + s.match(/const FLOOD_NAME = [^\n]*\n/)[0] + fn('_floodLegend') + 'const _flood = {}, window = {};' + fn('_hazSwatch') + fn('_hazMenuHtml') + fn('_hazLegendHtml') + '; const _hazAny = ()=>true; return [_hazMenuHtml(), _hazLegendHtml(), HAZ_POLY, HAZ_TILE, RISK_PAL];')(haz, true, false, false);
-const m = mk({on:{df:true, sens:true}, flood:'24h500', risk:''}), m2 = mk({on:{}, flood:'', risk:'72h', geo:{df:{}, ws:{}}});
-['土石流警戒', '大規模崩塌警戒', '二次災害高風險區', '土石流影響範圍', '大規模崩塌影響範圍', '山崩與地滑地質敏感區', '順向坡', '依未來 3 天預報雨量', '未來 72 小時'].forEach(t=>ok(m[0].includes(t), '選單缺「' + t + '」'));
+const m = mk({on:{df:true, sens:true}, flood:'24h500', risk:''}), m2 = mk({on:{}, flood:'', risk:'a', geo:{df:{}, ws:{}}});
+['土石流警戒', '大規模崩塌警戒', '二次災害高風險區', '土石流影響範圍', '大規模崩塌影響範圍', '山崩與地滑地質敏感區', '順向坡', '預測時段', '依預測時段的雨量', '依預測時段的強降雨', '依預測時段'].forEach(t=>ok(m[0].includes(t), '選單缺「' + t + '」'));
 const sec = m[0].slice(m[0].indexOf('水保署'), m[0].indexOf('坡地地質潛勢'));
 ok(['土石流警戒', '大規模崩塌警戒', '二次災害高風險區', '土石流影響範圍'].every(t=>sec.includes(t)), '警戒、二次災害與影響範圍都在「水保署」分類下');
 ok(['bDebris', 'bLandslide', 'bDisaster'].every(b=>new RegExp('id="' + b + '"[^>]*display:none').test(s)), '原本三顆按鈕已收進選單');
@@ -36,7 +37,7 @@ ok(FP.length === 5 && FP.every(x=>blue(x[1])) && /淹水深度（公尺）/.test
   const pal = fs.readFileSync('flood_pack.py', 'utf8').match(/PAL = \[([^\]]+)\]/)[1].match(/[0-9a-f]{6}/g); ok(pal.join() === FP.map(x=>x[1].slice(1)).join(), '圖磚顏色與色條、判讀深度用的顏色相同');
   const d = new Function('FLOOD_PAL', `${s.match(/const _depthTxt = [^\n]+/)[0]}\n${s.match(/const _flTxt = [^\n]+/)[0]}; return [_depthTxt, _flTxt];`)(FP);
   ok(d[0](5) === '3 公尺以上' && d[0](1) === '0.3–0.5 公尺' && d[1]('0123') === '24 小時 350 毫米淹 0.3–0.5 公尺、500 毫米淹 0.5–1 公尺、650 毫米淹 1–2 公尺' && d[1]('') === '', d[1]('0123')); }
-{ const mk2 = F=>new Function('window', '_flood', fn('_floodLegend') + '; return _floodLegend(true);')({FORMOSA_NOW:F && {flood:F}}, {town:{}});
+{ const mk2 = F=>{ AH.S.d = F && {f:F}; const r = new Function('window', '_flood', fn('_floodLegend') + '; return _floodLegend(true);')({}, {town:{}}); AH.S.d = {f:{}}; return r; };
   ok(/1 個鄉鎮市區/.test(mk2({甲:[-1, 3]})) && /還沒到最小的模擬情境/.test(mk2({})) && /更新後/.test(mk2(null)), '依預報顯示：有達到、都沒達到、還沒有資料'); }
 // 道路預警：級別、可能達到的級別
 { const R = new Function('window', '_tpeMs', 'Date', `const RR_LV = ['', '預警', '警戒', '行動'];${s.match(/const _roadNow = [^\n]+/)[0]}\n${fn('_rrMon')};return _rrMon;`);
@@ -63,7 +64,7 @@ ok(m[4].every((c, i)=>!i || lum(c) < lum(m[4][i - 1]) - 15), '風險色階由淺
   ok(new Set(a.K.map(x=>a.IT[x][1])).size === 5 && new Set(a.K.map(x=>a.IT[x][2])).size === 5 && !a.K.some(x=>/^#(0|1|2)[0-9a-f](7|8|9|a|b)[0-9a-f]4/.test(a.IT[x][1])), '五項各有自己的顏色與圖示，不用綠色');
   ok(a.bd('life', 2).includes('fill="#2b7fd9" stroke="#fff"') && a.bd('life', 1).includes('fill="#fff" stroke="#2b7fd9"') && a.bd('life', 9).includes('>?</text>') && !a.bd('life', 0).includes('#2b7fd9'), '實心低於標準、空心要確認、問號沒有資料、達標灰色');
   ok(/撐不到 1 天（水先用完），標準是 10 天/.test(a.tx('stock', k)) && /都沒有替代道路/.test(a.tx('road', k)) && /沒有數量資料；易成孤島地區照標準要備 25,788 人份（14 天）/.test(a.tx('stock', '嘉義縣阿里山鄉')), a.tx('stock', k));
-  const b = M({cap:{[k]:0}}, 'f'); ok(b.st(k)[3] === 2 && b.st('嘉義縣民雄鄉').every(x=>x === 0) && b.tx('shelter', '嘉義縣民雄鄉') === '未來 3 天的雨量不需要撤離', '依預報：預報到不了的不標');
+  AH.cap = x=>x === k ? 0 : -1; const b = M(null, 'f'); ok(b.st(k)[3] === 2 && b.st('嘉義縣民雄鄉').every(x=>x === 0) && b.tx('shelter', '嘉義縣民雄鄉') === '未來 72 小時的雨量不需要撤離', '依預報：預報到不了的不標');
   ok(D.t && Object.keys(D.t).every(t=>a.K.every(q=>{ const x = a.tx(q, t); return x && !/undefined|NaN|null/.test(x); })), '每個鄉鎮市區每一項都有說明'); }
 // 物資用幾人份，不用日份
 { const n1 = new Function(`${s.match(/const _needTxt = [^\n]+/)[0]}; return _needTxt;`)();

@@ -30,7 +30,7 @@ function draw(){
   D.cur.filter(c=>!c[7] || big).forEach(c=>at(c[0], pill(c[1], c[3], c[7]), `水深 ${m2(c[1])} 公尺（${hm(c[2])}）<br>${say(c)}`, c[7] ? 0 : 100 + c[1]));
   const seen = new Set(); D.ev.filter(e=>D.at - e[5] < 1440 && !wet.has(e[0])).forEach(e=>{ if(seen.has(e[0])) return; seen.add(e[0]); at(e[0], done, past(e), 50); });
   S.L = L.layerGroup(M).addTo(map); if(!big) return;                                  // 沒有水的感測器：放大才顯示小點，看得出哪裡有裝、哪裡沒回報
-  const R = S.rd || (S.rd = L.canvas({pane:'flPane'})); S.dots = L.layerGroup(D.sites.map((s, i)=>B.contains([s[1], s[0]]) && !wet.has(i) && !seen.has(i) ? L.circleMarker([s[1], s[0]], {renderer:R, pane:'flPane', radius:3.2, weight:1, color:'#fff', opacity:.9, fillColor:D.on[i] ? '#2f7fb5' : '#97a5b0', fillOpacity:1}).bindTooltip(`<b>${s[3]}　${s[2]}</b><br>${D.on[i] ? '沒有積水' : '超過 3 小時沒有回報'}<br><span style="color:#667">${s[4]}</span>`) : null).filter(Boolean)).addTo(map);
+  const R = big ? S.rs || (S.rs = L.svg({pane:'flPane'})) : S.rd || (S.rd = L.canvas({pane:'flPane'}));      /* 放大後用 SVG 才點得到；拉遠時點很多，用 canvas */ S.dots = L.layerGroup(D.sites.map((s, i)=>B.contains([s[1], s[0]]) && !wet.has(i) && !seen.has(i) ? L.circleMarker([s[1], s[0]], {renderer:R, pane:'flPane', radius:big ? 7 : 4, weight:big ? 1.5 : 1, color:'#fff', opacity:.9, fillColor:D.on[i] ? '#2f7fb5' : '#97a5b0', fillOpacity:1}).bindTooltip(`<b>${s[3]}　${s[2]}</b><br>${D.on[i] ? '沒有積水' : '超過 3 小時沒有回報'}<br><span style="color:#667">${s[4]}</span>`) : null).filter(Boolean)).addTo(map);
 }
 function card(){
   let e = $('fl-card'); if(!S.on){ if(e) e.remove(); return; }

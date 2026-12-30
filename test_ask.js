@@ -66,7 +66,7 @@ const L = (c, t)=>({c, t});
     r = await Q3('大同鄉有超市嗎'); ok(r.topic === 'supply' && r.text.includes('便利商店 2 處') && r.text.includes('大同農會超市') && r.text.includes('食物跟水照標準各要備 3,000 人份。其中 1 處對外中斷時走不到超商、超市、五金行或加油站（100 人）') && r.text.includes('物資存放點有 1 處：大同鄉公所') && !/日份|公斤/.test(r.text), r.text);
     for(const [q, t] of [['900人份給10個人可以撐幾天', '可以撐 30 天'], ['900 人份，30 人', '可以撐 10 天'], ['1,800人份 100位民眾', '可以撐 6 天'], ['50人份給30個人', '不到 1 天'], ['100人，900人份，水1500公升', '水會先用完，所以實際只能撐 2 天'], ['100人，300人份，水3000公升', '食物會先用完，所以實際只能撐 1 天']]){ r = await Q3(q); ok(r.topic === 'last' && r.text.includes(t), q + ' → ' + r.text); }
     ok((await Q3('大同鄉要準備幾人份')).topic === 'supply', '沒有存量時照舊回答應備量');
-    { const cd = JSON.parse(fs.readFileSync('ask/capacity.json', 'utf8')), L2 = async f=>f === 'ask/capacity.json' ? cd : f === 'formosa_now.json' ? {cap:{'嘉義縣東石鄉':3}} : L(f), Q4 = q=>A.ask(q, L2, null, '2026-09-01T08:00');
+    { const cd = JSON.parse(fs.readFileSync('ask/capacity.json', 'utf8')), L2 = async f=>{ if(f === 'archive/outlook.json') throw new Error('沒有逐段預報'); return L3(f); }, L3 = f=>f === 'ask/capacity.json' ? cd : f === 'formosa_now.json' ? {cap:{'嘉義縣東石鄉':3}} : L(f), Q4 = q=>A.ask(q, L2, null, '2026-09-01T08:00');
       for(const q of ['嘉義縣哪一項先撐不住', '民雄鄉500毫米撐得住嗎', '收容所夠不夠', '阿里山鄉物資夠不夠', '烏來有替代道路嗎', '整備量能怎麼算']) ok((await Q4(q)).topic === 'cap', q);
       r = await Q4('烏來500毫米撐得住嗎'); ok(/低於標準，要先處理/.test(r.text) && /撐不到 1 天，水先用完，標準是 10 天/.test(r.text), r.text);
       r = await Q4('阿里山鄉物資夠不夠'); ok(/沒有數量資料/.test(r.text) && !/收容/.test(r.text), '只問物資就只回物資 ' + r.text);
@@ -95,7 +95,7 @@ const L = (c, t)=>({c, t});
   { const t = E.t['臺北市大安區'], a = t[4]; t[4] = null; r = await Q2('臺北市大安區警戒餘裕'); ok(r.text.includes('沒有訂土石流警戒值') && !r.chart, r.text); t[4] = a; }
   // 淹水潛勢：面積、預報對應情境、周邊會淹水的設施
   { const D = {names:['6h150', '6h250', '6h350', '12h200', '12h300', '12h400', '24h200', '24h350', '24h500', '24h650'], t:{'宜蘭縣大同鄉':{km:100, a:[[.05, 0, 0], [2, 1, .5], [4, 2, 1], [8, 4, 2]], s:{shelter:[['甲國小', '0123'], ['乙國小', '0001']], hosp:[['丙醫院', '0245']]}}}}, N = {flood:{'宜蘭縣大同鄉':[6, 7]}};
-    const L = async f=>f === 'ask/flood.json' ? D : f === 'formosa_now.json' ? N : load(f), Q4 = q=>A.ask(q, L, null, '2026-09-01T07:00');
+    const L = async f=>{ if(f === 'archive/outlook.json') throw new Error('沒有逐段預報'); return f === 'ask/flood.json' ? D : f === 'formosa_now.json' ? N : load(f); }, Q4 = q=>A.ask(q, L, null, '2026-09-01T07:00');
     r = await Q4('大同鄉會淹水嗎'); ok(r.topic === 'flood' && ['200 毫米：不到 0.1 平方公里', '350 毫米：約 2.0 平方公里（全區 2%），其中 0.5 平方公里會超過 1 公尺', '大約是 24 小時 200 毫米的情境，強降雨的話會到 24 小時 350 毫米', '收容所 1 處（甲國小）', '醫院 1 處（丙醫院）'].every(x=>r.text.includes(x)), r.text);
     N.flood = {}; r = await Q4('大同鄉積水'); ok(r.text.includes('還沒到模擬裡最小的情境'), r.text); delete N.flood; r = await Q4('大同鄉積水'); ok(!r.text.includes('未來 3 天'), r.text);
     r = await Q4('南澳鄉淹水'); ok(r.text.includes('水深都不到 0.3 公尺'), r.text); N.flood = {'宜蘭縣大同鄉':[-1, 7]}; r = await Q4('哪裡會淹水'); ok(r.topic === 'flood' && r.text.includes('1 個鄉鎮市區：宜蘭縣大同鄉（24 小時 350 毫米）'), r.text);

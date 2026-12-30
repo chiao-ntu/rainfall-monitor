@@ -28,7 +28,7 @@ import sys
 
 import base_data as B
 
-VER = 3                                                            # 算法或格式有改時換號，路線會自動重算
+VER = 4                                                            # 算法或格式有改時換號，路線會自動重算
 RAIN = (200, 350, 500, 650)                                      # 24 小時雨量（毫米），對應設施 fl 的四碼
 IND = ('shelter', 'care', 'stock', 'road', 'life')
 DEB, FLD = (.3, .5), (.6, .7)                                      # 撤離後會去收容所的比例（土石流、水災）
@@ -217,8 +217,8 @@ def build(net=None):
     wt, Q, out = served(F.get('water') or [], names), stock(), {}
     for t in names:
         deb = sum(x['hh'] * x['n'] / max(x['h'], 1) for x in rv.get(t, ()))
-        H = [x for x in sh.get(t, ()) if x.get('ind') == '是' and x.get('cap') and set(x.get('haz') or ()) & {'水災', '土石流'}]
-        unk = sum(x.get('cap') or 0 for x in sh.get(t, ()) if x.get('ind') != '否' and not x.get('haz') and not x.get('z'))
+        H = [x for x in sh.get(t, ()) if x.get('ind') == '是' and x.get('cap') and not x.get('dz') and set(x.get('haz') or ()) & {'水災', '土石流'}]
+        unk = sum(x.get('cap') or 0 for x in sh.get(t, ()) if x.get('ind') != '否' and (x.get('dz') or not x.get('haz') and not x.get('z')))      # 位置待確認的，淹不淹水說不準，和沒寫適用災害的一樣算在「要確認」
         L, e = iso.get(t, []), {'s': []}
         ip, no = sum(x['pop'] or 0 for x in L), sum(x['pop'] or 0 for x in L if x.get('out') != 0)
         need, cap, E, U = [], [], [], []

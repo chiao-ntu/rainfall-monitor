@@ -3,6 +3,7 @@
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -173,7 +174,7 @@ try:
     I.main((), dead, pbf='/不存在.pbf', now=datetime(2026, 12, 27, 3, 0))
     b = B.rd('facilities.json')
     st = B.rd(I.STATE)
-    ok(all([(x.get('n'), x['c']) for x in b.get(k) or []] == [(x.get('n'), x['c']) for x in a[k]] for k in a if isinstance(a[k], list) and a[k] and isinstance(a[k][0], dict) and 'c' in a[k][0]), '來源失效時保留原有資料')
+    ok(all([(x.get('n'), x['c']) for x in b.get(k) or []] == [(x.get('n'), x['c']) for x in a[k] if k != 'siren' or not re.search('停用|刪除|暫停運作', x['n'])] for k in a if isinstance(a[k], list) and a[k] and isinstance(a[k][0], dict) and 'c' in a[k][0]), '來源失效時保留原有資料')
     ok(st['iso']['fail'] == 1 and '連不到' in st['iso']['err'], '失敗原因有記錄')
 finally:
     B.HERE = here

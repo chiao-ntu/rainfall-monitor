@@ -211,7 +211,7 @@ def r_siren(get, T):
     for r in table(raw or get(next(u for u, f, _ in dataset('34102', get) if f == 'CSV'))):
         a = norm(col(r, '地址'))
         g = T.loc(col(r, '^X'), col(r, '^Y'), county(a))
-        if g:
+        if g and not re.search('停用|刪除|暫停運作', col(r, '站臺名稱', '名稱')):      # 名冊裡留著已經停用的
             out.append({'n': norm(col(r, '站臺名稱', '名稱')), 'c': g[:2], 'tw': g[2], 'a': a, 'lv': '可語音廣播' if col(r, '語音') == '有' else ''})
     return out, 250
 

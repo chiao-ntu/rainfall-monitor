@@ -21,7 +21,7 @@ var AskFormosa = (function(){
     const cs = Object.keys(idx), hitC = cs.filter(c=>q.includes(c));
     let cty = hitC.length ? hitC : cs.filter(c=>q.includes(c.slice(0, 2)) && !['新竹', '嘉義'].includes(c.slice(0, 2)));
     if(!cty.length) cty = cs.filter(c=>q.includes(c.slice(0, 2)));
-    const find = (list, full)=>list.flatMap(c=>idx[c][1].filter(t=>full ? q.includes(t) : t.length > 2 && q.includes(short(t))).map(t=>({c, t})));
+    const find = (list, full)=>list.flatMap(c=>idx[c][1].filter(t=>full ? q.includes(t) : t.length > 2 && new RegExp(short(t) + '(?![山湖潭島溪路街])').test(q)).map(t=>({c, t})));
     let r = [];
     for(const [list, full] of [[cty, 1], [cty, 0], [cs, 1], [cs, 0]]){
       if(!list.length || r.length) continue;
@@ -234,7 +234,17 @@ var AskFormosa = (function(){
   }
   //  淹水潛勢：水利署第三代模擬（ask/flood.json）＋預報對應的情境（formosa_now.json 的 flood）
   const FK = {shelter:'收容所', hosp:'醫院', care:'老人福利機構', nurse:'護理之家', disab:'身障機構', fire:'消防單位', police:'警察機關'};
-  function floodText(D, F, p){
+  //  選定時段的淹水情境與整備情境（archive/outlook.json，每 6 小時一格）→ {f:{鄉鎮:[中間值, 強降雨]}, c:{鄉鎮:情境}, n:時段說法}。
+  //  沒講時間就看未來 72 小時；講了明天、這週，就看那幾天
+  const WHEN = /今[天日晚]|明[天日後早晚]|後天|[週周]|星期|禮拜|\d{1,2}[\/月]\d{1,2}|(?:\d+|[一二兩三四五六七八九十])[天日]/;
+  function ahead(O, b, w, q, ms){
+    if(!O || !O.f) return null; const D0 = Date.parse(O.d0 + 'T00:00:00Z'), now = Math.max(O.k0, Math.floor((ms + 288e5 - D0) / 216e5)), tm = WHEN.test(q) && !w.far, db = Math.round((Date.parse(b.base + 'T00:00:00Z') - D0) / 864e5);
+    const a = tm ? Math.max(now, (w.a + db) * 4) : now, z = tm ? (w.b + db) * 4 + 3 : now + 11, f = {}, c = {};
+    for(const [k, v] of Object.entries(O.f)){ let m = -1, h = -1; for(let i = 1; i < v.length; i++) if(v[i][0] >= a && v[i][0] <= z){ m = Math.max(m, v[i][1]); h = Math.max(h, v[i][2]); } if(h >= 0){ f[k] = [m < 0 ? -1 : v[0][m], v[0][h]]; c[k] = O.c[k][h]; } }
+    for(const [k, v] of Object.entries(O.e || {})) if(c[k] == null){ let m = 0; for(let i = a; i <= z; i++) m = Math.max(m, v[2][i - O.k0] || 0); if(m >= 100) c[k] = 0; }
+    return {f, c, n:tm ? span(b, w) : '未來 72 小時'};
+  }
+  function floodText(D, F, p, n = '未來 3 天'){
     if(!D || !D.t) return '淹水潛勢的資料我還在整理，晚一點再問我。';
     const nm = i=>D.names[i].replace(/^(\d+)h(\d+)$/, '$1 小時 $2 毫米'), MM = [200, 350, 500, 650], L = [], km = (x, t)=>x < .1 ? '不到 0.1 平方公里' : `約 ${x.toFixed(1)} 平方公里${t ? `（全區${x / t < .01 ? '不到 1%' : ` ${Math.round(100 * x / t)}%`}）` : ''}`;
     if(p && p.t){
@@ -242,13 +252,13 @@ var AskFormosa = (function(){
       if(!t || !t.a[3][0]) return `${nick(p)}在水利署的模擬裡，24 小時下到 650 毫米，水深都不到 0.3 公尺。`;
       L.push(`${nick(p)}會淹 0.3 公尺以上的範圍（水利署模擬，24 小時雨量）：`);
       MM.forEach((m, i)=>t.a[i][0] > 0 && L.push(`${m} 毫米：${km(t.a[i][0], t.km)}${t.a[i][2] >= .1 ? `，其中${km(t.a[i][2]).replace('約', '')}會超過 1 公尺` : ''}`));
-      if(F) L.push(!q ? '未來 3 天的預報雨量都還沒到模擬裡最小的情境（24 小時 200 毫米）。' : `未來 3 天的預報雨量${q[0] >= 0 ? `大約是 ${nm(q[0])}的情境` : '還沒到模擬的情境'}${q[1] !== q[0] ? `，強降雨的話會到 ${nm(q[1])}` : ''}。`);
+      if(F) L.push(!q ? `${n}的預報雨量都還沒到模擬裡最小的情境（24 小時 200 毫米）。` : `${n}的預報雨量${q[0] >= 0 ? `大約是 ${nm(q[0])}的情境` : '還沒到模擬的情境'}${q[1] !== q[0] ? `，強降雨的話會到 ${nm(q[1])}` : ''}。`);
       const S = Object.entries(t.s || {}).filter(([k])=>FK[k]).map(([k, v])=>[FK[k], v.filter(x=>+x[1][1])]).filter(x=>x[1].length);
       if(S.length) L.push(`24 小時下到 350 毫米，周邊會淹水的有${S.map(([k, v])=>`${k} ${v.length} 處（${v.slice(0, 3).map(x=>x[0].replace(p.c + p.t, '')).join('、')}${v.length > 3 ? '等' : ''}）`).join('、')}。`);
     } else {
       const T = Object.entries(D.t).filter(([k])=>!p || k.startsWith(p.c)), N = Object.entries(F || {}).filter(([k])=>!p || k.startsWith(p.c));
-      if(N.length) L.push(`未來 3 天預報雨量或強降雨達到淹水模擬情境的有 ${N.length} 個鄉鎮市區：${N.sort((x, y)=>Math.max(...y[1]) - Math.max(...x[1])).slice(0, 8).map(([k, v])=>`${p ? k.slice(3) : k}（${nm(Math.max(...v))}）`).join('、')}。`);
-      else if(F) L.push('未來 3 天的預報雨量，各地都還沒到淹水模擬裡最小的情境（24 小時 200 毫米）。');
+      if(N.length) L.push(`${n}預報雨量或強降雨達到淹水模擬情境的有 ${N.length} 個鄉鎮市區：${N.sort((x, y)=>Math.max(...y[1]) - Math.max(...x[1])).slice(0, 8).map(([k, v])=>`${p ? k.slice(3) : k}（${nm(Math.max(...v))}）`).join('、')}。`);
+      else if(F) L.push(`${n}的預報雨量，各地都還沒到淹水模擬裡最小的情境（24 小時 200 毫米）。`);
       L.push(`24 小時下到 350 毫米時，${p ? nick(p) : '全臺'}淹水範圍比較大的是：`);
       T.sort((x, y)=>y[1].a[1][0] - x[1].a[1][0]).slice(0, 5).forEach(([k, t])=>L.push(`${p ? k.slice(3) : k}：${km(t.a[1][0], t.km)}`));
     }
@@ -336,16 +346,18 @@ var AskFormosa = (function(){
     `後送：受影響的機構有沒有路可以避開坡災影響範圍、也不經過淹水 0.3 公尺以上的地方（Pregnolato 等人 2017）。`,
     `物資：存量除以人數和每天用量，食物跟水取先用完的，再和安全存量日數比。衛福部訂 ${C.days[''][0]} 天，${Object.entries(C.days).filter(([k])=>k).map(([k, v])=>`${k} ${v[0]} 天`).join('、')}，取比較嚴的。`,
     `交通：易成孤島地區有沒有路可以避開影響範圍。維生：供水的淨水場、當地的變電所會不會受影響。`, `沒有資料的我會直接說沒有，不會當成沒問題。`].join('\n');
-  function capText(C, N, p, q){
+  //  沒講雨量就看預報；預報還不到要撤離、又沒有指定日子的，再說一種下大雨的情境，不要只回「不需要」
+  function capText(C, N, p, q, A0){
     if(!C || !C.t) return '整備量能的資料還沒更新，晚一點再問我。';
+    if(!/(200|350|500|650)/.test(q) && !WHEN.test(q) && !/預報|這幾天|未來/.test(q)){ const c = A0 ? A0.c : (N && N.cap) || {}, K = Object.keys(C.t).filter(k=>!p || k.startsWith(name(p))); if(!/(怎麼|如何|標準|依據).{0,6}(算|訂|評估|判斷|來)|依據|標準是(什麼|多少)/.test(q) && !K.some(k=>c[k] != null)) return `${A0 ? A0.n : '未來 3 天'}的雨量還不需要撤離。\n${capText(C, N, p, q + '500', A0)}`; }
     if(/(怎麼|如何|標準|依據).{0,6}(算|訂|評估|判斷|來)|依據|標準是(什麼|多少)/.test(q)) return capHow(C);
-    const m = q.match(/(200|350|500|650)/), f = !m && /預報|這幾天|今天|明天|後天|這[週周]|未來/.test(q), sc = m ? C.rain.indexOf(+m[1]) + 1 : 3, cap = (N && N.cap) || {};
+    const m = q.match(/(200|350|500|650)/), f = !m && !!(A0 || N && N.cap), sc = m ? C.rain.indexOf(+m[1]) + 1 : 3, cap = A0 ? A0.c : (N && N.cap) || {}, tn = A0 ? A0.n : '未來 3 天';
     const at = k=>f ? cap[k] == null ? -1 : cap[k] : sc, st = k=>at(k) < 0 ? '00000' : C.t[k].s[at(k)], K = Object.keys(C.t).filter(k=>!p || k.startsWith(name(p)));
     const only = [/收容|住/, /後送/, /物資|存糧|糧食|食物/, /替代道路/, /維生設施/].map((x, n)=>x.test(q.replace(/撐[得不]住/g, '')) ? n : -1).filter(n=>n >= 0), IX = only.length ? only : [0, 1, 2, 3, 4];      // 只問某一項就只回那一項
-    const w = f ? '照未來 3 天的預報，強降雨時' : `如果 24 小時下 ${C.rain[sc - 1]} 毫米`, r = v=>(v >= 100 ? Math.round(v / 10) * 10 : v).toLocaleString();
+    const w = f ? `照${tn}的預報，強降雨時` : `如果 24 小時下 ${C.rain[sc - 1]} 毫米`, r = v=>(v >= 100 ? Math.round(v / 10) * 10 : v).toLocaleString();
     if(p && p.t){
       const k = K[0], e = C.t[k]; if(!e) return `${nick(p)}的整備量能資料還沒算出來。`;
-      const i = at(k), S = st(k); if(i < 0) return `${nick(p)}未來 3 天的雨量還不需要撤離。想看下大雨時哪一項先撐不住，可以問我「${short(p.t)} 500 毫米撐得住嗎」。`;
+      const i = at(k), S = st(k); if(i < 0) return `${nick(p)}${tn}的雨量還不需要撤離。想看下大雨時哪一項先撐不住，可以問我「${short(p.t)} 500 毫米撐得住嗎」。`;
       const A = (e.ex || []).filter(x=>x[2][i]), no = A.filter(x=>x[3][i] === 0), L = (e.life || [])[i] || [], n = e.need && e.need[i], sk = e.stock;
       const T = [n && n[1] ? S[0] === '9' ? '收容所沒寫適用哪種災害，無法判斷夠不夠' : `估計 ${r(n[0])} 到 ${r(n[1])} 人要收容，能用的收容所收得下 ${r(e.cap[i])} 人` : '不需要撤離',
         A.length ? `${A.length} 處受影響${no.length ? `，${no.length === A.length ? '都' : `${no.length} 處`}沒有安全的路到醫院，要在雨變大之前先走：${no.slice(0, 4).map(x=>x[0].replace(k, '')).join('、')}${no.length > 4 ? '等' : ''}` : '，都還有安全的路到醫院'}` : '沒有機構或病患在影響範圍內',
@@ -355,7 +367,7 @@ var AskFormosa = (function(){
       const G = [['2', '低於標準，要先處理'], ['1', '要確認'], ['9', '沒有資料'], ['0', only.length ? '達到標準' : '沒問題的']].map(([v, h])=>{ const X = IX.filter(x=>S[x] === v); return !X.length ? '' : v === '0' && !only.length ? `${h}：${X.map(x=>CPN[x]).join('、')}` : `【${h}】\n${X.map(x=>`${CPN[x]}：${T[x]}`).join('\n')}`; }).filter(Boolean);
       return `${w}，${nick(p)}：\n${G.join('\n')}`;
     }
-    if(f && !K.some(k=>at(k) >= 0)) return `${p ? nick(p) : '全臺'}未來 3 天的雨量還不需要撤離。想看下大雨時哪一項先撐不住，可以問我「${p ? p.c.slice(0, 2) : '全臺'} 500 毫米撐得住嗎」。`;
+    if(f && !K.some(k=>at(k) >= 0)) return `${p ? nick(p) : '全臺'}${tn}的雨量還不需要撤離。想看下大雨時哪一項先撐不住，可以問我「${p ? p.c.slice(0, 2) : '全臺'} 500 毫米撐得住嗎」。`;
     const R = [0, 1, 2, 3, 4].map(n=>IX.includes(n) ? K.filter(k=>st(k)[n] === '2') : []), un = IX.includes(2) ? K.filter(k=>st(k)[2] === '9').length : 0;
     if(only.length === 1 && only[0] === 2 && un === K.length) return `${p ? nick(p) : '全臺'}的物資存量都還沒有數量資料，沒辦法判斷夠不夠。`;
     if(!R.some(x=>x.length)) return `${w}，${p ? nick(p) : '全臺'}${only.length ? only.map(n=>CPN[n]).join('、') : ''}沒有低於標準的${only.length ? '鄉鎮市區' : '項目'}。${un ? `不過物資還有 ${un} 個鄉鎮市區沒有數量資料。` : ''}`;
@@ -432,28 +444,84 @@ var AskFormosa = (function(){
   }
 
   // 閒聊與緊急狀況
+  // ── 地標與「我這裡」：據點（ask/places.json，places.py）、觀光署景點（ask/spots.json），或網頁給的定位 ──
+  const plain = s=>norm(s).replace(/國民小學/g, '國小').replace(/國民中學/g, '國中').replace(/國民中小學/g, '國中小').replace(/高級中學/g, '高中').replace(/(高級)?(工商|商工|農工|家商|工業|商業|海事)(職業學校)?/g, '$2').replace(/火車站|車站/g, '站').replace(/醫學院附設醫院/g, '醫院').replace(/榮民總醫院/g, '榮總').replace(/臺灣大學/g, '臺大').replace(/成功大學/g, '成大').replace(/紀念醫院/g, '醫院').replace(/國際(機場|航空站)|航空站/g, '機場').replace(/交通部民用航空局/g, '').replace(/^(臺灣)?臺北機場$/, '松山機場').replace(/^高雄機場$/, '小港機場').replace(/^臺中機場$/, '清泉崗機場');
+  const GENERIC = /^(社區|里民|村民|市民|老人|綜合|多功能|聯合|文康|休閒|戶外|室內|室外)*(活動中心|集會所|圖書館|體育館|公園|停車場|公所|派出所|分駐所|消防分隊|運動公園|文化中心|大?禮堂|操場|教室|停機坪|部落|車?站|營區|露營區|漁港|醫院|國小|國中|高中)(-?(室內|室外|戶外))?$/, LK = ['st_hsr', 'st_tra', 'st_mrt', 'airport', 'hosp', 'school', 'spot', 'eoc', 'port', 'tribe', 'camp', 'fire', 'police', 'shelter'], LN = {st_hsr:'高鐵站', st_tra:'臺鐵站', st_mrt:'捷運站', airport:'機場', hosp:'醫院', school:'學校', eoc:'應變中心', port:'港口', tribe:'部落', camp:'露營場', fire:'消防單位', police:'警察機關', shelter:'收容所', nurse:'護理之家', care:'老人福利機構', disab:'身障機構', stock:'物資存放點'};
+  const km = (a, b)=>Math.hypot((a[0] - b[0]) * 111.32 * Math.cos((a[1] + b[1]) * Math.PI / 360), (a[1] - b[1]) * 110.6), DIR8 = ['北', '東北', '東', '東南', '南', '西南', '西', '西北'], toward = (a, b)=>DIR8[(Math.round(Math.atan2((b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) / Math.PI * 4) + 8) % 8], far = d=>d < 1 ? `${Math.max(10, Math.round(d * 100) * 10)} 公尺` : `${d.toFixed(1)} 公里`;
+  let LM = null;
+  function landmarks(P, S, idx){
+    if(LM && LM.of === P) return LM; const m = new Map(), O = [], skip = new Set(Object.entries(idx).flatMap(([c, v])=>[c, c.slice(0, 2), ...v[1], ...v[1].map(short)])), add = (n, o)=>{ if(n.length < 3 || skip.has(n) || GENERIC.test(n)) return; const a = m.get(n); a ? a.includes(o) || a.push(o) : m.set(n, [o]); };
+    P.s.forEach((s, i)=>{ const o = {i, n:s[0], c:[s[1] / 1e5, s[2] / 1e5], tw:s[3] < 0 ? '' : P.tw[s[3]], fl:s[4] || '0000', z:s[5] || [], k:s[6].map(r=>P.k[r[0]]), r:s[6]}; O.push(o); s[6].forEach((r, j)=>{ const k = P.k[r[0]]; if(!LK.includes(k)) return; const n = plain(r[3] || s[0]).replace(/[（(].*$/, ''), t = o.tw ? n.replace(o.tw, '').replace(o.tw.slice(0, 3), '') : n; for(const x of new Set([n, t, t.replace(/^[國縣市私]立|^臺灣(?=.{2}機場)/, '').replace(/(機場)第.航廈$/, '$1'), t.replace(/^.{2}[縣市](政府|[國縣市私]?立)?/, ''), /^st_/.test(k) ? t.replace(/^(臺鐵|高鐵|捷運)/, '') : '', /醫院$/.test(t) ? t.replace(/^.*(醫療|社團|財團)+法人/, '') : '', /醫院$/.test(t) && t.length > 5 ? t.replace(/^.*(醫療|社團|財團)+法人/, '').replace(/醫院$/, '') : '', k === 'airport' ? n.replace('松山', '臺北').replace('小港', '高雄').replace('清泉崗', '臺中') : '', t.replace(/^(臺灣基督長老教會|天主教|財團法人|國立|佛教|行政院|衛生福利部).{0,14}?(?=(馬偕|慈濟|亞東|新光|臺大|成大|聖母|輔仁|長庚|門諾|耕莘))/, '').replace(/醫療財團法人/, '')])) add(x, o); }); });
+    if(S && S.s) for(const x of S.s) add(plain(x[0]).replace(/[（(].*$/, ''), {n:x[0], c:[x[1] / 1e5, x[2] / 1e5], tw:x[3], k:['spot'], r:[], fl:x[4] || '0000', z:x[5] || [], i:-1});
+    return LM = {of:P, m, O, L:Math.max(...[...m.keys()].map(k=>Math.min(20, k.length)))};
+  }
+  //  問句裡最長的地標名稱 → [那幾處, 名稱]；同名的先用問句裡的縣市、上一個問到的縣市縮小
+  function landmark(L, q, idx, last){
+    const w = plain(q); for(let n = Math.min(L.L, w.length); n >= 3; n--) for(let i = 0; i + n <= w.length; i++){ const k = w.slice(i, i + n); let A = L.m.get(k); if(!A) continue; const P = places(w.replace(k, '｜'), idx), B = P.flatMap(p=>A.filter(o=>o.tw.startsWith(p.c + p.t))); if(B.length) A = B; else if(P.length) continue;      /* 地名要寫在地標名稱以外才拿來篩：「和平國小」不等於在和平區 */ if(A.length > 1 && last && last.c){ const C = A.filter(o=>o.tw === last.c + last.t), D = A.filter(o=>o.tw.startsWith(last.c)); if(C.length) A = C; else if(D.length) A = D; }
+      A = [...A].sort((x, y)=>Math.min(...x.k.map(z=>LK.indexOf(z) + 1 || 99)) - Math.min(...y.k.map(z=>LK.indexOf(z) + 1 || 99))); if(A.every(o=>km(o.c, A[0].c) < (/^(st|air)/.test(A[0].k[0]) ? 4 : 1.2))) A = [A[0]]; return [A, k]; } return null;
+  }
+  const safeS = o=>!o.z.length && o.fl[2] === '0' && o.r.some(r=>o._k[r[0]] === 'shelter' && r[2] && r[2][0] & 5 && r[2][2] & 1 && !r[2][3]);      // 適用水災或土石流、有室內空間、位置確定
+  function nearest(L, c, k, n, ok){ const K = L.of.k; return L.O.filter(o=>o.k.includes(k)).map(o=>(o._k = K, [km(c, o.c), o])).filter(x=>x[0] < 40 && (!ok || ok(x[1]))).sort((x, y)=>x[0] - y[0]).slice(0, n); }
+  const zoneN = z=>z.some(x=>/LL|^D\d+$|大規模/.test(x)) && !z.some(x=>/DF/.test(x)) ? '大規模崩塌' : z.some(x=>/LL|大規模/.test(x)) ? '土石流和大規模崩塌' : '土石流';
+  //  o＝{n 名稱, c 經緯度, tw, v 村里, fl 淹水四碼, z 影響範圍, k 身分, gps}
+  function spotText(o, b, L, topic, W){
+    const p = {c:o.tw.slice(0, 3), t:o.tw.slice(3)}, t = b.t[o.tw], e = etr(t), i = o.fl ? [...o.fl].findIndex(x=>+x) : -1, MM = [200, 350, 500, 650], A = [], sh = o.k && o.k.includes('shelter');
+    A.push(o.gps ? `你在${o.tw}${o.v || ''}附近${o.acc > 300 ? `（定位誤差約 ${o.acc < 1000 ? Math.round(o.acc / 10) * 10 + ' 公尺' : (o.acc / 1000).toFixed(1) + ' 公里'}，只能當參考）` : ''}。` : `${o.n}在${o.tw}。${o.k && o.k.length > 1 ? `同時是${[...new Set(o.k.map(k=>LN[k]).filter(Boolean))].slice(0, 4).join('、')}。` : ''}`);
+    const fl = o.fl == null ? '淹水圖資現在讀不到。' : i < 0 ? '水利署的模擬裡，24 小時下到 650 毫米，周圍水深也不到 0.3 公尺。' : `24 小時下 ${MM[i]} 毫米，周圍就會淹 ${DEP[+o.fl[i]]}${o.fl[3] !== o.fl[i] ? `，下到 650 毫米會到 ${DEP[+o.fl[3]]}` : ''}。`, zn = o.z.length ? `在${zoneN(o.z)}的影響範圍裡${sh ? '，雖然登記是收容所，坡地災害時不要用這裡' : ''}。` : '不在土石流和大規模崩塌的影響範圍裡。';
+    topic === 'flood' ? A.push(fl, zn) : A.push(zn, fl);
+    const n = W && W.f[o.tw], of = official(b, o.tw); if(t){ const D = t[0].slice(b._off || 0, (b._off || 0) + 3), hi = Math.max(...D.map(x=>x[2] || 0)); A.push(`${short(p.t)}未來 3 天一天最多${hi < 1 ? '不到 1 毫米' : `大概 ${mm(Math.max(...D.map(x=>x[0])))} 毫米，強降雨時 ${mm(hi)} 毫米`}${e && e['72h'] && t[2] != null ? `；ETR2% 現在 ${Math.round(t[2])}%，72 小時內最高約 ${rg(e['72h'][0], e['72h'][2] ?? e['72h'][1])}%` : ''}。`); }
+    A.splice(1, 0, of.length ? `目前這裡有官方${of.some(x=>x[0] === 'r') ? '紅色' : '黃色'}警戒，照公所通知行動，不要等雨變大才走。` : i >= 0 && n && Math.max(...n) >= 0 ? '照預報的雨量，這幾天有機會淹水，低的地方先把東西墊高、車子移走。' : o.z.length && e && e['72h'] && (e['72h'][2] ?? e['72h'][1]) >= 70 ? '雨再下，離警戒會愈來愈近，先把要帶的東西準備好，等公所通知。' : '照現在的預報，這幾天還沒到要離開的程度。雨如果變大，再看一次官方警戒。');      // 先講判斷，再講為什麼
+    const S = nearest(L, o.c, 'shelter', topic === 'shelter' ? 5 : 2, x=>safeS(x) && (o.gps || km(x.c, o.c) > .03 || !sh)); if(S.length) A.push(`最近、下大雨時能用的收容所：\n${S.map(([d, x])=>{ const r = x.r.find(r=>L.of.k[r[0]] === 'shelter' && r[2]); return `${x.n}（${toward(o.c, x.c)}方 ${far(d)}${r && r[2][1] ? `，可收容 ${r[2][1].toLocaleString()} 人` : ''}）`; }).join('\n')}\n收容所要等公所開設才能進去，出發前先問一下。`);
+    if(!(o.k || []).includes('hosp') && (topic === 'hosp' || o.gps)){ const H = nearest(L, o.c, 'hosp', 1)[0]; if(H) A.push(`最近的醫院是${H[1].n}，${toward(o.c, H[1].c)}方 ${far(H[0])}。`); }
+    return A.join('\n');
+  }
+  const HERE = /我(這|家|現在|目前|所在|的位置|附近|旁邊|住的地方)|^(這|附近|周圍|周邊|這附近|這裡|這邊)|(目前|現在)(位置|的位置|在哪)|定位/;
+  //  接著上一句問「為什麼、準嗎、怎麼知道」：說明上一個答案是怎麼來的
+  const WHY = /^(那|所以|可是|但是?|欸|蛤)?(為什麼|為何|怎麼會|怎麼可能|真的嗎?|真的假的|確定嗎?|準嗎|可信嗎|(這|你)?(個|是)?(怎麼|從哪)(知道|來|算)|依據(是什麼)?|根據(什麼)?|是喔|蛤)(這樣|的|會這樣|呢|嗎|啊)*$/;
+  const WHYT = {rain:'雨量是把中央氣象署和各國的模式一起算，再用過去實測的誤差校正；前面那個數字是最可能的量，括號是可能的範圍。愈後面的日子範圍愈大，山區午後的雨最難抓。準不準每天都有對答案，校驗頁看得到。', alert:'ETR2% 是把前面幾天的雨打折累加（每過一天打七折），再除以農村水保署訂的警戒值，100% 就是到警戒。官方警戒以農村水保署發布的為準。', flood:'這是水利署的淹水模擬：假設雨平均下、抽水站和堤防都正常，看水會停在哪裡。實際下得更急或水溝堵住，會比圖上淹得更廣。', cap:'每一項都拿需要的量去比手上有的量，標準是衛福部、消防署和各縣市訂的，取比較嚴的那個。', shelter:'名單是內政部消防署和縣市政府公開的，我再對一次位置和影響範圍，會淹或在影響範圍裡的先不推薦。', road:'公路局的監控路段有自己的雨量門檻，我拿觀測和預報的雨量去比；省道落石坍方的機率是用過去幾年的災情學出來的。', spot:'位置是官方登記的座標，淹水看水利署的模擬圖，坡地看農村水保署的影響範圍，再配上這幾天的預報。', wind:'風是中央氣象署的鄉鎮預報。'};
+  Object.assign(WHYT, {all:WHYT.rain, go:WHYT.rain, start:WHYT.rain, obs:'這是中央氣象署雨量站的實測，不是預報。', margin:WHYT.alert, risk:WHYT.alert, temp:'氣溫是中央氣象署的鄉鎮預報。', wave:'浪高是中央氣象署的預報。', supply:WHYT.cap, now3:'前三小時是看雷達的雨往哪裡移動推出來的，第三小時比較不準。'});
+
   const SAD = /想死|不想活|活不下去|自殺|自殘|想不開|結束生命/;
   const SOS = /救命|受困|被困|困住|淹進來|淹上來|快淹|土石流來|有人受傷|埋住|沖走/;
+  //  每一句可以有好幾種說法，輪著講；第三欄 1＝要帶現況（b）
   const TALK = [
-    [/^(嗨+|哈囉|你好|您好|妳好|hi|hello|hey|早安?|午安|晚安|安安|在嗎)[!！~～。,，\s]*(formosa)?[!！~～。\s]*$/i, h=>`${hello(h)}今天想看哪裡？`],
-    [/謝謝|感謝|多謝|thank|感恩/i, ()=>'不會，有需要再跟我說。'],
-    [/(好|真|超|很)(厲害|強|棒|讚)|太強了|不錯(耶|喔|欸)/, ()=>'哈哈哈，沒有啦，還有很多要再加強的地方。'],
+    [/^(嗨+|哈囉|你好|您好|妳好|hi|hello|hey|早安?|午安|晚安|安安|在嗎|在不在)[!！~～。,，\s]*(formosa)?[!！~～。\s]*$/i, h=>[`${hello(h)}今天想看哪裡？`, `${hello(h)}有什麼想問的？`]],
+    [/謝謝|感謝|多謝|thank|感恩/i, ()=>['不會，有需要再跟我說。', '小事，有狀況再叫我。']],
+    [/^(哈|呵|嘿|xd|笑死|好笑)+/i, ()=>['哈哈哈。', '哈哈哈，好啦，要看哪裡再跟我說。']],
+    [/(好|真|超|很)(厲害|強|棒|讚|聰明)|太強了|不錯(耶|喔|欸)|你最棒/, ()=>['哈哈哈，沒有啦，還有很多要再加強的地方。', '謝謝，不過預報這種事，過幾天對完答案再誇比較保險。']],
+    [/(誰|哪個人|哪些人|哪位).{0,3}(做|寫|開發|設計|發明|養)(的|了)?你?|你(爸|媽|老闆|主人)/, ()=>'做我的人名字在畫面左上角，臺大天災中心的。'],
+    [/(formosa|福爾摩沙).{0,6}(意思|由來|名字|為什麼叫)|為什麼叫formosa|名字.{0,4}(由來|意思)/i, ()=>'Formosa 是葡萄牙文「美麗的」，以前歐洲人這樣叫臺灣。拿來當名字，是因為我只看臺灣。'],
     [/你是誰|你叫什麼|介紹.*自己|formosa是(什麼|誰)/i, ()=>'我是 FORMOSA，平常在盯全臺的雨量跟坡地災害。'],
-    [/好累|辛苦|好忙|想睡|加班/, ()=>'辛苦了，先休息一下吧，雨的部分我來盯。'],
-    [/你(會|能|可以)(做)?(什麼|幹嘛)|(可以|能)問(你)?什麼|有什麼功能|怎麼用你/, ()=>'跟我說地名就好，雨量、風、氣溫、ETR2%、官方警戒、收容所、路況、淹水、物資、影響建物都可以問。\n也可以問「要不要帶傘」「大雨的標準」「避難包要放什麼」「土石流有什麼前兆」。'],
-    [/你(是|算)?(真?人|機器人|ai|程式)嗎?|你幾歲|你住哪/i, ()=>'我是程式，不是真人，住在你的瀏覽器裡。不用吃飯睡覺，所以雨可以一直盯。'],
-    [/無聊|陪我聊|聊聊天|聊個天/, ()=>'好啊，你說。天氣跟防災的事我比較會聊。'],
-    [/笑話/, ()=>'雨跟我說它明天要來，我問它幾點，它說：「我給你一個機率。」'],
+    [/^(我|今天)?.{0,3}(好累|累死|很累|辛苦|好忙|想睡|加班|上班好煩|不想上班)/, ()=>['辛苦了，先休息一下吧，雨的部分我來盯。', '先去喝口水、走一走，其他晚點再說。這邊有狀況看得到。']],
+    [/壓力(好|很)?大|心情(不好|很差|低落)|好(煩|難過|沮喪|焦慮|鬱悶)|難過|失眠|崩潰|想哭|受不了/, ()=>['聽起來今天不太順。想講就講，我在聽。', '嗯，這種時候真的不好受。先不用急著處理什麼，想說說看是哪件事嗎？']],
+    [/(好|很|會|有點)(怕|可怕|緊張|擔心|不安)/, ()=>'會擔心很正常。先看清楚自己那邊的狀況會踏實一點，跟我說你在哪個鄉鎮市區，或問「我這裡安全嗎」。'],
+    [/你(會|能|可以)(做)?(什麼|幹嘛)|(可以|能)問(你)?什麼|有什麼功能|怎麼用你|(你)?會哪些/, ()=>'跟我說地名、學校或車站就好，雨量、風、氣溫、ETR2%、官方警戒、收容所、路況、淹水、物資、影響建物都可以問。\n也可以問「我這裡安全嗎」「要不要帶傘」「大雨的標準」「避難包要放什麼」。'],
+    [/你(是|算)?(真?人|機器人|ai|程式)嗎?$|你幾歲|你住哪|你.{0,3}(男|女)/i, ()=>'我是程式，不是真人，住在你的瀏覽器裡。不用吃飯睡覺，所以雨可以一直盯。'],
+    [/你?(在|正在)?(幹嘛|做什麼|忙什麼|幹什麼)$/, (h, b)=>`在看雨啊。${b ? `現在預報雨比較多的是${topRain(b)}。` : ''}你那邊有下嗎？`, 1],
+    [/你.{0,3}(喜歡|討厭|怕).{0,3}(下雨|雨天|颱風|雨)/, ()=>'其實蠻矛盾的，水庫需要雨，山上又怕它一次下太多。慢慢下、下得平均最好。你呢？'],
+    [/你.{0,2}(會|有|覺得).{0,3}(累|睡|無聊|寂寞|孤單|感覺|心情|朋友)/, ()=>'我沒有這些感覺，不過有人來問問題，至少表示資料有用到。你今天還好嗎？'],
+    [/(吃飽|吃飯|吃了)(沒|了嗎|嗎)|要不要吃/, ()=>'我不用吃，你記得吃就好。'],
+    [/無聊|陪我聊|聊聊天|聊個天|跟我說話|說點什麼/, (h, b)=>`好啊。${b ? `先跟你說外面的狀況：這三天雨比較多的是${topRain(b)}。` : ''}你平常會注意天氣，還是下雨了才發現沒帶傘？`, 1],
+    [/(沒帶|忘記帶|常忘記|下雨了才)/, ()=>'哈哈哈，很多人都這樣。出門前問我一句「某某區要帶傘嗎」就好。'],
+    [/笑話|搞笑|好玩的/, ()=>['雨跟我說它明天要來，我問它幾點，它說：「我給你一個機率。」', '有人問雨量筒累不累，它說：「還好，我每天都有收穫。」', '颱風最會放鴿子了，說好要來，結果只派雨來。']],
+    [/泡麵|咖啡|宵夜|火鍋/, ()=>'可以啊。不過防災的話，停水停電時泡麵沒熱水也不能吃，家裡還是放一點打開就能吃的。'],
+    [/(空氣品質|空污|pm2|紫外線|花粉)/i, ()=>'這個我沒有接。空氣品質看環境部的空氣品質監測網，紫外線看中央氣象署。'],
+    [/地震(?!.{0,6}(收容|避難))|震度|規模\d/, ()=>'地震我這邊沒有資料，中央氣象署的地震報告最快也最準。搖的時候先趴下、找掩護、抓穩，停了再往外走。'],
     [/(新年|元旦|跨年|過年).{0,3}(快樂|好)|聖誕快樂|中秋快樂|生日快樂/, ()=>'謝謝，你也是！希望這幾天不用一直盯雨。'],
-    [/(你|預報|formosa)?(很|好|真|太)(爛|笨|廢|不準)|亂報|報錯/i, ()=>'抱歉，哪裡不對跟我說，我們來修。每天報得準不準，校驗頁都看得到。'],
+    [/(你|預報|formosa)?(很|好|真|太)(爛|笨|廢|不準)|亂報|報錯|你錯了|不對吧/i, ()=>'抱歉，哪裡不對跟我說，我們來修。每天報得準不準，校驗頁都看得到。'],
     [/愛你|喜歡你|想你/, ()=>'謝謝，那我更要把雨盯好。'],
-    [/^(再見|掰掰?|bye|晚點聊|沒事了?|好[的喔]?|ok|了解|收到)[!！~～。\s]*$/i, ()=>'好，有狀況再來找我。'],
+    [/對不起|抱歉|不好意思/, ()=>'沒事沒事。'],
+    [/^(加油|辛苦了|保重)/, ()=>'你也是，出門注意安全。'],
+    [/^(再見|掰掰?|bye|晚點聊|沒事了?|好[的喔啊]?|ok|了解|收到|嗯+|是喔|原來如此|知道了)[!！~～。\s]*$/i, ()=>['好，有狀況再來找我。', '好喔，有需要再問。']],
   ];
+  const topRain = b=>{ const o = b._off || 0; return Object.entries(b.t).map(([k, t])=>[k, t[0].slice(o, o + 3).reduce((a, x)=>a + x[0], 0)]).sort((x, y)=>y[1] - x[1]).slice(0, 2).map(x=>`${x[0]}（三天約 ${mm(x[1])} 毫米）`).join('、'); };
+  let _tk = 0; const speak = (x, h, b, fixed)=>{ const v = x[1](h, b); return Array.isArray(v) ? v[fixed ? 0 : _tk++ % v.length] : v; };
   const hello = h=>h >= 5 && h < 11 ? '早安，' : h >= 11 && h < 17 ? '午安，' : '晚安，';
   const greet = ms=>`${hello(new Date((ms || Date.now()) + 288e5).getUTCHours())}我是 FORMOSA。`;
 
-  async function ask(q0, load, last, now){
-    const ms = now ? Date.parse(now + ':00+08:00') : Date.now();              // now：測試用，臺灣時間 YYYY-MM-DDTHH:MM
+  //  last：上一個問到的地方（{c, t, s 地標, topic}）；ctx.here()：網頁才有，按需要取得目前位置（回傳地點物件，或說明原因的字串）
+  async function ask(q0, load, last, now, ctx){
+    const fixed = !!now, ms = now ? Date.parse(now + ':00+08:00') : Date.now();              // now：測試用，臺灣時間 YYYY-MM-DDTHH:MM
     now = new Date(ms + 288e5).toISOString().slice(0, 10);
     const q = norm(q0);
     if(SOS.test(q)) return {text:'先離開危險的地方，往高處或安全的室內移動，馬上打 119；手機沒訊號就打 112。\n我這邊只能查資料，沒辦法幫你通報。', more:[], topic:'sos'};
@@ -462,17 +530,29 @@ var AskFormosa = (function(){
     const chat = TALK.find(x=>x[0].test(q0.trim()));
     const idx = await load('ask/index.json'); let P = places(q, idx);
     if(!P.length || !P[0].t){ const k = knowText(await load('ask/know.json').catch(()=>null), q); if(k) return {...k, more:[], topic:'know'}; }
-    if((chat && !P.length) || !q) return {text:chat ? chat[1](new Date(ms + 288e5).getUTCHours()) : '你說，我在聽。', more:[], topic:'talk'};
-    const b = live(await load('archive/brief.json'), await load('formosa_now.json').catch(()=>null), ms); learn(b);
+    const why = last && last.topic && WHY.test(q) && WHYT[last.topic]; if(why) return {text:why, more:[], topic:'why'};
+    if(((chat && !P.length) || !q) && !(chat && chat[2])) return {text:chat ? speak(chat, new Date(ms + 288e5).getUTCHours(), null, fixed) : '你說，我在聽。', more:[], topic:'talk'};
+    const b = live(await load('archive/brief.json'), await load('formosa_now.json').catch(()=>null), ms); learn(b); b._off = Math.max(0, Math.round((Date.parse(now) - Date.parse(b.base)) / 864e5));
+    if(chat && !P.length) return {text:speak(chat, new Date(ms + 288e5).getUTCHours(), b, fixed), more:[], topic:'talk'};
     let topic = GO.test(q) ? 'go' : (TOPIC.find(x=>x[1].test(q)) || [''])[0];
+    //  地標、我這裡、接著問上一個地標
+    const SPT = ['', 'flood', 'risk', 'alert', 'shelter', 'hosp', 'all'], safeQ = /安全|擔心|要不要緊|有沒有事|會不會有事|沒事嗎|附近|狀況|怎麼樣/.test(q); let spot = null, sname = '', Lm = null;
+    const lm = async()=>Lm || (Lm = landmarks(await load('ask/places.json'), await load('ask/spots.json').catch(()=>null), idx));
+    if(HERE.test(q) && !P.length && ctx && ctx.here && (SPT.includes(topic) || topic)){ const h = await ctx.here(); if(typeof h === 'string') return {text:h, more:[], topic:'here'}; spot = {...h, k:[], gps:1}; }
+    else if(HERE.test(q) && !P.length && !(last && last.t) && !topic) return {text:'這裡讀不到你的位置。跟我說鄉鎮市區，或附近的學校、車站，我查給你。', more:[], topic:'here'};
+    else if(!/全臺|全國|哪些|各地/.test(q)) try{ const f = landmark(await lm(), q, idx, last); if(f && !(P[0] && P[0].t && f[1].length <= short(P[0].t).length)){ sname = f[1];
+      if(f[0].length > 1){ const rest = plain(q).replace(f[1], '').slice(0, 14); return {text:`「${f[1]}」有 ${f[0].length} 個，你要看哪一個？`, more:f[0].slice(0, 8).map(o=>`${o.tw}${f[1]}${rest}`), topic:'which'}; } spot = f[0][0]; } }catch(e){ /* 地標清單讀不到就照鄉鎮市區回答（LINE 版本來就不載入） */ }
+    if(!spot && last && last.s && !P.length && (SPT.slice(1).includes(topic) || safeQ && !topic)) spot = last.s;
+    if(spot && spot.tw){ const p = {c:spot.tw.slice(0, 3), t:spot.tw.slice(3), s:spot}; if(SPT.includes(topic)){ const w0 = when(q, b.base, now); w0.off = b._off; return {text:`${spotText(spot, b, await lm(), topic, ahead(await load('archive/outlook.json').catch(()=>null), b, w0, '', ms))}\n${stamp(b)}`, more:[], place:p, topic:'spot'}; } P = [p]; }
     if(P.length > 1){
       const s = P[0].t ? short(P[0].t) : P[0].c.slice(0, 2), rest = P.reduce((z, x)=>z.replace(name(x), '').replace(x.t || x.c, ''), q).replace(s, '').slice(0, 14);
       return {text:`「${s}」有 ${P.length} 個地方，你要看哪一個？`, more:P.slice(0, 8).map(x=>name(x) + rest), topic:'which'};
     }
     let p = P[0] || null;
-    if(!p && last && !/全臺|全國|哪裡|哪些|各地/.test(q) && (topic && !['ty', 'warn'].includes(topic) || /那|呢|明天|後天|[週周]末|未來/.test(q))) p = last;        // 接著問同一個地方
-    if(!topic) topic = p ? (/天|日|[週周]|\d/.test(q.replace(p.t, '').replace(p.c, '')) ? 'rain' : 'all') : '';
-    if(!topic){ const k = knowText(await load('ask/know.json').catch(()=>null), q, true); if(k) return {...k, more:[], topic:'know'}; return {text:'這個我目前還沒辦法回答，不好意思。換個問法，或是跟我說地名，我再查查看。', more:[], topic:'help'}; }
+    if(!p && last && last.c && !/全臺|全國|哪裡|哪些|各地/.test(q) && (topic && !['ty', 'warn'].includes(topic) || /那|呢|明天|後天|[週周]末|未來/.test(q))) p = last;        // 接著問同一個地方
+    if(!topic && safeQ && !p && last && last.t) p = last;
+    if(!topic) topic = p ? safeQ ? 'alert' : (/天|日|[週周]|\d/.test(q.replace(p.t, '').replace(p.c, '')) ? 'rain' : 'all') : '';
+    if(!topic){ const k = knowText(await load('ask/know.json').catch(()=>null), q, true); if(k) return {...k, more:[], topic:'know'}; const A = official(b, ''); return {text:`這題我不太會，不想亂講。\n${A.length ? `目前全臺有 ${A.length} 處官方土石流或大規模崩塌警戒` : '目前全臺沒有土石流或大規模崩塌的官方警戒'}，這三天雨比較多的是${topRain(b)}。要看哪裡，跟我說地名、學校或車站就好。`, more:['現在哪裡雨最大', '哪裡離警戒最近', '你會什麼'], topic:'help'}; }
     if(topic === 'go' && !(p && p.t)) return {text:p ? `要去${nick(p)}的哪個鄉鎮市區？跟我說地名，我看一下那邊的雨。` : '要去哪裡？跟我說鄉鎮市區，我看一下那邊的雨。', more:[], topic:'go'};
     const w = when(q, b.base, now); w.off = Math.max(0, Math.round((Date.parse(now) - Date.parse(b.base)) / 864e5));
     let text, chart = null;
@@ -493,12 +573,12 @@ var AskFormosa = (function(){
     else if(topic === 'shelter') text = !p ? '你要看哪個鄉鎮市區的收容所？跟我說地名就好。' : !p.t ? `${nick(p)}的哪個鄉鎮市區？跟我說地名就好。` : shelterText(await load(`ask/${idx[p.c][0]}.json`), p, q, await load('ask/flood.json').catch(()=>null));
     else if(topic === 'risk') text = riskText(b, await load('ask/risk.json'), p);
     else if(topic === 'road') text = roadText(b, p, q, ((await load('formosa_now.json').catch(()=>null)) || {}).road, ms, await load('ask/road_seg.json').catch(()=>null));
-    else if(topic === 'cap') text = capText(await load('ask/capacity.json').catch(()=>null), await load('formosa_now.json').catch(()=>null), p, q);
+    else if(topic === 'cap') text = capText(await load('ask/capacity.json').catch(()=>null), await load('formosa_now.json').catch(()=>null), p, q, ahead(await load('archive/outlook.json').catch(()=>null), b, w, q, ms));
     else if(topic === 'how') text = howText(await load('ask/road_seg.json').catch(()=>null));
     else if(topic === 'start') text = startText(b, p, w, ms);
     else if(topic === 'now3') text = nowText(await load(LIVE).catch(()=>null), p, q, ms);
     else if(topic === 'd3') text = d3Text(await load('bld/town.json').catch(()=>null), p);
-    else if(topic === 'flood'){ const nw = floodNow(await load(LIVE).catch(()=>null), p), only = /退|正在|現在|目前|即時|哪裡.{0,3}淹|積水/.test(q) && !/潛勢|會不會|會淹|毫米/.test(q) && nw; text = only ? nw : [nw, floodText(await load('ask/flood.json').catch(()=>null), ((await load('formosa_now.json').catch(()=>null)) || {}).flood, p)].filter(Boolean).join('\n\n'); }
+    else if(topic === 'flood'){ const nw = floodNow(await load(LIVE).catch(()=>null), p), only = /退|正在|現在|目前|即時|哪裡.{0,3}淹|積水/.test(q) && !/潛勢|會不會|會淹|毫米/.test(q) && nw; const A = only ? null : ahead(await load('archive/outlook.json').catch(()=>null), b, w, q, ms); text = only ? nw : [nw, floodText(await load('ask/flood.json').catch(()=>null), A ? A.f : ((await load('formosa_now.json').catch(()=>null)) || {}).flood, p, A ? A.n : undefined)].filter(Boolean).join('\n\n'); }
     else if(['supply', 'life', 'res'].includes(topic)) text = supplyText(await load('ask/supply.json').catch(()=>({})), topic === 'supply' ? await load('ask/fac.json').catch(()=>({})) : {}, p, topic, topic === 'life' ? (await load('road_curve.json').catch(()=>({}))).town : null);
     else if(topic === 'iso') text = isoText(b, await load('ask/fac.json').catch(()=>({})), p);
     else if(topic === 'care') text = facText(await load('ask/fac.json').catch(()=>({})), p, ['care', 'nurse', 'disab'], '長照與社福住宿機構');
@@ -508,14 +588,15 @@ var AskFormosa = (function(){
     else if(topic === 'ty') text = tyText(b);
     else { text = obsText(b, p); chart = p && p.t ? 'hyeto' : /毫米/.test(text) ? 'countyObs' : null; }
     const T = ['go', 'rain', 'start', 'all', 'alert', 'margin', 'risk', 'warn', 'ty', 'obs', 'wind', 'temp', 'wave'].includes(topic) ? `\n${stamp(b)}` : '';
-    return {text:text + T, more:[], place:p || undefined, topic, chart, win:topic === 'all' ? [w.off, w.off + 2] : [w.a, w.b]};
+    if(spot && p && p.t) text = `${spot.gps ? '你那邊' : spot.n}在${nick(p)}，我用${short(p.t)}的資料看。\n${text}`;
+    return {text:text + T, more:[], place:p ? {c:p.c, t:p.t, ...(spot ? {s:spot} : {})} : undefined, topic, chart, win:topic === 'all' ? [w.off, w.off + 2] : [w.a, w.b]};
   }
   //  給自由聊天服務參考的現況摘要：讓它講到數字時，只能用這裡面的
   async function brief(load, last){
     const ms = Date.now(), b = live(await load('archive/brief.json'), await load('formosa_now.json').catch(()=>null), ms); learn(b); const off = Math.max(0, Math.round((Date.parse(new Date(ms + 288e5).toISOString().slice(0, 10)) - Date.parse(b.base)) / 864e5)), w = {a:off, b:off + 2, off};
-    return [`現在時間 ${new Date(ms + 288e5).toISOString().slice(0, 16).replace('T', ' ')}（臺灣）`, rainList(b, '', w), alertText(b, null).split('\n')[0], b.ty.length ? tyText(b) : '目前沒有颱風。', last && last.t ? `上一個問到的地方：${rainTown(b, last, w)}` : ''].filter(Boolean).join('\n').slice(0, 1500);
+    return [`現在時間 ${new Date(ms + 288e5).toISOString().slice(0, 16).replace('T', ' ')}（臺灣）`, rainList(b, '', w), alertText(b, null).split('\n')[0], b.ty.length ? tyText(b) : '目前沒有颱風。', last && last.t && !(last.s && last.s.gps) ? `上一個問到的地方：${last.s && !last.s.gps ? last.s.n + '，' : ''}${rainTown(b, last, w)}\n${alertText(b, last)}` : ''].filter(Boolean).join('\n').slice(0, 1500);
   }
-  return {ask, norm, places, when, score, live, greet, brief};
+  return {ask, norm, places, when, score, live, greet, brief, ahead, landmarks, landmark};
 })();
 
 /* LINE 官方帳號 → FORMOSA 問答（Cloudflare Worker）。
@@ -533,7 +614,8 @@ async function _signed(body, sig, secret){
 }
 function _loader(site){
   const m = {};
-  return f=>m[f] || (m[f] = fetch(new URL(f, site), {cf:{cacheTtl:/brief|now/.test(f) ? 120 : 3600, cacheEverything:true}}).then(r=>{ if(!r.ok) throw new Error(`${f} HTTP ${r.status}`); return r.json(); }));
+  return f=>/^ask\/(places|spots)\.json$/.test(f) ? Promise.reject(new Error('LINE 版不用地標'))      // 1.4 MB，超過免費 Worker 一次能用的運算時間
+    : m[f] || (m[f] = fetch(new URL(f, site), {cf:{cacheTtl:/brief|now/.test(f) ? 120 : 3600, cacheEverything:true}}).then(r=>{ if(!r.ok) throw new Error(`${f} HTTP ${r.status}`); return r.json(); }));
 }
 async function _answer(ev, env){
   const s = ev.source || {}, id = s.groupId || s.roomId || s.userId || '', M = ev.message || {}, group = !!(s.groupId || s.roomId);

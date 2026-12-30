@@ -404,6 +404,7 @@ def base_slow():
         out += _sub([sys.executable, 'flood_pack.py', 'tag'], 300)          # 收容所、醫療、長照等位置的淹水級別；設施資料沒有更新時直接略過
         out += _sub([sys.executable, 'bld_pack.py', 'slope'], 120)          # 3D 災害情境：各處影響範圍的警戒值
         out += _sub([sys.executable, 'capacity.py'], 900)                   # 整備量能：哪一項先撐不住；設施、圖資沒變時只花幾秒
+        out += _sub([sys.executable, 'places.py'], 400)                      # 據點整併：同一個地方的不同身分合成一筆；來源沒變就不重做
     return out
 
 

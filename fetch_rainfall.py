@@ -9492,6 +9492,12 @@ def main():
         print(f"  查詢摘要：{len(_b['t'])} 個鄉鎮市區")
     except Exception as _e:
         print(f"  查詢摘要略過：{type(_e).__name__} {_e}")
+    try:                                                   # 往後 10 天逐段的 ETR2%、24 小時雨量、淹水情境：網頁自選預測時段用
+        import outlook
+        _o = outlook.write(output)
+        print(f"  逐段災害條件：ETR2% {len(_o['e'])} 個、淹水情境 {len(_o['f'])} 個鄉鎮市區")
+    except Exception as _e:
+        print(f"  逐段災害條件略過：{type(_e).__name__} {_e}")
     # ★ 欄位自我檢查：列出本版應有的欄位與其筆數，讓「程式已更新但沒部署」
     #   或「某支 API 全數失敗」能從 log 一眼看出，不必等前端回報。
     _chk = [('wind_fcst', WIND_FCST), ('temp_fcst', TEMP_FCST),
