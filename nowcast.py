@@ -456,6 +456,11 @@ def radar(sha, get, out, meta, read, listing):
         except Exception as e:
             print(f'    {did} 略過：{type(e).__name__} {str(e)[:80]}')
             grids[name] = None
+    try:                                                           # 整點的官方雨量估計累積成當天的格點，決定雨區的形狀（radar_day.py）
+        import radar_day
+        meta['qday'] = radar_day.add(lambda p: read(sha, p), out, json.loads(read(sha, 'now/meta.json') or b'{}').get('qday'), t, grids['qpe'])
+    except Exception as e:
+        print(f'    雷達日雨量略過：{type(e).__name__} {str(e)[:100]}')
     T = towns()
     f = forecast([v / 3. for _, v in seq], grids['qpe'], grids['qpf'], T)
     #  校驗：官方過去 1 小時雨量 對照 1、2、3 小時前發布的預報
@@ -631,6 +636,7 @@ def main():
             print(f'    {name} 略過：{type(e).__name__} {str(e)[:120]}')
         if not meta.get(name):
             meta[name] = old.get(name)
+    meta['qday'] = meta.get('qday') or old.get('qday')
     if not out and json.dumps(meta.get('vapor')) == json.dumps(old.get('vapor')):
         print('    沒有新的圖，不更新')
         return
@@ -639,6 +645,7 @@ def main():
     R, S, V = ((meta.get(k) or {}) for k in ('radar', 'sat', 'vapor'))
     want = {'now/state.npz', 'now/verify.json', 'now/terrain.bin', 'now/flood.json', 'now/flood_state.json.gz'}
     want |= {f'now/r{k}.png' for k in R.get('past') or []} | {f'now/z{k}.npz' for k in (R.get('past') or [])[-PAST:]} | {f'now/f{n:02d}.png' for n in range(R.get('fc') or 0)}
+    want |= {f'now/qd{k}.bin' for k in ((meta.get('qday') or {}).get('d') or {})}
     want |= {f'now/s{k}.webp' for k in S.get('past') or []} | {f'now/w{k}.webp' for k in S.get('wide') or []} | {f'now/g{k}.webp' for k, _ in S.get('fast') or []}
     want |= {f'now/{a}{q[0]}.{b}' for a, b in (('v', 'png'), ('u', 'png'), ('x', 'bin')) for q in V.get('step') or []} | {f'now/{a}{q[0]}.{b}' for a, b in (('i', 'png'), ('a', 'bin')) for q in (V.get('wide') or {}).get('step') or []}
     live.publish(out, keep=lambda p: not p.startswith('now/') or p in want, note=f"短時降雨 {meta['at'][:16]}")

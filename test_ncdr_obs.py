@@ -45,7 +45,7 @@ try:
     os.environ['CWA_API_KEY'] = 'secret'; os.environ['GITHUB_TOKEN'] = 'secret'
     check('secret' not in P._sub([sys.executable, '-c', 'import os;print(dict(os.environ))'], 20), '連外部網站的程式拿不到授權碼與權杖'); os.environ.pop('GITHUB_ACTIONS')
     y = open('.github/workflows/probe_latency.yml', encoding='utf-8').read()
-    check('python probe_api_latency.py\n' in y and 'bash git_push.sh' in y and 'git commit -a' not in y, '量測時順便執行，暫存的檔案一起存回')
+    check('python probe_api_latency.py\n' in y and ('bash git_push.sh' in y or 'git commit -m' in y) and 'git commit -a' not in y, '量測時順便執行，暫存的檔案一起存回')
 finally:
     shutil.rmtree(d)
 print('全部通過' if not bad else f'FAIL {bad}'); sys.exit(bool(bad))

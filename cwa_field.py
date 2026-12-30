@@ -188,6 +188,39 @@ def apply(F, windows, pngs, now, towns, get=None, out=OUT):
     return f'前後半天分配：{n}/{len(cur)} 張用官網 6 小時圖' + (f'（{why}，其餘平均分）' if why else '')
 
 
+TIMING = ('ecmwf', 'aifs', 'gfs', 'aigfs', 'icon', 'jma', 'gem', 'ukmo', 'mf', 'cma')
+
+
+def retime(split, towns, windows, today00):
+    """官方圖一格 6 小時（或 12 小時）裡，雨落在哪幾個小時：依多模式平均的時間分布分，每一格的總量仍是官方的。
+
+    為什麼：20–02 時那一格橫跨午夜，官方圖沒有說是前半還是後半。原本平均切（三分之二算前一天），是沒有根據的假設。
+    依據：用模式的時間型態把較長時段的雨量細分，是水文上既有的作法（Vormoor & Skaugen 2013, J. Hydrometeorol. 14, 989）。
+    驗證：2026 年 10 月下旬至 12 月 72 份 05:30 的預報、隔天全日雨量對照測站實測（8,393 個鄉鎮日）：
+      平均切 平均誤差 9.59 毫米、相關 .510；多模式時間分布 9.04、.539；只用 ECMWF 逐時 9.40；用官方降雨機率 9.72。
+    只改 qpf_cwa_q（顯示與校驗用）；融合用的 qpf_cwa_m 不動，它的權重是用平均切學出來的。"""
+    n = ch = 0
+    for t in towns:
+        q = t.get('qpf_cwa_q')
+        if not q:
+            continue
+        S = [t.get('qpf_' + m) or [] for m in TIMING]
+        tw = []
+        for j in range(min(16, len(q))):
+            v = [s[j] for s in S if j < len(s) and s[j] is not None]
+            tw.append(sum(v) / len(v) if v else 0.)
+        k = (t.get('county') or '') + (t.get('township') or '')
+        old, new = split(k, windows, today00, len(q))[1], split(k, windows, today00, len(q), tw=tw)[1]
+        hit = False
+        for j, v in new.items():
+            if q[j] is not None and j in old and abs(q[j] - old[j]) < .02:                      # 颱風格點等其他官方來源的時段不動
+                hit |= abs(v - q[j]) > .05
+                q[j] = v
+        n += 1
+        ch += hit
+    return f'{n} 個鄉鎮市區依多模式的時間分布切分，{ch} 個和平均切不同'
+
+
 def town_top(vals, x0, y0, d, nx, ny, keys, polys='town_polys.json'):
     """經緯度格點（由南往北、由西往東；x0、y0＝左下角格點中心）→ {鄉鎮: 範圍內雨最大的一成格點平均}。負值是無效格；鄉鎮小於一格取最近的格。"""
     P = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), polys), encoding='utf-8'))

@@ -208,12 +208,13 @@ def check_one(path):
     miss = check_persist(raw, os.path.dirname(os.path.abspath(path)))
     if miss:
         return False, '；'.join(miss)
-    #  ★ 2026-12-30 存回儲存庫一律走 git_push.sh、開跑時拿最新版（主排程兩次因為合併衝突整輪存不回去）
+    #  ★ 2026-12-30 會存回儲存庫的排程，開跑時要先換成最新版（git_latest.py）或 checkout 時就拿最新版＋git_push.sh；
+    #    否則排隊後拿到的是舊版，存回時和前一輪的 data.json 衝突，整輪資料存不回去
     if _re.search(r'permissions:\s*\n\s*contents:\s*write', raw) and 'git add' in raw and 'publish' not in os.path.basename(path):
-        if 'git_push.sh' not in raw or _re.search(r'git (pull|rebase|push)\b', raw):
-            return False, '存回儲存庫要用 git_push.sh，不要自己 pull／rebase／push（data.json 整份重寫，合併一定衝突）'
-        if 'ref: ${{ github.ref_name }}' not in raw:
-            return False, 'checkout 要加 ref: ${{ github.ref_name }}，否則排隊後開跑拿到的是舊版'
+        _py = [p for p in _re.findall(r'python3? +(\w+\.py)', raw) if os.path.exists(p)]
+        _new = any('git_latest.latest()' in open(p, encoding='utf-8').read() for p in _py)
+        if not _new and not ('git_push.sh' in raw and 'ref: ${{ github.ref_name }}' in raw):
+            return False, '會存回儲存庫的排程，執行的程式開頭要呼叫 git_latest.latest()'
     njobs = len(doc['jobs'])
     name = doc.get('name') or '(無 name)'
     _c = _crons_in(doc)

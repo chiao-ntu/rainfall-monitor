@@ -45,7 +45,9 @@ def build(d):
                 [[min(x), max(x)] if x else None for x in daily((E.get(t['county']) or {}).get(t['township']), lambda s: [s.get('tmin'), s.get('t'), s.get('tmax')])],
                 [round(max(x), 1) if x else None for x in daily(V.get(k), lambda s: [s.get('wave')])],
                 #  官方降雨機率：今天起逐日最高（鄉鎮天氣預報，約 3–4 天）
-                [max(x) if x else None for x in ([v for v in (t.get('pop_6h') or [])[i:i + 4] if v is not None] for i in range(0, 16, 4))]]
+                [max(x) if x else None for x in ([v for v in (t.get('pop_6h') or [])[i:i + 4] if v is not None] for i in range(0, 16, 4))],
+                #  官方逐 3 小時降雨機率（今天 00 時起）：回答幾點開始下
+                t.get('pop_3h') or []]
     lv = lambda k: sorted([a.get('off_level'), (a.get('county') or '') + (a.get('town') or '') + (a.get('vill') or a.get('village') or ''), i]
                           for i, a in (d.get(k) or {}).items() if a.get('off_level') in ('r', 'y'))
     ow = d.get('official_warn') or {}

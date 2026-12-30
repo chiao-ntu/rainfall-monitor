@@ -3410,6 +3410,25 @@ def _tpe_naive(s):
     return dt
 
 
+def get_pop_3h_series(township_name, pop3d, base_time, n=32, county=''):
+    """氣象署鄉鎮預報的逐 3 小時降雨機率（第 0 格＝當日 00–03 時）。用來看雨大約幾點開始：定量降雨圖一格 6 或 12 小時，
+    會跨過午夜，光看圖不知道是前半夜還是後半夜；鄉鎮預報每 3 小時一格，剛好切在 00 時。"""
+    seg0, out = base_time.replace(hour=0, minute=0, second=0, microsecond=0), [None] * n
+    if getattr(seg0, 'tzinfo', None) is not None:
+        seg0 = _tpe_naive(seg0.isoformat())
+    for rec in (pop3d or {}).get(county + township_name) or (pop3d or {}).get(township_name) or []:
+        try:
+            k = int((_tpe_naive(rec['start']) - seg0).total_seconds() // 10800)
+            p = rec.get('pop')
+        except Exception:
+            continue
+        if p is not None and 0 <= k < n:
+            out[k] = int(p) if out[k] is None else max(out[k], int(p))
+    while out and out[-1] is None:
+        out.pop()
+    return out
+
+
 def get_pop_6h_series(township_name, pop3d, pop7d, base_time, num_segs=28, county=''):
     """
     取鄉鎮的 6h PoP 序列（共 num_segs 個 6h 時段 = 7天）；第 0 段＝base_time 當日 00:00。
@@ -7498,7 +7517,7 @@ def qpf_band_hi(v):
     try: return QPF_BAND_HI.get(round(float(v), 1), float(v))
     except Exception: return v
 
-def cwa_split_windows(tkey, windows, today00, nseg, rep='top'):
+def cwa_split_windows(tkey, windows, today00, nseg, rep='top', tw=None):
     """把 12 小時色塊窗逐小時分配到 6 小時段 → ({段: 色帶下界}, {段: 可加量})。
 
     ★ 為什麼要逐小時：官方窗的起點是發布班次（23/05/11/17 時；加強作業
@@ -7507,6 +7526,8 @@ def cwa_split_windows(tkey, windows, today00, nseg, rep='top'):
     ★ 規則：
       - 可加量：窗內雨量取色帶上界（使用者指定）。有官網 6 小時圖時，先依它分到前、後 6 小時（w['share']），
         沒有就平均攤在 12 小時；各段拿到自己重疊到的那幾個小時。
+      - tw＝這個鄉鎮各 6 小時段的多模式平均雨量：官方圖沒有說這幾個小時裡哪一小時雨比較大，就依模式的時間分布分，
+        總量仍是官方的（做法與驗證見 cwa_field.retime）。不給就平均分。
       - rep='top'：鄉鎮內雨最大的一成面積（顯示、校驗用，和實測「鄉鎮內最大測站」同一個定義）；
         rep='mean'：鄉鎮面積平均（只給 FORMOSA 融合用，融合的權重與校正都是用它學出來的）。
       - 色帶（著色／回溯用）：與該段重疊的窗中最高的色帶。
@@ -7534,6 +7555,15 @@ def cwa_split_windows(tkey, windows, today00, nseg, rep='top'):
         _sh = (w.get('share') or {}).get(tkey)
         hi = float(_q12) if _q12 is not None else float(qpf_band_hi(v))
         span_h = (w['end'] - w['start']).total_seconds() / 3600.0 or 12.0
+        _wt = {}
+        if tw is not None:
+            _hh = [w['start'] + timedelta(hours=_k) for _k in range(int(round(span_h)))]
+            _g = [max(0., float(tw[_j] or 0)) / 6 if 0 <= (_j := int((x - today00).total_seconds() // 21600)) < len(tw) else 0. for x in _hh]
+            _part = [range(len(_hh))] if _sh is None else [range(len(_hh) // 2), range(len(_hh) // 2, len(_hh))]
+            for _pt, _f0 in zip(_part, (1.,) if _sh is None else (_sh, 1 - _sh)):
+                _s = sum(_g[_k] for _k in _pt)
+                for _k in _pt:
+                    _wt[_hh[_k]] = hi * _f0 * (_g[_k] / _s if _s > .05 else 1. / len(_pt))
         t = w['start']
         while t < w['end']:
             if t in _claimed:
@@ -7544,7 +7574,7 @@ def cwa_split_windows(tkey, windows, today00, nseg, rep='top'):
             if 0 <= idx < nseg:
                 hrs[idx] = hrs.get(idx, 0) + 1
                 _f = (t - w['start']).total_seconds() / 3600.0 < span_h / 2
-                qs[idx] = qs.get(idx, 0.0) + (hi / span_h if _sh is None else hi * (_sh if _f else 1 - _sh) / (span_h / 2))
+                qs[idx] = qs.get(idx, 0.0) + (_wt[t] if _wt else hi / span_h if _sh is None else hi * (_sh if _f else 1 - _sh) / (span_h / 2))
                 bands[idx] = max(bands.get(idx, -1.0), float(v))
             t += timedelta(hours=1)
     last = max(w['end'] for w in windows)
@@ -8616,6 +8646,7 @@ def main():
             'qpf_24h': _dsum(qpf_best[:4]),
             'qpf_48h': _dsum(qpf_best[:8]),
             'pop_6h':pop_6h,
+            'pop_3h':get_pop_3h_series(township, pop3d, base_dt, county=county),
             'risk_score': risk_score_list,
             'risk_level': risk_level_list,
             'qpf_best':  qpf_best,
@@ -8820,6 +8851,7 @@ def main():
             'qpf_48h': _dsum_ns(qpf_best_ns[:8]),
             #  ★ 2026-12-30：官方降雨機率 368 個鄉鎮都抓得到，這 209 個沒有警戒值的鄉鎮卻一直寫成空值
             'pop_6h':   get_pop_6h_series(at['township'], pop3d, pop7d, base_dt, num_segs=28, county=at['county']),
+            'pop_3h':   get_pop_3h_series(at['township'], pop3d, base_dt, county=at['county']),
             'risk_score': [None]*28, 'risk_level': [None]*28,
             'obs_6h':   [0.0]*8,
             'qpf_best':  qpf_best_ns,  'qpf_ecmwf': qpf_ecmwf_ns,
@@ -9342,6 +9374,12 @@ def main():
                     _aux[_fn] = json.load(_f)
             except Exception:
                 _aux[_fn] = None
+        #  官方圖一格 6 或 12 小時會跨過午夜：格子裡的雨依模式的時間分布分到兩天，總量不變（cwa_field.retime）
+        try:
+            import cwa_field
+            print('  氣象署時段切分：' + cwa_field.retime(cwa_split_windows, output['townships'], CWA_PNG_WINDOWS, now_tpe.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)))
+        except Exception as e:
+            print(f'  氣象署時段切分略過（維持平均分）：{e}')
         _n_blend, _why = FL.finalize(output, _tz.get('zones', _tz), now_tpe, _aux['rain_hourly.json'], _aux['radar.json'])
         print('  FORMOSA 成品：' + _why)
     except Exception as e:
@@ -9511,4 +9549,9 @@ def main():
         print(f"  快照存檔失敗（不影響主流程）：{e}")
 
 if __name__=='__main__':
+    try:
+        import git_latest
+        git_latest.latest()
+    except ImportError:
+        pass
     main()

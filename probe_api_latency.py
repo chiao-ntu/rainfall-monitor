@@ -451,6 +451,11 @@ def slow_jobs():
 
 
 if __name__ == '__main__':
+    try:
+        import git_latest
+        git_latest.latest()
+    except ImportError:
+        pass
     if '--self-test' in sys.argv:
         sys.exit(self_test())
     if '--report' in sys.argv:

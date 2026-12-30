@@ -43,12 +43,16 @@ body.ui2 #sbCountyPick,body.ui2 #townSearch{font-size:13px!important;padding:6px
 body.ui2 .sec{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none}body.ui2 .sec-h{background:none;color:var(--ink);font-size:14px;font-weight:700;padding:10px 12px}body.ui2 .sec-h:hover{background:rgba(107,200,232,.08)}body.ui2 .sec-arrow{color:var(--ink3)}
 body.ui2 .sec-body{padding:2px 12px 12px}body.ui2 #cv,body.ui2 .sec-body canvas{border-radius:6px}body.ui2 #district-summary{zoom:1.12}
 body.ui2 #sb-scroll{scrollbar-width:thin;scrollbar-color:#2a5070 transparent;padding:0}
+body.ui2 #bl-legends,body.ui2 #map-panel-body{z-index:1000!important}
+/* 可以拖著走的面板：抓標題列 */
+.grip{display:block;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}.grip::before{content:'⠿';margin-right:7px;color:var(--ink3);font-weight:400}.dragged{transition:none!important;z-index:2400!important}
 /* 警戒面板 */
 body.ui2 #lsb{background:var(--panel);border:1px solid var(--line)}
 body.ui2 #lsb>div{border-top-color:var(--line)!important;border-top-width:1px!important}body.ui2 #lsb>div:first-child{border-top:0!important}
 body.ui2 #lsb>div>div:first-child{background:none!important;border-bottom:0!important;padding:9px 11px!important}body.ui2 #lsb>div>div:first-child>span:first-child{font-size:13px!important}
 body.ui2 #lsb>div>div:last-child{background:none!important;padding:0 11px 9px!important;font-size:12px!important}
-body.ui2 #lsb button{font-size:11px!important;padding:1px 7px!important;background:none!important;border:1px solid var(--bd)!important;border-radius:5px!important;color:var(--ink3)!important}
+body.ui2 #lsb>div>div:first-child{flex-wrap:nowrap!important;gap:6px}body.ui2 #lsb>div>div:first-child>span:first-child{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}body.ui2 #lsb>div>div:first-child>:not(:first-child){flex:none}
+body.ui2 #lsb button{white-space:nowrap;font-size:11px!important;padding:1px 5px!important;background:none!important;border:1px solid var(--bd)!important;border-radius:5px!important;color:var(--ink3)!important}
 /* 地圖上的圖例 */
 body.ui2 #colorbar,body.ui2 #scalebar-wrap,body.ui2 #overlay-legend,body.ui2 #wf-legend,body.ui2 #typhoon-legend{background:var(--panel)!important;border-color:var(--line)!important;border-radius:9px!important;color:var(--ink)!important;box-shadow:0 4px 16px rgba(0,0,0,.3)!important}
 body.ui2 #colorbar *,body.ui2 #wf-legend *,body.ui2 #typhoon-legend *,body.ui2 #overlay-legend *{color:var(--ink)!important;border-color:rgba(255,255,255,.35)}body.ui2 #cb-title{font-size:12px!important;font-weight:500!important;color:var(--ink2)!important}
@@ -84,7 +88,7 @@ body.imp-near #colorbar{display:none!important}
   #u2-rail .b,#u2-rail button{width:100%;border:0!important;border-radius:0!important;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 7px!important;font-size:12px!important;white-space:nowrap}#u2-rail>*+*{border-top:1px solid rgba(29,66,95,.7)!important}
   #u2-rail .b.on{box-shadow:inset 3px 0 0 var(--accent)}
   #u2-rail svg,#u2-nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-  body.ui2 #lsb{position:absolute!important;left:92px;top:70px;width:232px!important;max-height:calc(100% - 70px - 30px);height:auto;z-index:1200;border-radius:10px}body.ui2.no-lsb #lsb{display:none!important}
+  body.ui2 #lsb{position:absolute!important;left:92px;top:70px;width:248px!important;max-height:calc(100% - 70px - 30px);height:auto;z-index:1200;border-radius:10px}body.ui2.no-lsb #lsb{display:none!important}
   body.ui2 #lsb>div{flex:0 1 auto!important}body.ui2 #lsb>div>div:last-child{max-height:32vh}
   body.ui2 #sb{position:absolute!important;right:10px;top:70px;bottom:26px;width:336px!important;z-index:1200;border-radius:10px;border:1px solid var(--line)}body.ui2.no-sb #sb{display:none!important}
   body.ui2 #sb-toggle,body.ui2 #sb-full{position:absolute!important;z-index:1210!important;top:78px;width:26px;height:26px;padding:0!important;border:0!important;background:none!important;writing-mode:horizontal-tb!important;margin:0!important;color:var(--ink3)!important;font-size:15px!important;display:grid;place-items:center}
@@ -109,15 +113,19 @@ body.imp-near #colorbar{display:none!important}
 @media (min-width:1001px) and (max-width:1420px){body.ui2 #hdr .tag.time{max-width:15em}#ctrl .u2-cus>b{display:none}.u2-mdl{gap:4px}body.ui2 .u2-mdl .b,body.ui2 .u2-cus .b{padding:4px 7px!important}}
 @media (min-width:1001px) and (max-width:1320px){body.ui2 #hdr .sub{display:none}body.ui2 #hdr{gap:8px}}
 @media (max-width:1000px){
-  body.ui2{height:100dvh}
+  :root{--N:56px;--HD:41px}
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior:none}
+  body.ui2{height:100vh;height:100dvh;width:100%;overscroll-behavior:none}
+  /* 輸入框、下拉小於 16px 時，iPhone 點下去會把整頁放大而且不會自己縮回來，看起來就像版面超出螢幕 */
+  body.ui2.ui2 :is(#ctrl,#sb,#ask,#time-nav,#cwc,.dd-menu,body) :is(select,textarea,input:not([type=range]):not([type=checkbox]):not([type=radio])){font-size:16px!important}
   body.ui2 #hdr{flex-wrap:nowrap;padding:6px 12px;gap:10px}
   body.ui2 #hdr .sub,body.ui2 #ctrl-toggle,body.ui2 #ctl-full,body.ui2 #lsb-toggle,body.ui2 #sb-full,body.ui2 #sb-toggle,body.ui2 #hdr #bAsk{display:none!important}
   body.ui2 #hdr h1{font-size:16px}
   body.ui2 #hdr .tag.time{font-size:12px;margin-left:auto}
-  body.ui2 #main{margin-bottom:calc(56px + env(safe-area-inset-bottom))}
+  body.ui2 #main{margin-bottom:calc(var(--N) + env(safe-area-inset-bottom))}
   body.ui2 #ctrl,body.ui2 #lsb,body.ui2 #sb{display:none!important}
-  body.ui2.u2s-lsb #lsb,body.ui2.u2s-sb #sb{display:flex!important;position:fixed!important;left:0;right:0;top:41px;bottom:calc(56px + env(safe-area-inset-bottom));width:100%!important;max-width:none!important;z-index:2500;border:0}
-  body.ui2.u2s-ctrl #ctrl{display:flex!important;position:fixed;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom));max-height:72dvh;overflow-y:auto;opacity:1;z-index:2500;border-top:1px solid #2a6a8a;border-radius:12px 12px 0 0;box-shadow:0 -8px 28px rgba(0,0,0,.6)}
+  body.ui2.u2s-lsb #lsb,body.ui2.u2s-sb #sb{display:flex!important;position:fixed!important;left:0;right:0;top:var(--HD);bottom:calc(var(--N) + env(safe-area-inset-bottom));width:100%!important;max-width:none!important;z-index:2500;border:0}
+  body.ui2.u2s-ctrl #ctrl{display:flex!important;position:fixed;left:0;right:0;bottom:calc(var(--N) + env(safe-area-inset-bottom));max-height:72dvh;overflow-y:auto;opacity:1;z-index:2500;border-top:1px solid #2a6a8a;border-radius:12px 12px 0 0;box-shadow:0 -8px 28px rgba(0,0,0,.6)}
   .u2-row{flex-wrap:wrap;padding:12px}
   .u2-row .bg{flex-wrap:wrap;gap:7px}
   .u2-gap,.u2-sep{display:none}
@@ -142,8 +150,8 @@ body.imp-near #colorbar{display:none!important}
   .u2-panel .dd-it,.dd-menu .dd-it{padding:9px 4px;font-size:15px}
   .dd-menu .dd-it input{width:18px;height:18px}
   .dd-menu .dd-h{font-size:14px;margin-top:10px}
-  body.ui2 .dd-menu{left:8px!important;right:8px!important;top:auto!important;bottom:calc(64px + env(safe-area-inset-bottom));max-width:none!important;max-height:64dvh!important;border-radius:10px;padding:10px 14px;z-index:5200}
-  body.ui2 #time-nav{top:8px!important;width:calc(100% - 16px);flex-wrap:wrap;justify-content:center;gap:6px!important;border-radius:12px!important;padding:6px 8px!important}
+  body.ui2 .dd-menu{left:8px!important;right:8px!important;top:auto!important;bottom:calc(var(--N) + 8px + env(safe-area-inset-bottom));max-width:none!important;max-height:64dvh!important;border-radius:10px;padding:10px 14px;z-index:5200}
+  body.ui2 #time-nav{z-index:1000!important;top:8px!important;width:calc(100% - 16px);flex-wrap:wrap;justify-content:center;gap:6px!important;border-radius:12px!important;padding:6px 8px!important}
   body.ui2 #time-nav select{font-size:16px!important;padding:5px 2px!important;flex:1 1 0;min-width:0;order:5}
   body.ui2 #time-nav .b{font-size:16px!important;padding:7px 18px!important}
   body.ui2 #time-nav-label{flex:1;font-size:15px!important;min-width:0!important}
@@ -158,39 +166,58 @@ body.imp-near #colorbar{display:none!important}
   body.ui2 #map-panel-body{right:8px!important}
   body.ui2 #bl-legends{left:8px!important;max-width:58vw}
   body.ui2 #wf-legend{display:none!important}
-  body.ui2 #ask{top:auto;left:0;right:0;bottom:calc(56px + env(safe-area-inset-bottom));width:100%;height:calc(100dvh - 97px - env(safe-area-inset-bottom));border-radius:0;border-width:1px 0 0}
+  body.ui2 #ask{top:auto;left:0;right:0;bottom:calc(var(--N) + env(safe-area-inset-bottom));width:100%;height:calc(100dvh - var(--HD) - var(--N) - env(safe-area-inset-bottom));border-radius:0;border-width:1px 0 0}
   body.ui2 #ask-in,body.ui2 #townSearch{font-size:16px!important}
   body.ui2 #lsb span,body.ui2 #sb .sec-h{font-size:14px!important}
   body.ui2 #lsb button{font-size:12px!important;padding:5px 10px!important}
   body.ui2 #lsb>div>div:first-child{padding:11px 12px!important}
-  #u2-nav{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(56px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:#091520;border-top:1px solid #1a3348;z-index:6100}
-  #u2-nav button{flex:1;background:none;border:0;color:#8aa8c0;font-size:12px;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+  #u2-nav{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(var(--N) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:#091520;border-top:1px solid #1a3348;z-index:6100}
+  #u2-nav button{flex:1 1 auto;min-width:0;padding:0 3px;white-space:nowrap;background:none;border:0;color:#8aa8c0;font-size:12px;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
   #u2-nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   #u2-nav button.on{color:#7ee8a8}
   body.u2-picked #bl-legends{bottom:62px!important}
-  #u2-pick.on{display:flex;position:fixed;left:8px;bottom:calc(66px + env(safe-area-inset-bottom));z-index:1200;align-items:center;gap:10px;background:#0d2a44;border:1px solid #3a8acc;color:#e6f4ff;border-radius:20px;padding:9px 18px;font-size:15px;font-family:inherit;box-shadow:0 4px 16px rgba(0,0,0,.5);white-space:nowrap}
+  #u2-pick.on{display:flex;position:fixed;left:8px;bottom:calc(var(--N) + 10px + env(safe-area-inset-bottom));z-index:1200;align-items:center;gap:10px;background:#0d2a44;border:1px solid #3a8acc;color:#e6f4ff;border-radius:20px;padding:9px 18px;font-size:15px;font-family:inherit;box-shadow:0 4px 16px rgba(0,0,0,.5);white-space:nowrap}
   body[class*="u2s-"] #u2-pick{display:none}
   :root{--panel:rgba(7,20,33,.985)}
   .pn{backdrop-filter:none;-webkit-backdrop-filter:none}
   body.ui2 #main{position:relative}
-  .u2-a .seg{flex-wrap:wrap;border:0;overflow:visible}.u2-a .seg>.b{border:1px solid var(--bd)!important;border-radius:6px!important}
-  body.ui2 #u2-pick.on{bottom:calc(66px + env(safe-area-inset-bottom) + var(--D))}
+  .u2-a .seg{flex:1 1 100%;min-width:0;flex-wrap:wrap;border:0;overflow:visible}.u2-a .seg>.b{border:1px solid var(--bd)!important;border-radius:6px!important}
+  body.ui2 #u2-pick.on{bottom:calc(var(--N) + 10px + env(safe-area-inset-bottom) + var(--D))}
   body.ui2 #dock{left:8px;right:8px;bottom:8px}
   #u2-v3{position:absolute;z-index:1100;right:52px;top:109px;background:var(--panel)}
   #v3-ctl{right:8px;top:156px}
   #u2-nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   body.ui2.st-on #bl-legends,body.ui2.st-on #map-panel-body,body.ui2.imp-on #bl-legends,body.ui2.imp-on #map-panel-body{bottom:calc(var(--D) + 12px)!important}
+  body.ui2 #cwc,body.ui2 #st-sec{max-width:calc(100vw - 16px)}
+}
+@media (max-width:350px){body.ui2 #time-nav select{padding:5px 0!important;letter-spacing:-.05em}#u2-nav button{font-size:11px}}
+/* 手機橫放：高度很少，標題列收掉，時間與選單排成一列 */
+@media (max-width:1000px) and (max-height:520px){
+  :root{--N:40px;--HD:0px}
+  body.ui2 #hdr{display:none!important}
+  body.ui2 #time-nav{flex-wrap:nowrap;top:6px!important;padding:4px 6px!important}body.ui2 #time-nav::before{display:none}body.ui2 #time-nav select{flex:0 1 7.5em;padding:3px 2px!important}body.ui2 #time-nav .b{padding:4px 12px!important}
+  body.ui2 .leaflet-top{top:52px}#u2-v3{top:62px}body.ui2 #compass-wrap{top:60px!important}#v3-ctl{top:108px}
+  #u2-nav button{flex-direction:row;gap:6px}#u2-nav svg{width:17px;height:17px}
+  body.ui2 #colorbar{zoom:.78}
+  body.ui2.u2s-ctrl #ctrl{max-height:calc(100dvh - var(--N))}
 }`;
   document.head.appendChild(css);
   document.body.classList.add('ui2');
 
   const ctrl = $('ctrl'), hdr = $('hdr'), main = $('main');
+  //  面板擋到地圖時可以抓著標題拖走（滑鼠、觸控都可以）；留一截在畫面裡才抓得回來；連按兩下回到原位
+  window.dragPanel = (e, h)=>{
+    if(!h || h._d) return; h._d = true; h.title = '拖曳可以移動，連按兩下回到原位'; let s = null; const home = ()=>{ ['left', 'top', 'right', 'bottom', 'transform'].forEach(k=>e.style[k] = ''); e.classList.remove('dragged'); };
+    const put = (x, y)=>{ const p = e.offsetParent && getComputedStyle(e).position !== 'fixed' ? e.offsetParent.getBoundingClientRect() : {left:0, top:0}, w = e.offsetWidth, nav = phone ? 60 : 8; x = Math.max(70 - w, Math.min(innerWidth - 70, x)); y = Math.max(4, Math.min(innerHeight - nav - 36, y)); Object.assign(e.style, {left:x - p.left + 'px', top:y - p.top + 'px', right:'auto', bottom:'auto', transform:'none'}); };
+    h.addEventListener('pointerdown', v=>{ if(v.button) return; const r = e.getBoundingClientRect(); s = [v.clientX - r.left, v.clientY - r.top]; h.setPointerCapture(v.pointerId); e.classList.add('dragged'); v.preventDefault(); });
+    h.addEventListener('pointermove', v=>{ if(s) put(v.clientX - s[0], v.clientY - s[1]); }); const up = ()=>{ s = null; }; h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up); h.addEventListener('dblclick', home);
+  };
   const I = {map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>', ctrl:'<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>', lsb:'<path d="M12 4 2.500 20h19L12 4z"/><path d="M12 10v4M12 17v.5"/>', sb:'<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>', ask:'<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
     short:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>', imp:'<path d="M4 20V9l5-4 5 4v11"/><path d="M14 20v-8h6v8M2.500 20h19"/><path d="M8 12h2M8 15.500h2"/>', ty:'<circle cx="12" cy="12" r="2.600"/><path d="M12 5.500a6.500 6.500 0 0 1 6.500 6.500c0 4-3 7-7.500 7.500M12 18.500A6.500 6.500 0 0 1 5.500 12c0-4 3-7 7.500-7.500"/>', haz:'<path d="M3 17c2 0 2-1.500 4.500-1.500S10 17 12 17s2-1.500 4.500-1.500S19 17 21 17M3 21c2 0 2-1.500 4.500-1.500S10 21 12 21s2-1.500 4.500-1.500S19 21 21 21"/><path d="m5 12 5-7 4 5 2-2 3 4"/>', fac:'<path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6"/>', road:'<path d="M8 3 4 21M16 3l4 18M12 4v3M12 10.500v3M12 17v3"/>', base:'<path d="M4 6h16v12H4z"/><path d="m4 15 4-4 4 4 3-3 5 5"/>'};
   const svg = k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
   const dock = el('div'); dock.id = 'dock'; main.appendChild(dock);
   //  面板的寬度與下方時間列的高度，讓圖例、控制鈕與「縮放到這個範圍」都避開
-  function inset(){ const s = document.body.style, c = document.body.classList; if(!phone){ s.setProperty('--L', c.contains('no-lsb') ? '82px' : '324px'); s.setProperty('--R', c.contains('no-sb') ? '0px' : '346px'); } s.setProperty('--D', dock.offsetHeight + (dock.offsetHeight ? 10 : 0) + 'px'); }
+  function inset(){ const s = document.body.style, c = document.body.classList; if(!phone){ s.setProperty('--L', c.contains('no-lsb') ? '82px' : '340px'); s.setProperty('--R', c.contains('no-sb') ? '0px' : '346px'); } s.setProperty('--D', dock.offsetHeight + (dock.offsetHeight ? 10 : 0) + 'px'); }
   new ResizeObserver(inset).observe(dock);
   //  下拉：沿用既有的選單機制（點外面自動收起、一次只開一個）
   function drop(id, label, nodes, wrap){
@@ -226,7 +253,7 @@ body.imp-near #colorbar{display:none!important}
 
   // ── 工具 ──
   const bSrc = el('button', 'b', '資料來源'); bSrc.id = 'bSrc';                                    // 點了才載入 sources.js
-  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20261230y', onload:go})); };
+  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20261231a', onload:go})); };
   const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), bSrc, btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv')]);
 
   // ── 看什麼：指標（累積雨量、ETR2%…）與疊加的圖層 ──
@@ -337,5 +364,10 @@ body.imp-near #colorbar{display:none!important}
   const pick = el('button'); pick.id = 'u2-pick'; pick.onclick = ()=>open('sb'); document.body.appendChild(pick);
   new MutationObserver(()=>{ const t = $('iTitle').textContent.trim(), on = typeof selected !== 'undefined' && !!selected; pick.classList.toggle('on', on); document.body.classList.toggle('u2-picked', on); pick.textContent = `${t}　看詳情 ›`; }).observe($('iTitle'), {childList:true, characterData:true, subtree:true});
 
-  setTimeout(()=>{ try{ _afterMapResize(); const s = map.options.zoomSnap; map.options.zoomSnap = phone ? s : .1; map.fitBounds([[21.85, 119.95], [25.35, 122.05]], phone ? {animate:false} : {padding:[6, 6]}); map.options.zoomSnap = s; }catch(e){} }, 350);      // 開場讓本島剛好填滿面板之間的空間
+  //  開場與「回到臺灣本島」：本島剛好填滿面板之間的空間。手機上方有時間列，不避開的話整個北部都被蓋住
+  window._fitHome = anim=>{ const s = map.options.zoomSnap, B = [[21.85, 119.95], [25.35, 122.05]]; map.options.zoomSnap = .1;
+    if(phone){ const m = map.getContainer().getBoundingClientRect(), n = $('time-nav').getBoundingClientRect(), t = n.height ? Math.max(0, n.bottom - m.top) : 0; map.fitBounds(B, {animate:!!anim, paddingTopLeft:[6, t + (innerHeight > innerWidth ? 46 : 8)], paddingBottomRight:[6, 26 + (parseFloat(getComputedStyle(document.body).getPropertyValue('--D')) || 0)]}); }
+    else map.fitBounds([[21.6, 119.95], B[1]], {padding:[6, 6]}); map.options.zoomSnap = s; };      // 電腦版南端多留一點給風級圖例
+  const first = ()=>{ try{ _afterMapResize(); _fitHome(false); }catch(e){} }; setTimeout(first, 350);
+  if(phone) matchMedia('(orientation:portrait)').addEventListener('change', ()=>setTimeout(first, 400));      // 轉向之後重新對好
 })();

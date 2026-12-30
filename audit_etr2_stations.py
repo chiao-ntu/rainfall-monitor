@@ -149,4 +149,9 @@ def main():
 
 
 if __name__ == '__main__':
+    try:
+        import git_latest
+        git_latest.latest()
+    except ImportError:
+        pass
     main()

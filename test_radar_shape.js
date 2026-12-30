@@ -1,0 +1,18 @@
+// 已經下的雨：雷達決定形狀、測站決定量（stn_rain.js 的 shaped；後端 radar_day.py）。用假的對流雨檢查畫出來的雨區是不是更接近真的
+const fs = require('fs'), vm = require('vm'), zlib = require('zlib'); let ok = 0, n = 0; const chk = (t, a)=>{ n++; if(a) ok++; console.log(a ? '✔' : '✘', t); };
+let sd = 7; const rnd = ()=>(sd = (sd * 16807) % 2147483647) / 2147483647, C = [...Array(14)].map(()=>[120.4 + rnd() * 1.4, 22.6 + rnd() * 2.4, 40 + rnd() * 120, 3 + rnd() * 4]);
+const truth = (lo, la)=>C.reduce((a, [x, y, h, s])=>a + h * Math.exp(-(((lo - x) * 101.9) ** 2 + ((la - y) * 110.8) ** 2) / (2 * s * s)), 0), bias = (lo, la)=>.55 + .3 * Math.sin((lo - 120) * 2) * Math.cos((la - 23) * 1.5);
+const S = [], N = 900; for(let i = 0; i < N; i++) S.push([120.3 + rnd() * 1.6, 22.5 + rnd() * 2.6, i % 60]);
+const TW = [...Array(60)].map((_, i)=>({county:'縣', township:'鄉' + i, lat:0, lng:0, daily_rain:[0, 0]})), o = new Uint16Array(N * 16), r = new Uint8Array(N * 16).fill(200); S.forEach((s, i)=>{ const v = Math.round(truth(s[0], s[1]) * 2); o[i] = v; o[N + i] = v; for(const d of [0, 1]) TW[s[2]].daily_rain[d] = Math.max(TW[s[2]].daily_rain[d], v / 2); });
+const z = a=>zlib.deflateSync(Buffer.from(a.buffer)).toString('base64'), X = {console, Math, Map, Set, Number, Array, Float32Array, Uint8Array, Uint16Array, Uint32Array, Int32Array, Float64Array, Blob, Response, DecompressionStream, atob, isFinite, isNaN, Promise, Date, Object, TOWNSHIPS:TW, mode:'rain', winKey:'past1', _hourIdx:null, segFrom:-4, segTo:-1, forecastModel:'ecmwf', MODEL_FIELD:{}, SEG_EPOCH:()=>new Date(), getQpfArr:()=>Array(64).fill(0), _nowSeg:()=>2, key_is_today_window:()=>X.winKey === 'today', _mercY:la=>Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)), location:{hostname:'localhost', pathname:'/'}, getAccum:t=>({totalRain:t.daily_rain[X.winKey === 'today' ? 0 : 1]})}; X.window = X; vm.createContext(X); vm.runInContext(fs.readFileSync(__dirname + '/stn_rain.js', 'utf8'), X);
+(async()=>{
+  await X.StnRain.setData({townships:TW, stn:{date:'2026-12-30', s:S, o:z(o), r:z(r)}}); const B = [[21.7, 119.2], [25.45, 122.05]], Q = {x0:119.20625, y0:21.80625, s:.025, nx:117, ny:147, d:{20261229:{n:24, cv:[5, 3, 800]}, 20261230:{n:14}}, use:true, g:{}}, grid = f=>Float32Array.from({length:Q.nx * Q.ny}, (_, k)=>f(Q.x0 + (k % Q.nx) * Q.s, Q.y0 + Math.floor(k / Q.nx) * Q.s));
+  const err = G=>{ let a = 0, c = 0; const m = X._mercY, m0 = m(21.7), m1 = m(25.45); for(let y = 0; y < 192; y++){ const la = (Math.atan(Math.exp(m1 - y / 192 * (m1 - m0))) * 2 - Math.PI / 2) * 180 / Math.PI; for(let x = 0; x < 144; x++){ const lo = 119.2 + x / 144 * 2.85; if(lo < 120.35 || lo > 121.85 || la < 22.55 || la > 25.05) continue; const t = truth(lo, la); if(t < 1 && G[y * 144 + x] < 1) continue; a += Math.abs(G[y * 144 + x] - t); c++; } } return a / c; };
+  X.StnRain._radar({...Q, g:{}}); const g0 = X.StnRain.raster(144, 192, B), e0 = err(g0);
+  X.StnRain._radar({...Q, g:{20261229:grid((a, b)=>truth(a, b) * bias(a, b)), 20261230:grid((a, b)=>truth(a, b) * bias(a, b))}}); const g1 = X.StnRain.raster(144, 192, B), e1 = err(g1);
+  chk(`雨區更接近真的：平均誤差 ${e0.toFixed(2)} → ${e1.toFixed(2)} 毫米`, e1 < e0 * .8);
+  const mx = Math.max(...TW.map(t=>t.daily_rain[1])); chk('圖上最大值仍等於表上的數字', Math.abs(Math.max(...g1) - mx) < .5); chk('沒有負值', g1.every(v=>v >= 0));
+  X.winKey = 'today'; X.segFrom = 0; X.segTo = 3; const t1 = X.StnRain.raster(144, 192, B); chk('今天已經下的部分也套用', err(t1) < e0 * .8);
+  X.winKey = 'day2'; X.segFrom = 4; X.segTo = 7; const f1 = X.StnRain.raster(144, 192, B); X.StnRain._radar({...Q, g:{}}); const f0 = X.StnRain.raster(144, 192, B); chk('預報不受影響', f0.every((v, i)=>v === f1[i]));
+  console.log(`${ok}/${n} 通過`); process.exit(ok === n ? 0 : 1);
+})().catch(e=>{ console.log('✘', e.stack); process.exit(1); });

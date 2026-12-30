@@ -7,6 +7,7 @@ var AskFormosa = (function(){
   const TOPIC = [['d3', /3\s*[DdＤ]|３Ｄ|立體|[幾多]少?棟|棟數/], ['cap', /撐[得不]住|整備量能|量能|後送|低於標準|替代道路|(收容所|收容|物資|存糧|糧食|食物).{0,5}(夠不夠|夠嗎|足夠|不夠|不足|夠用|收得下)|(夠不夠|不夠).{0,4}(收容|住)|哪(一)?項.{0,4}(問題|不足|不夠)|維生設施/], ['how', /(機率|級別|等級|順序|一成|[四七]成).{0,14}(怎麼|標準|依據|評估|意思|定義|[訂算])|(怎麼|如何).{0,4}(評估|判斷|[算訂分排]).{0,10}(機率|落石|坍方|級|路段|順序)/], ['care', /長照|護理之家|安養|養護|老人|身障|身心障礙|教養院|育幼|兒少|社福/], ['iso', /孤島|聯外|對外道路|出得去|出不去|路.{0,4}(中斷|會斷|斷掉)|部落/], ['hosp', /醫院|急診|就醫/], ['heli', /直升機|起降/],
     ['shelter', /收容|避難(?!小屋)|躲|安置/], ['road', /封路|道路|公路|省道|縣道|路況|坍方|落石|搶通|通行|[哪那這山](條|些|段)?路(?!徑)|路(?!徑).{0,3}(封|走|過得|能開|注意|小心|留意|危險|出事)|(的|條|段)路$|臺\d+(臨\d+)?[甲乙丙丁]?線/],
     ['flood', /淹水|積水|淹[多到大]|[會水]淹|淹得|淹掉|退水|水退|正在淹|哪裡.{0,3}淹/], ['res', /發電機|抽水機|衛星電話|挖土機|怪手|沙包|砂包|淨水設備|機具|救災資源/], ['supply', /物資|超商|便利商店|超市|量販|賣場|五金|糧食|存糧|泡麵|補給|幾天份|人份|存量|買(得到|東西|水|吃)/], ['life', /台電|臺電|停電|供電|電力公司|自來水|停水|瓦斯|天然氣|停氣|電信|通訊|訊號|基地[台臺]|服務(據點|所)/], ['margin', /餘裕|餘量|達標|(離|距|差).{0,8}(警戒|達標)|警戒.{0,6}(還差|差多少|差幾|多久|多遠|距離)|(快|接近|逼近|多久|何時|什麼時候).{0,8}警戒|(還|再)(能|可以|要|會)?再?(下|累積)多少.{0,8}(警戒|才)/], ['risk', /風險|危險|脆弱|優先|哪些村|哪個村|保全/], ['alert', /土石流|警戒|崩塌|ETR|坡地|疏散|撤離|大崩/i], ['ty', /颱風|熱帶性低氣壓/],
+    ['start', /(什麼時候|何時|幾點|多晚|多早)[^停]{0,6}(下|降|有)[^停]{0,3}雨|雨[^停天日]{0,6}(什麼時候|何時|幾點)[^停]{0,4}(來|開始|到|下)|幾點[^停]{0,4}(開始下|會下)/],
     ['now3', /(未來|接下來|往後|這)[^天日週周]{0,3}([一二兩三幾1-3])個?(小時|鐘頭)|等一下|等下|待會|短時|水氣|剖面|(雨|下)[^天日]{0,4}(什麼時候|何時|多久|幾點).{0,3}停|快(要)?下雨/], ['warn', /特報|警報/], ['wave', /浪/], ['temp', /氣溫|溫度|幾度|冷|熱(?!帶)/], ['wind', /風(?!險)/], ['obs', /(現在|目前|剛|已經|今天到現在|觀測|實測|累積到).*雨|雨.*(排行|最大|最多|哪裡大)|哪裡.*雨/], ['rain', /雨|天氣|毫米|mm/i]];
   const CN = {一:1, 二:2, 兩:2, 三:3, 四:4, 五:5, 六:6, 七:7, 八:8, 九:9, 十:10};
   const short = t=>t.length > 2 ? t.slice(0, -1) : t;
@@ -394,6 +395,17 @@ var AskFormosa = (function(){
   const DIRECT = /避難包|防災包|停班|停課|颱風假|山鳴|112|前兆|徵兆|降雨機率/;
   function knowText(K, q, free){ if(!K || !(free || DEF.test(q) || DIRECT.test(q))) return null; const r = K.k.find(x=>new RegExp(x[1], 'i').test(q)); return r ? {text:`${r[2]}\n出處：${r[3]}`, link:['看官方說明', r[4]]} : null; }
 
+  // ── 幾點開始下：氣象署鄉鎮預報逐 3 小時降雨機率 ──
+  function startText(b, p, w, ms){
+    const K = Object.keys(b.t).filter(k=>!p || k.startsWith(name(p)) && (!p.t || k === name(p))), S = K.map(k=>b.t[k][11] || []).filter(x=>x.length); if(!S.length) return '現在拿不到逐 3 小時的降雨機率，晚點再問我一次。';
+    if(!p) return '你要看哪裡的？跟我說縣市或鄉鎮市區就好。';
+    const n = Math.max(...S.map(x=>x.length)), now = Math.max(0, Math.floor((ms + 288e5 - Date.parse(b.base)) / 108e5)), V = [...Array(n)].map((_, i)=>{ const q = S.map(x=>x[i]).filter(x=>x != null).sort((x, y)=>x - y); return q.length ? q[q.length >> 1] : null; });
+    const at = i=>`${fmtDay(b.base, Math.floor(i / 8))}${String(i % 8 * 3).padStart(2, '0')} 時`, a = Math.max(now, w.a > w.off ? w.a * 8 : 0), z = w.a > w.off ? Math.min(n, (w.b + 1) * 8) : n, who = p.t ? nick(p) : `${nick(p)}多數鄉鎮市區`;
+    if(a >= n) return '逐 3 小時的預報只到三天左右，再後面還看不到幾點。'; if(V[a] >= 50 && a === now){ let e = a; while(e < n && V[e] >= 50) e++; return `${who}現在降雨機率就有 ${V[a]}%${e < n ? `，到 ${at(e)}降到 ${V[e]}%` : '，而且這幾天都偏高'}。\n這是氣象署逐 3 小時的降雨機率。`; }
+    for(let i = a; i < z; i++) if(V[i] >= 50 && (i === a || V[i - 1] < 50)){ let e = i; while(e < n && V[e] >= 50) e++; return `${who}大概 ${at(i)}開始，降雨機率${i ? `從 ${V[i - 1]}% ` : ''}升到 ${V[i]}%${e < n ? `，${at(e)}以後降到 ${V[e]}%` : ''}。\n這是氣象署逐 3 小時的降雨機率，前後差個幾小時都有可能。`; }
+    const m = Math.max(...V.slice(a, z).map(x=>x || 0)); return `${who}${w.a > w.off ? '那段時間' : '這幾天'}降雨機率最高 ${m}%，沒有哪個時段明顯會下。`;
+  }
+
   // ── 要不要帶傘、適不適合出門：把雨、降雨機率、風、浪、警戒合起來講，最後怎麼決定還是看你 ──
   const GO = /帶傘|帶雨(具|衣)|雨具|(適合|可以|能|要|好).{0,9}(出門|出遊|出去玩|去玩|郊遊|爬山|登山|健行|露營|溯溪|戲水|玩水|泡溫泉|釣魚|海邊|衝浪|騎車|上山|洗車|晒衣服|曬衣服|晒棉被|曬棉被|烤肉|野餐)/, HILL = /爬山|登山|健行|露營|溯溪|戲水|玩水|上山|溫泉/, SEA = /釣魚|海邊|衝浪|戲水/;
   function goText(b, p, w, q){
@@ -482,6 +494,7 @@ var AskFormosa = (function(){
     else if(topic === 'road') text = roadText(b, p, q, ((await load('formosa_now.json').catch(()=>null)) || {}).road, ms, await load('ask/road_seg.json').catch(()=>null));
     else if(topic === 'cap') text = capText(await load('ask/capacity.json').catch(()=>null), await load('formosa_now.json').catch(()=>null), p, q);
     else if(topic === 'how') text = howText(await load('ask/road_seg.json').catch(()=>null));
+    else if(topic === 'start') text = startText(b, p, w, ms);
     else if(topic === 'now3') text = nowText(await load(LIVE).catch(()=>null), p, q, ms);
     else if(topic === 'd3') text = d3Text(await load('bld/town.json').catch(()=>null), p);
     else if(topic === 'flood'){ const nw = floodNow(await load(LIVE).catch(()=>null), p), only = /退|正在|現在|目前|即時|哪裡.{0,3}淹|積水/.test(q) && !/潛勢|會不會|會淹|毫米/.test(q) && nw; text = only ? nw : [nw, floodText(await load('ask/flood.json').catch(()=>null), ((await load('formosa_now.json').catch(()=>null)) || {}).flood, p)].filter(Boolean).join('\n\n'); }
@@ -493,7 +506,7 @@ var AskFormosa = (function(){
     else if(topic === 'warn') text = warnText(b, p && p.c);
     else if(topic === 'ty') text = tyText(b);
     else { text = obsText(b, p); chart = p && p.t ? 'hyeto' : /毫米/.test(text) ? 'countyObs' : null; }
-    const T = ['go', 'rain', 'all', 'alert', 'margin', 'risk', 'warn', 'ty', 'obs', 'wind', 'temp', 'wave'].includes(topic) ? `\n${stamp(b)}` : '';
+    const T = ['go', 'rain', 'start', 'all', 'alert', 'margin', 'risk', 'warn', 'ty', 'obs', 'wind', 'temp', 'wave'].includes(topic) ? `\n${stamp(b)}` : '';
     return {text:text + T, more:[], place:p || undefined, topic, chart, win:topic === 'all' ? [w.off, w.off + 2] : [w.a, w.b]};
   }
   //  給自由聊天服務參考的現況摘要：讓它講到數字時，只能用這裡面的

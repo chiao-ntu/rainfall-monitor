@@ -103,6 +103,9 @@ const L = (c, t)=>({c, t});
   ok((await Q2('南澳土石流警戒')).topic === 'alert' && (await Q2('南澳今天會下多少雨')).topic === 'rain', '原本的問法不受影響');
   r = await Q2('南澳風大嗎'); ok(r.text.includes('12/29（二）　最大 7 級'), r.text);
   r = await Q('南澳浪高'); ok(!r.text.includes('不靠海'), '摘要還是舊格式時，不可以說成不靠海：' + r.text);
+  // 幾點開始下：氣象署逐 3 小時降雨機率（跨午夜的雨要說得出是前一天晚上還是凌晨）
+  { const PP = [...Array(8).fill(10), 10, 10, 10, 10, 10, 10, 20, 80, 80, 80, 70, 20, 20, 20, 20, 20]; for(const [q, w] of [['南澳什麼時候會下雨', '12/27（日）21 時開始，降雨機率從 20% 升到 80%，12/28（一）09 時以後降到 20%'], ['南澳明天幾點開始下雨', '12/27（日）21 時'], ['南澳幾點會下', '21 時']]){ const g = await A.ask(q, async f=>{ const x = await load(f); if(f === 'archive/brief.json') x.t[k][11] = PP; return x; }, null, '2026-12-26T13:30'); ok(g.topic === 'start' && g.text.includes(w), q + ' → ' + g.text); }
+    T[k].length = 11; const g = await A.ask('南澳什麼時候會下雨', load, null, '2026-12-26T13:30'); ok(g.text.includes('拿不到'), '舊摘要沒有逐 3 小時資料要直說：' + g.text); ok((await Q('南澳雨什麼時候停')).topic === 'now3', '問什麼時候停仍走短時'); }
   // 設施與孤島
   r = await Q2('南澳長照'); ok(r.text.includes('2 處，其中 1 處在坡地災害影響範圍內') && r.text.indexOf('乙長照') < r.text.indexOf('丙長照'), '影響範圍內的先列：' + r.text);
   r = await Q2('南澳聯外道路'); ok(r.text.includes('315 戶') && r.text.includes('至少要經過 1 處坡災影響範圍（花縣DF024）'), r.text);

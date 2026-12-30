@@ -42,6 +42,13 @@ hook = os.path.join(R, 'hooks', 'pre-receive'); open(hook, 'w').write(f'#!/bin/b
 q = sh('bash git_push.sh "搶先"', C); ok(q.returncode == 0 and '第 3 次' in q.stdout and show('data.json') == '{"v":3}', '連續兩次被搶先，第三次存回')
 q = sh('bash git_push.sh "沒變"', C); ok(q.returncode == 0 and '無變更' in q.stdout, '沒有變更就不存')
 open(hook, 'w').write('#!/bin/bash\nexit 1\n'); put(C, 'rain.json', '9'); sh('git add rain.json', C); q = sh('bash git_push.sh "一直失敗"', C); ok(q.returncode == 1 and '連續 6 次' in q.stdout, '真的存不回去時回報失敗，不會假裝成功')
-for f in ('update_rainfall', 'update_qpesums', 'probe_latency', 'fetch_opendata', 'audit_etr2'):
-    s = open(os.path.join(H, '.github', 'workflows', f + '.yml'), encoding='utf-8').read(); ok('bash git_push.sh' in s and 'ref: ${{ github.ref_name }}' in s and 'pull --rebase' not in s, f'{f}：開跑拿最新版，用同一支存回')
+# 排隊後開跑：程式自己換成最新版（git_latest.py，不必改 .github）
+L = os.path.join(T, 'late'); sh(f'git clone -q --depth 1 file://{R} {L}', T); open(hook, 'w').write('#!/bin/bash\nexit 0\n')
+sh('git reset -q --hard origin/main', C); put(C, 'data.json', '{"v":9}'); sh('git add -A; git commit -qm newer; git push -q origin main', C)
+shutil.copy(os.path.join(H, 'git_latest.py'), L); put(L, 'job.py', "import json, git_latest\ngit_latest.latest()\nprint('RUN', json.load(open('data.json'))['v'])\n")
+q = sh(f'{sys.executable} job.py', L, {'GITHUB_ACTIONS': 'true'}); ok(q.stdout.count('RUN') == 1 and 'RUN 9' in q.stdout, '排隊時別人存了新版：開跑先換成最新版，而且只重新開始一次')
+q = sh(f'{sys.executable} job.py', L); ok('RUN 9' in q.stdout and '改用最新版' not in q.stdout, '自己電腦上執行不會動到檔案')
+put(L, 'data.json', '{"v":10}'); q = sh('git add data.json; git commit -qm 10; git pull -q --rebase --autostash; git push -q origin HEAD:main', L); ok(q.returncode == 0 and show('data.json') == '{"v":10}', '換成最新版之後，原本的存回步驟就不會衝突')
+for f in ('fetch_rainfall.py', 'fetch_qpesums_hourly.py', 'probe_api_latency.py', 'fetch_opendata.py', 'audit_etr2_stations.py'):
+    s = open(os.path.join(H, f), encoding='utf-8').read(); ok('git_latest.latest()' in s[s.index("__name__"):] , f'{f} 開跑時先換成最新版')
 shutil.rmtree(T); print('全部通過' if not bad else f'{bad} 項失敗'); sys.exit(1 if bad else 0)
