@@ -186,7 +186,7 @@ body.imp-near #colorbar{display:none!important}
 
   const ctrl = $('ctrl'), hdr = $('hdr'), main = $('main');
   const I = {map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>', ctrl:'<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>', lsb:'<path d="M12 4 2.500 20h19L12 4z"/><path d="M12 10v4M12 17v.5"/>', sb:'<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>', ask:'<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
-    vap:'<path d="M9.500 4c3 3.700 4.500 6 4.500 8.200a4.500 4.500 0 0 1-9 0C5 10 6.500 7.700 9.500 4z"/><path d="M16 8.500h4.500M17 12.500h3.500M15 16.500h5.500M18.800 6.800l1.700 1.700-1.700 1.700"/>', short:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>', imp:'<path d="M4 20V9l5-4 5 4v11"/><path d="M14 20v-8h6v8M2.500 20h19"/><path d="M8 12h2M8 15.500h2"/>', ty:'<circle cx="12" cy="12" r="2.600"/><path d="M12 5.500a6.500 6.500 0 0 1 6.500 6.500c0 4-3 7-7.500 7.500M12 18.500A6.500 6.500 0 0 1 5.500 12c0-4 3-7 7.500-7.500"/>', haz:'<path d="M3 17c2 0 2-1.500 4.500-1.500S10 17 12 17s2-1.500 4.500-1.500S19 17 21 17M3 21c2 0 2-1.500 4.500-1.500S10 21 12 21s2-1.500 4.500-1.500S19 21 21 21"/><path d="m5 12 5-7 4 5 2-2 3 4"/>', fac:'<path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6"/>', road:'<path d="M8 3 4 21M16 3l4 18M12 4v3M12 10.500v3M12 17v3"/>', base:'<path d="M4 6h16v12H4z"/><path d="m4 15 4-4 4 4 3-3 5 5"/>'};
+    short:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>', imp:'<path d="M4 20V9l5-4 5 4v11"/><path d="M14 20v-8h6v8M2.500 20h19"/><path d="M8 12h2M8 15.500h2"/>', ty:'<circle cx="12" cy="12" r="2.600"/><path d="M12 5.500a6.500 6.500 0 0 1 6.500 6.500c0 4-3 7-7.500 7.500M12 18.500A6.500 6.500 0 0 1 5.500 12c0-4 3-7 7.500-7.500"/>', haz:'<path d="M3 17c2 0 2-1.500 4.500-1.500S10 17 12 17s2-1.500 4.500-1.500S19 17 21 17M3 21c2 0 2-1.500 4.500-1.500S10 21 12 21s2-1.500 4.500-1.500S19 21 21 21"/><path d="m5 12 5-7 4 5 2-2 3 4"/>', fac:'<path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6"/>', road:'<path d="M8 3 4 21M16 3l4 18M12 4v3M12 10.500v3M12 17v3"/>', base:'<path d="M4 6h16v12H4z"/><path d="m4 15 4-4 4 4 3-3 5 5"/>'};
   const svg = k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
   const dock = el('div'); dock.id = 'dock'; main.appendChild(dock);
   //  面板的寬度與下方時間列的高度，讓圖例、控制鈕與「縮放到這個範圍」都避開
@@ -225,7 +225,9 @@ body.imp-near #colorbar{display:none!important}
 
 
   // ── 工具 ──
-  const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv')]);
+  const bSrc = el('button', 'b', '資料來源'); bSrc.id = 'bSrc';                                    // 點了才載入 sources.js
+  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20261230y', onload:go})); };
+  const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), bSrc, btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv')]);
 
   // ── 看什麼：指標（累積雨量、ETR2%…）與疊加的圖層 ──
   const base = drop('u2BaseMenu', '底圖', ['bHimawari', 'himaBand', 'bTerrain', 'bWindField', 'bDarkSea', 'bTownName', 'bBlurRender'].map($));
@@ -233,7 +235,7 @@ body.imp-near #colorbar{display:none!important}
   const A = el('div', 'u2-row u2-a'), modes = el('div', 'bg seg'), lay = el('div', 'bg');
   ['bRain', 'bEtr', 'bRisk', 'bWarn', 'bWind', 'bWave', 'bTemp'].forEach(k=>$(k) && modes.appendChild($(k)));
   const lsb = el('button', 'b on', '警戒'); lsb.id = 'u2-lsb'; lsb.onclick = ()=>{ lsb.classList.toggle('on', !document.body.classList.toggle('no-lsb')); inset(); };
-  const LAY = [[lsb, 'lsb', '警戒'], [$('bShort'), 'short', '短時監測'], [$('bVapor'), 'vap', '水氣'], [$('bImpact'), 'imp', '影響建物'], [$('bAr6'), 'haz', '災害潛勢'], [typh, 'ty', '颱風'], [$('bFac'), 'fac', '公共設施'], [$('bTrans'), 'road', '交通'], [base, 'base', '底圖']];
+  const LAY = [[lsb, 'lsb', '警戒'], [$('bShort'), 'short', '短時監測'], [$('bImpact'), 'imp', '影響建物'], [$('bAr6'), 'haz', '災害潛勢'], [typh, 'ty', '颱風'], [$('bFac'), 'fac', '公共設施'], [$('bTrans'), 'road', '交通'], [base, 'base', '底圖']];
   const seg3 = el('span', 'seg'); seg3.id = 'u2-v3'; seg3.setAttribute('role', 'group'); seg3.setAttribute('aria-label', '檢視方式'); ['b2d', 'b3d'].forEach(k=>seg3.appendChild($(k)));
   const mwrap = el('div', 'u2-modes'); mwrap.appendChild(modes);
   if(phone){ LAY.slice(1).forEach(([b])=>b && lay.appendChild(b)); A.append($('countyPick'), modes, el('span', 'u2-sep'), lay); main.appendChild(seg3); }
@@ -247,6 +249,8 @@ body.imp-near #colorbar{display:none!important}
   const T = el('div', 'u2-row u2-time'), sec = (cls, name, ...n)=>{ const s = el('section', cls); s.append(el('b', '', name), ...n); return s; };
   const roll = n=>{ const d = el('div', 'u2-scroll'); d.appendChild(n); return d; };
   const b6 = drop('u2SegMenu', '6 小時段', [$('future6h-btns')]);
+  const cwBox = el('div', 'u2-wrap'), bCmp = el('button', 'b', '和氣象署對照'), bO = window.CwaWin ? drop('u2CwaMenu', '氣象署時段', [cwBox, bCmp], false) : null;      // 官方圖以 08–20、20–08 時發布，和整天（0–24 時）不同
+  if(bO){ bCmp.id = 'bCwaCmp'; bCmp.style.marginTop = '10px'; bCmp.onclick = ()=>{ hide(bO._menu); CwaWin.open(); }; CwaWin.bind(cwBox); }
   const past = roll($('past-btns')), day = roll($('day-btns'));
   day.style.flex = '1 1 0'; day.style.minWidth = 0; past.style.minWidth = 0;
   [past, day].forEach(d=>d.addEventListener('wheel', e=>{ if(d.scrollWidth > d.clientWidth && !e.deltaX){ d.scrollLeft += e.deltaY; e.preventDefault(); } }, {passive:false}));      // 放不下時，滑鼠滾輪可以左右捲
@@ -267,10 +271,10 @@ body.imp-near #colorbar{display:none!important}
   const bNote = phone ? null : drop('u2NoteMenu', '倍率與情境', [$('sys-note'), $('model-src-note')], false); if(bNote) mdl.appendChild(bNote);
 
   // ── 換上新的排列 ──
-  if(phone){ T.append(sec('u2-obs', '觀測', past), hr, sec('u2-fc', '預測', b6, day), cus); ctrl.prepend(A, T, wrap); lay.append(bLink, bTool); }
+  if(phone){ T.append(sec('u2-obs', '觀測', past), hr, sec('u2-fc', '預測', b6, ...(bO ? [bO] : []), day), cus); ctrl.prepend(A, T, wrap); lay.append(bLink, bTool); }
   else{
     const top = el('div', 'u2-row u2-top'), pl = el('button', '', '▶'), val = el('button'), fold = el('button', '', '▾'); pl.id = 'u2-play'; pl.setAttribute('aria-label', '播放'); val.id = 'u2-val'; val.title = '點選時段'; fold.id = 'u2-fold'; fold.setAttribute('aria-label', '收合時間列');
-    top.append(pl, hr, val, fold); T.append(sec('u2-obs', '觀測', past), sec('u2-fc', '預測', b6, day)); const last = el('div', 'u2-row'); cus.style.marginLeft = 'auto'; last.append(wrap, cus); wrap.style.minWidth = 0; ctrl.classList.add('pn'); ctrl.prepend(top, T, last); dock.appendChild(ctrl);
+    top.append(pl, hr, val, fold); T.append(sec('u2-obs', '觀測', past), sec('u2-fc', '預測', b6, ...(bO ? [bO] : []), day)); const last = el('div', 'u2-row'); cus.style.marginLeft = 'auto'; last.append(wrap, cus); wrap.style.minWidth = 0; ctrl.classList.add('pn'); ctrl.prepend(top, T, last); dock.appendChild(ctrl);
     //  ▶ 沿著目前的尺度（逐時、6 小時段、逐日）一格一格往後播
     let tm = 0; const stop = ()=>{ clearInterval(tm); tm = 0; pl.textContent = '▶'; pl.setAttribute('aria-label', '播放'); }; pl.onclick = ()=>{ if(tm) return stop(); pl.textContent = '❚❚'; pl.setAttribute('aria-label', '暫停'); tm = setInterval(()=>{ const a = $('time-nav-label').textContent; stepWin(1); setTimeout(()=>{ if($('time-nav-label').textContent === a) stop(); }, 60); }, 850); };
     val.onclick = e=>openTimePicker(e); const MN = {rain:'累積雨量', etr:'ETR2%', risk:'風險指標', warn:'警特報', wind:'風力預測', wave:'浪高', temp:'氣溫'};
@@ -281,7 +285,7 @@ body.imp-near #colorbar{display:none!important}
   if(!phone && window.innerWidth < 1280) lsb.onclick();                      // 螢幕較窄：警戒面板先收著，按左側「警戒」打開
   old.forEach(r=>{ if(r !== wrap && r.id !== 'cust-ctrl' && r.id !== 'custom-scale-editor') r.style.display = 'none'; });
   inset();
-  //  縮放到縣市、路段時避開面板；固定尺寸的截圖與動畫（animate:false）不受影響
+  //  縮放到縣市、路段時避開面板；固定尺寸的動畫（animate:false）不受影響
   if(!phone){ const fit = map.fitBounds; map.fitBounds = function(b, o){ o = o || {}; if(o.animate === false || o.paddingTopLeft) return fit.call(map, b, o); const s = getComputedStyle(document.body), v = k=>parseFloat(s.getPropertyValue(k)) || 0, p = (o.padding || [10, 10])[0]; return fit.call(map, b, {...o, padding:null, paddingTopLeft:[v('--L') + p, 64 + p], paddingBottomRight:[v('--R') + p, v('--D') + p]}); }; }
 
   // ── 目前的選擇要看得到：收進選單的項目，把選到的名稱寫在按鈕上 ──
@@ -289,6 +293,7 @@ body.imp-near #colorbar{display:none!important}
     MB.forEach(([name, nodes, b])=>{ const on = nodes.find(n=>n.classList.contains('on')); b.innerHTML = `${name}${on ? `　<b>${on.textContent.trim()}</b>` : ''} ▾`; b.classList.toggle('on', !!on); });
     const s = [...$('future6h-btns').children].find(n=>n.classList.contains('on'));
     b6.innerHTML = `6 小時段${s ? `　<b>${s.title || s.textContent}</b>` : ''} ▾`; b6.classList.toggle('on', !!s);
+    if(bO){ const c = CwaWin.cur(); bO.innerHTML = `氣象署時段${c != null ? `　<b>${CwaWin.name(c)}</b>` : ''} ▾`; bO.classList.toggle('on', c != null); }
     typh.classList.toggle('on', ['bTyphoon', 'bMty'].some(k=>$(k) && $(k).classList.contains('on')));
     base.classList.toggle('on', ['bHimawari', 'bTerrain', 'bWindField', 'bDarkSea', 'bTownName'].some(k=>$(k) && $(k).classList.contains('on')));
     wrap.classList.toggle('u2-off', wrap.style.display === 'none'); if(bNote) bNote.classList.toggle('on', !!bNote._menu.querySelector('.b.on'));

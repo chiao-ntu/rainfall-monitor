@@ -101,6 +101,45 @@ def _field(m):
     return FIELD.get(m, 'qpf_' + m)
 
 
+def cwa_mean(towns):
+    """融合用的氣象署雨量：鄉鎮面積平均。2026-12-30 起另存 qpf_cwa_m；更早的快照 qpf_cwa_q 本身就是平均。"""
+    return seg_array(towns, 'qpf_cwa_m' if any('qpf_cwa_m' in t for t in towns) else 'qpf_cwa_q')
+
+
+CWA_HI = {300: 300, 200: 300, 150: 200, 130: 150, 110: 130, 90: 110, 70: 90, 50: 70, 40: 50, 30: 40, 20: 30, 15: 20, 10: 15, 5: 10, 2: 5, 1: 2, .5: 1, 0: 0}
+
+
+def cwa_top(d, towns=None, nseg=64):
+    """校驗用的氣象署雨量：鄉鎮內雨最大的一成面積（和實測「鄉鎮內最大測站」同一個定義）。
+
+    新快照直接讀 qpf_cwa_q。舊快照只存了面積平均和各段色帶，用色帶還原：官方窗是 08–20、20–08，
+    完整落在窗內的那一段（12–18 時、00–06 時）的色帶就是那張圖的色帶。還原不了回 None，不拿平均值充數。"""
+    T = towns if towns is not None else d.get('townships') or []
+    if any('qpf_cwa_m' in t for t in T):
+        return seg_array(T, 'qpf_cwa_q', nseg)
+    W = [w for w in d.get('cwa_qpf_windows') or [] if not w.get('gap_fill')]
+    if not W or not any(t.get('qpf_cwa') for t in T):
+        return None
+    base = datetime.fromisoformat(str(d.get('base_time'))[:10] + 'T00:00:00')
+    band, out = seg_array(T, 'qpf_cwa', nseg), np.zeros((len(T), nseg))
+    hrs = np.zeros(nseg)
+    for w in W:
+        a = datetime.fromisoformat(w['start'][:19])
+        if a.hour not in (8, 20) or datetime.fromisoformat(w['end'][:19]) - a != timedelta(hours=12):
+            return None
+        h0 = int((a - base).total_seconds() // 3600)
+        k = (h0 + 4) // 6
+        if not 0 <= k < nseg:
+            continue
+        v = np.array([CWA_HI.get(round(float(x), 1), x) if np.isfinite(x) else np.nan for x in band[:, k]])
+        for h in range(h0, h0 + 12):
+            if 0 <= h < nseg * 6:
+                out[:, h // 6] += v / 12
+                hrs[h // 6] += 1
+    out[:, hrs < 4] = np.nan                         # 第一段只有 08 時以後才在窗內，少 2 小時仍算；其餘不完整的不算
+    return out
+
+
 def seg_array(towns, field, nseg=64):
     a = np.full((len(towns), nseg), np.nan)
     for i, t in enumerate(towns):
@@ -445,7 +484,7 @@ def _blend_input(data, zones, drop=None, echo=None, skip=()):
     segs = {m: seg_array(towns, _field(m)) for m in names if m not in BLOCK}
     segs = {m: a for m, a in segs.items() if np.isfinite(a).any()}
     v1 = (bl.get('v') or 0) < 2
-    r, q = blend_raw(segs, seg_array(towns, 'qpf_cwa_q'), Z, ab, bl.get('models'),
+    r, q = blend_raw(segs, cwa_mean(towns), Z, ab, bl.get('models'),
                      [1.0] * NLEAD if v1 else bl.get('pw') or BLEND_PW, drop, echo, skip,
                      (data.get('model_skill') or {}) if v1 else None)
     return r, q, Z, segs
@@ -986,7 +1025,7 @@ def finalize(data, zones, now, hourly=None, radar=None):
     seg = now.hour // 6
     mean, warn, day, segs, Z = tracks(data, zones, _near(dry, seg), echo, skip)
     out = _shares(data, segs, Z, skip)
-    hi, lo = spread(segs, seg_array(towns, 'qpf_cwa_q'), Z, out['members'], seg_array(towns, 'qpf_best'))
+    hi, lo = spread(segs, cwa_mean(towns), Z, out['members'], seg_array(towns, 'qpf_best'))
     hi, lo = rng_segs(mean, hi, lo, (data.get('blend_lead') or {}).get('rng'))      # 還沒有誤差紀錄時才用各模式的 25–75 百分位
     etr_range(towns, mean, seg, (data.get('blend_lead') or {}).get('etr'))
     L4 = {'qpf_blend': to_lists(mean), 'qpf_warn': to_lists(warn), 'qpf_hi': to_lists(hi), 'qpf_lo': to_lists(lo)}
@@ -1169,11 +1208,16 @@ class Snapshots:
         old = not d.get('om_v')                     # 舊快照：預報長度之後被補 0
         segs = {}
         for m in MODELS:
-            a = seg_array(T, _field(m))
+            a = cwa_top(d, T) if m == 'cwa' else seg_array(T, _field(m))      # 氣象署：校驗用鄉鎮內雨最大的一成
+            if a is None:
+                continue
             if old and m not in ('cwa', 'wrf'):
                 a = mask_zero_tail(a, m)
             if np.isfinite(a).any() and np.nansum(a) > 0:
                 segs[m] = a.astype('f4')
+        a = cwa_mean(T)                              # 融合用的另外放（replay 取用），不進校驗
+        if np.isfinite(a).any():
+            segs['cwam'] = a.astype('f4')
         b = seg_array([t if t.get('qpf_formosa') else {'qpf_formosa': t.get('qpf_blend')} for t in T], 'qpf_formosa')
         same = ((d.get('blend_lead') or {}).get('v') or 0) == BLEND_V      # 用目前算法播出的才直接採用，其餘重算
         ab = d.get('adaptive_blend') or {}
@@ -1325,8 +1369,8 @@ def _raw_daily(snap, issue, models):
     s = snap.get(issue)
     if s is None or not s['segs']:
         return None
-    segs = {m: a.astype(float) for m, a in s['segs'].items() if m != 'cwa'}
-    cwa = s['segs'].get('cwa')
+    segs = {m: a.astype(float) for m, a in s['segs'].items() if m not in ('cwa', 'cwam')}
+    cwa = s['segs'].get('cwam')
     return blend_raw(segs, None if cwa is None else cwa.astype(float), snap.Z, s['ab'], models, BLEND_PW)[0]
 
 
@@ -1381,6 +1425,44 @@ def replay(store, snap, issue, obs=None, segs=False):
     return a if segs else np.round(daily(a), 1)
 
 
+def redo_cwa(st, snap):
+    """氣象署的代表值改了定義（面積平均 → 鄉鎮內雨最大的一成）：過去每一天都用新定義重算一次，前後才能比。只做一次。"""
+    if st.idx.get('cwa') == 2 or not st.idx.get('wx'):
+        st.idx['cwa'] = 2
+        return 0
+    n = 0
+    for v in sorted(st.idx['wx']):
+        ob, day = snap.obs(v), st.month(v[:7])['days'].get(v)
+        if ob is None or day is None:
+            continue
+        rec = {}
+        for L in range(NSCORE):
+            s = snap.get(shift(v, -L))
+            a = s and s['segs'].get('cwa')
+            if a is None:
+                continue
+            a = daily(a.astype(float))
+            r = score_rows(a[:, L], ob, snap.main, snap.nb, snap.Z)
+            if r:
+                rec[str(L)] = r
+            for k, (a0, a1) in ACC.items():
+                os_ = [snap.obs(shift(v, -i)) for i in range(a1 - a0 + 1)] if a1 == L else [None]
+                if all(o is not None for o in os_):
+                    r = score_rows(a[:, a0:L + 1].sum(1), np.sum(os_, axis=0), snap.main, snap.nb, snap.Z, ACC_THR)
+                    if r:
+                        rec[k] = r
+        if rec:
+            day['cwa'] = rec
+            n += 1
+        else:
+            day.pop('cwa', None)
+        st.dirty.add(v[:7])
+        snap.trim(shift(v, -NSCORE - 3))
+    st.idx['cwa'] = 2
+    print(f"  氣象署的校驗改用鄉鎮內雨最大的一成：重算 {n} 天")
+    return 1
+
+
 def update(zones, now, verify_dir=VERIFY_DIR, map_dir=MAP_DIR, adaptive=None):
     """補算還沒算過的日子、寫檔，回傳 data.json 的 blend_lead。
 
@@ -1408,6 +1490,7 @@ def update(zones, now, verify_dir=VERIFY_DIR, map_dir=MAP_DIR, adaptive=None):
             rolled[i] = None if a is None else to_lists(a)
         return None if rolled[i] is None else np.array(rolled[i], float)
 
+    redo = redo_cwa(st, snap)
     v = max(snap.dates[0], shift(st.idx['through'], 1) if st.idx.get('through') else snap.dates[0])
     n_new = 0
     while v < today:
@@ -1430,7 +1513,7 @@ def update(zones, now, verify_dir=VERIFY_DIR, map_dir=MAP_DIR, adaptive=None):
             s = snap.get(i)
             if s is None:
                 continue
-            fc = {m: daily(a.astype(float)) for m, a in s['segs'].items()}
+            fc = {m: daily(a.astype(float)) for m, a in s['segs'].items() if m != 'cwam'}
             fc['formosa'] = formosa(i)
             for m, a in fc.items():
                 if a is None:
@@ -1451,6 +1534,8 @@ def update(zones, now, verify_dir=VERIFY_DIR, map_dir=MAP_DIR, adaptive=None):
         snap.trim(shift(v, -LEAD_WIN_DAYS - NSCORE - 1))
     if n_new:
         print(f"  分時距校驗：新增 {n_new} 天，累積到 {st.idx.get('through')}（共 {len(st.idx['wx'])} 天）")
+    if redo and not n_new:
+        st.save(now)
     if n_new or not cur or cur.get('v') != BLEND_V:
         cur = blend_params(st, snap, today, obs)
         save_train(verify_dir, snap.keys, *cur.pop('_train'))

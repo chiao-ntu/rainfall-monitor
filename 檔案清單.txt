@@ -1,17 +1,33 @@
-FORMOSA 更新包（2026-12-29 x）
-上傳方式：解壓縮後，把資料夾「裡面」的全部檔案與資料夾一次拖進 GitHub 儲存庫首頁 → Commit changes。.github 不用動。
-上傳後約 10 分鐘，排程會用新的色階重畫水氣圖；在那之前水氣會先顯示原本的顏色。
+FORMOSA 2026-12-30 更新（y 包）
 
-新增 flow.js　— 地面風場與水氣的流線（2D、3D 共用）：風改成白線，愈粗風愈強；水氣是流動的寬光帶與等值線
-修改 view3d.js　— 3D 流暢度：移動時不再重算底下的 2D 地圖、不向顯示卡回讀、水面與遠處建物減量、依電腦速度自動調整解析度
-修改 bld3d-worker.js　— 建物的牆依高度排序，遠處看不到的牆可以略過
-修改 vapor.py　— 水氣專用的青色連續色階；西北太平洋的流向資料加密到 0.5 度；換色階後立即重算
-修改 short.js　— 水氣通量重做、滑鼠位置的數值與方向、剖面同色系；看水氣時地面風場自動收起
-修改 impact.js　— 淹水深度全部用公尺，級距 0–0.3、0.3–0.5、0.5–1、1–2、2–3、3 公尺以上
-修改 index.html　— 接上以上功能；左側多一個「水氣」；風級換算補到 17 級（原本只到 12 級，「13 級以上」不會出現）
-修改 layout.js　— 左側「水氣」圖示；3D 時面板不做毛玻璃
-修改 ask.js、line/worker.js　— 對話裡的淹水深度改用公尺
-修改 capacity.py、bld_pack.py　— 說明文字改用公尺，計算不變
-修改 build_offline.py、verify_html.py、audit_frontend.py　— 離線版與檢查跟著更新
-新增 test_3d_speed.js　— 防止 3D 再變慢的測試
-修改 test_ask.js、test_layout.js、test_short_3d.js、test_vapor.py　— 測試更新
+上傳方式
+1. 解壓縮。
+2. 打開儲存庫首頁，按 Add file → Upload files。
+3. 把解壓後資料夾裡的「全部內容」（含 ask、chat、line 三個資料夾）整批拖進去，按 Commit changes。
+.github 資料夾不用動。上傳後等主排程跑完一次（約一小時內），氣象署時段與官方降雨機率就會補齊。
+
+新增
+cwa_field.py　— 讀官方 12 小時、6 小時雨量圖，雨量在前後半天怎麼分配以官方圖為準
+cwa_win.js　— 「氣象署時段」與「和氣象署對照」
+flood_sensor.py　— 淹水感測器：每 10 分鐘讀水深，判斷上升、退水、退完，並留存事件
+flood_live.js　— 地圖上的即時水深與退水
+sources.json　— 所有資料的來源登錄（機關、更新時間、原始連結）
+sources.js　— 工具 → 資料來源
+audit_sources.py　— 每次上傳自動檢查：有資料沒登錄來源就失敗
+build_roads_main.py　— 把官方道路中線轉成地圖用的檔案
+roads_main.geojson　— 國道、快速公路、省道（內政部國土測繪中心，115 年 11 月）
+ask/know.json　— FORMOSA 說的防災知識，每一則都有官方出處
+ask/chat.json　— 自由聊天的網址（空白＝不啟用）
+chat/worker.js、chat/README.md　— 自由聊天服務與設定步驟（選用）
+test_cwa_win.js、test_flood_sensor.py、test_know_chat.js、test_sources.py　— 測試
+
+修改
+index.html　— 官方時段、截圖功能移除、短時監測與水氣整併、讀不到資料時明講、道路改用官方圖資、來源標示
+layout.js　— 氣象署時段選單、工具選單加資料來源
+short.js　— 短時監測：降雨、雲頂溫度、水氣放在同一處
+view3d.js　— 3D 記憶體不再累積
+ask.js、brief.py、line/worker.js　— FORMOSA 說：諮詢、閒聊、官方知識、淹水現況
+fetch_rainfall.py、formosa_lead.py　— 氣象署雨量代表值、官方降雨機率補到全部鄉鎮、校驗用新定義重算
+nowcast.py　— 加上淹水感測器
+security_check.py、verify_html.py　— 檢查項目更新
+test_3d_speed.js、test_csp.js、test_layout.js、test_cwa_pipeline_e2e.py、test_cwa_reg_mix.py　— 測試更新

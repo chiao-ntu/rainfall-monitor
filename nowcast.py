@@ -624,7 +624,7 @@ def main():
     key, now = os.environ.get('CWA_API_KEY', ''), datetime.now(timezone.utc)
     get, sha, out, meta = http(key), live.head(), {}, {}
     old = json.loads(live.read(sha, 'now/meta.json') or b'{}')
-    for name, run in (('radar', lambda: radar(sha, get, out, meta, live.read, live.names)), ('sat', lambda: satellite(sha, get, out, meta, now, live.read, live.names)), ('vapor', lambda: vapor_step(sha, out, meta, old.get('vapor'), live.read))):
+    for name, run in (('radar', lambda: radar(sha, get, out, meta, live.read, live.names)), ('sat', lambda: satellite(sha, get, out, meta, now, live.read, live.names)), ('vapor', lambda: vapor_step(sha, out, meta, old.get('vapor'), live.read)), ('flood', lambda: __import__('flood_sensor').run(sha, out, meta, live.read))):
         try:
             run()
         except Exception as e:
@@ -637,7 +637,7 @@ def main():
     meta['at'] = now.astimezone(TPE).isoformat(timespec='seconds')
     out['now/meta.json'] = json.dumps(meta, ensure_ascii=False, separators=(',', ':')).encode()
     R, S, V = ((meta.get(k) or {}) for k in ('radar', 'sat', 'vapor'))
-    want = {'now/state.npz', 'now/verify.json', 'now/terrain.bin'}
+    want = {'now/state.npz', 'now/verify.json', 'now/terrain.bin', 'now/flood.json', 'now/flood_state.json.gz'}
     want |= {f'now/r{k}.png' for k in R.get('past') or []} | {f'now/z{k}.npz' for k in (R.get('past') or [])[-PAST:]} | {f'now/f{n:02d}.png' for n in range(R.get('fc') or 0)}
     want |= {f'now/s{k}.webp' for k in S.get('past') or []} | {f'now/w{k}.webp' for k in S.get('wide') or []} | {f'now/g{k}.webp' for k, _ in S.get('fast') or []}
     want |= {f'now/{a}{q[0]}.{b}' for a, b in (('v', 'png'), ('u', 'png'), ('x', 'bin')) for q in V.get('step') or []} | {f'now/{a}{q[0]}.{b}' for a, b in (('i', 'png'), ('a', 'bin')) for q in (V.get('wide') or {}).get('step') or []}

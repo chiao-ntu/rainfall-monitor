@@ -47,9 +47,19 @@ ok(all(r.get('fit0', 0) >= 0.9 for r in fr.CWA_PNG_REG), f"對位自檢 {[r.get(
 gap = [w for w in res['windows'] if w.get('gap_fill')]
 ok(len(gap) == 1 and gap[0]['issued'] == '2026-11-08T23:00:00', '06~08 時以上一報補空窗')
 today00 = now.replace(hour=0, minute=0)
-b, q = fr.cwa_split_windows('新北市烏來區', fr.CWA_PNG_WINDOWS, today00, 12)
+b, q = fr.cwa_split_windows('新北市烏來區', fr.CWA_PNG_WINDOWS, today00, 12, 'mean')
 ok(abs(q[1] - (12.0 / 12 * 2 + 23.32 / 12 * 4)) < 0.1, f'烏來 06~12 時＝上一報 2h＋新報 4h（{q.get(1)}）')
 ok(abs(q[2] - 23.32 * 6 / 12) < 0.05, f'烏來 12~18 時＝新報第 I 張 6h（{q.get(2)}）')
+bt, qt = fr.cwa_split_windows('新北市烏來區', fr.CWA_PNG_WINDOWS, today00, 12)
+v4 = fr.cwa_win_vals('新北市烏來區', fr.CWA_PNG_WINDOWS)
+ok(len(v4) == 4 and v4[0] == fr.qpf_band_hi(min((w for w in fr.CWA_PNG_WINDOWS if not w.get('gap_fill')), key=lambda w: w['start'])['vals']['新北市烏來區']) and qt[2] >= q[2],
+   f'顯示值＝官方那張圖上鄉鎮內雨最大的一成（{v4[0]} 毫米），不低於面積平均')
+G = json.load(open('cwa_qpf_src/grid.json'))
+ok(len(G['win']) == 4 and G['issued'] == '2026-11-09T05:00', '官方格點四張、同一報（6 小時圖抓不到不影響）')
+import base64, zlib, numpy as np
+g0 = np.frombuffer(zlib.decompress(base64.b64decode(G['win'][0]['v'])), '<u2').reshape(G['ny'], G['nx']) / 2
+i, j = int((24.80 - G['y0']) / G['d']), int((121.55 - G['x0']) / G['d'])
+ok(g0[i - 3:i + 4, j - 3:j + 4].max() >= v4[0] * .99, f'官方格點在烏來附近讀得到同一個量（{g0[i - 3:i + 4, j - 3:j + 4].max()}）')
 prev = json.load(open('cwa_qpf_prev.json'))
 ok({w['issued'] for w in prev['windows']} == {'2026-11-09T05:00:00'} and len(prev['windows']) == 4,
    '快取已換成本輪 05 時報四張（下一輪補空窗用）')

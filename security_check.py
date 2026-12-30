@@ -72,6 +72,13 @@ def check(root='.'):
 
 
 if __name__ == '__main__':
-    B = check(sys.argv[1] if len(sys.argv) > 1 else '.')
+    root = sys.argv[1] if len(sys.argv) > 1 else '.'
+    B = check(root)
+    if os.path.exists(os.path.join(root, 'sources.json')):                     # ⑤ 每個外部網址與資料檔都要登錄來源（見 audit_sources.py）
+        try:
+            import audit_sources
+            B += ['⑤ ' + x for x in audit_sources.check(root)[0]]
+        except ImportError:
+            pass
     print('\n'.join(B) if B else '資安檢查：全部通過')
     sys.exit(1 if B else 0)

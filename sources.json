@@ -1,0 +1,754 @@
+{
+ "asof": "2026-12-30",
+ "kinds": {
+  "gov": "政府機關",
+  "wx": "各國氣象機構",
+  "via": "官方發布、第三方轉供",
+  "pub": "學術或公共領域",
+  "osm": "民間社群（非官方）",
+  "calc": "FORMOSA 計算"
+ },
+ "src": [
+  {
+   "g": "觀測",
+   "n": "自動雨量站、氣象站逐時觀測",
+   "org": "中央氣象署",
+   "k": "gov",
+   "u": "每 10 分鐘",
+   "url": "https://opendata.cwa.gov.tw/",
+   "f": [
+    "rain_hourly.json",
+    "rain_town.json",
+    "obs_history.json",
+    "env_hist.json",
+    "wind_hist.json",
+    "data.json"
+   ],
+   "h": [
+    "opendata.cwa.gov.tw"
+   ]
+  },
+  {
+   "g": "觀測",
+   "n": "歷年測站觀測（校驗與學習用）",
+   "org": "中央氣象署 CODiS",
+   "k": "gov",
+   "u": "每日補抓",
+   "url": "https://codis.cwa.gov.tw/",
+   "f": [
+    "archive/obs/"
+   ],
+   "h": [
+    "codis.cwa.gov.tw"
+   ]
+  },
+  {
+   "g": "觀測",
+   "n": "測站歷史雨量",
+   "org": "國家災害防救科技中心",
+   "k": "gov",
+   "u": "每日補抓",
+   "url": "https://watch.ncdr.nat.gov.tw/",
+   "note": "只用來補測站歷史雨量，與氣象署不一致時以氣象署為準",
+   "f": [
+    "archive/ncdr/"
+   ],
+   "h": [
+    "watch.ncdr.nat.gov.tw"
+   ]
+  },
+  {
+   "g": "觀測",
+   "n": "雷達降雨與雷達回波",
+   "org": "中央氣象署",
+   "k": "gov",
+   "u": "每 10 分鐘",
+   "url": "https://opendata.cwa.gov.tw/",
+   "f": [
+    "radar.json",
+    "now/"
+   ],
+   "h": [
+    "www.cwa.gov.tw"
+   ]
+  },
+  {
+   "g": "觀測",
+   "n": "有效累積雨量 ETR2 與土石流警戒值",
+   "org": "農業部農村發展及水土保持署",
+   "k": "gov",
+   "u": "每 10 分鐘",
+   "url": "https://246.ardswc.gov.tw/",
+   "f": [
+    "etr2_now.json",
+    "etr2_history.json",
+    "etr2_static.json",
+    "slope_warning_stations.json",
+    "ambiguous_stations.json",
+    "swcb_state_rain.json",
+    "swcb_state_qpe.json",
+    "official_etr2_fixture.json"
+   ],
+   "h": [
+    "246.ardswc.gov.tw"
+   ]
+  },
+  {
+   "g": "觀測",
+   "n": "大規模崩塌警戒值與警戒",
+   "org": "農業部農村發展及水土保持署",
+   "k": "gov",
+   "u": "每小時",
+   "url": "https://ls.ardswc.gov.tw/",
+   "f": [
+    "ls_alert_backup.json",
+    "landslide_warning_stations.json"
+   ],
+   "h": [
+    "ls.ardswc.gov.tw"
+   ]
+  },
+  {
+   "g": "觀測",
+   "n": "淹水感測器即時水深",
+   "org": "經濟部水利署、各縣市政府（民生公共物聯網）",
+   "k": "gov",
+   "u": "每 10 分鐘",
+   "url": "https://data.gov.tw/dataset/142980",
+   "f": [
+    "now/flood.json",
+    "archive/flood/"
+   ],
+   "h": [
+    "sta.colife.org.tw"
+   ]
+  },
+  {
+   "g": "觀測",
+   "n": "向日葵衛星雲頂溫度",
+   "org": "日本氣象廳（原始檔由美國海洋暨大氣總署公開）",
+   "k": "wx",
+   "u": "每 10 分鐘",
+   "url": "https://registry.opendata.aws/noaa-himawari/",
+   "f": [
+    "now/"
+   ],
+   "h": [
+    "noaa-himawari9.s3.amazonaws.com",
+    "registry.opendata.aws",
+    "www.jma.go.jp"
+   ]
+  },
+  {
+   "g": "預報",
+   "n": "定量降水預報圖",
+   "org": "中央氣象署",
+   "k": "gov",
+   "u": "每 6 小時",
+   "url": "https://data.gov.tw/dataset/9257",
+   "note": "官方 12 小時時段照原樣呈現；「和氣象署對照」可以並排檢查",
+   "f": [
+    "cwa_qpf_prev.json",
+    "cwa_qpf_src/",
+    "qpf_reg_pts.json"
+   ],
+   "h": [
+    "www.cwa.gov.tw",
+    "opendata.cwa.gov.tw"
+   ]
+  },
+  {
+   "g": "預報",
+   "n": "鄉鎮天氣預報（氣溫、降雨機率、風力、浪高）",
+   "org": "中央氣象署",
+   "k": "gov",
+   "u": "每 6 小時",
+   "url": "https://opendata.cwa.gov.tw/",
+   "f": [
+    "data.json"
+   ],
+   "h": [
+    "opendata.cwa.gov.tw"
+   ]
+  },
+  {
+   "g": "預報",
+   "n": "WRF 3 公里區域模式",
+   "org": "中央氣象署",
+   "k": "gov",
+   "u": "每 6 小時",
+   "url": "https://opendata.cwa.gov.tw/",
+   "f": [
+    "data.json"
+   ],
+   "h": [
+    "cwaopendata.s3.ap-northeast-1.amazonaws.com"
+   ]
+  },
+  {
+   "g": "預報",
+   "n": "颱風路徑與警特報",
+   "org": "中央氣象署",
+   "k": "gov",
+   "u": "每小時",
+   "url": "https://opendata.cwa.gov.tw/",
+   "f": [
+    "typhoon_now.json"
+   ],
+   "h": [
+    "opendata.cwa.gov.tw"
+   ]
+  },
+  {
+   "g": "預報",
+   "n": "各國颱風路徑預報",
+   "org": "國家災害防救科技中心彙整",
+   "k": "gov",
+   "u": "有颱風時",
+   "url": "https://watch.ncdr.nat.gov.tw/",
+   "f": [
+    "multity.json"
+   ],
+   "h": [
+    "satis.ncdr.nat.gov.tw"
+   ]
+  },
+  {
+   "g": "預報",
+   "n": "歐洲、美國、日本等各國氣象機構的數值模式與 AI 模式",
+   "org": "ECMWF、美國 NOAA、日本氣象廳、德國 DWD、英國氣象局、加拿大、法國、韓國、中國、澳洲氣象局",
+   "k": "via",
+   "u": "每 6 小時",
+   "url": "https://open-meteo.com/en/docs",
+   "note": "模式由各國官方氣象機構發布，數值經 Open-Meteo 轉供，不是直接向原機構取得",
+   "f": [
+    "data.json",
+    "forecast_log.json"
+   ],
+   "h": [
+    "api.open-meteo.com",
+    "ensemble-api.open-meteo.com",
+    "single-runs-api.open-meteo.com",
+    "previous-runs-api.open-meteo.com",
+    "historical-forecast-api.open-meteo.com"
+   ]
+  },
+  {
+   "g": "預報",
+   "n": "GEFSv12 二十年重預報、颱風最佳路徑（訓練用）",
+   "org": "美國 NOAA、日本氣象廳",
+   "k": "wx",
+   "u": "不變",
+   "url": "https://registry.opendata.aws/noaa-gefs-reforecast/",
+   "f": [
+    "archive/"
+   ],
+   "h": [
+    "noaa-gefs-retrospective.s3.amazonaws.com",
+    "www.jma.go.jp"
+   ]
+  },
+  {
+   "g": "災害潛勢",
+   "n": "土石流潛勢溪流 1,753 條：溪流、影響範圍、集水區",
+   "org": "農業部農村發展及水土保持署",
+   "k": "gov",
+   "u": "115 年度",
+   "url": "https://data.gov.tw/dataset/176526",
+   "f": [
+    "debris_geo.json",
+    "impact_geo.json",
+    "opendata/"
+   ]
+  },
+  {
+   "g": "災害潛勢",
+   "n": "大規模崩塌潛勢區 94 處：潛勢範圍、影響範圍",
+   "org": "農業部農村發展及水土保持署",
+   "k": "gov",
+   "u": "115 年度",
+   "url": "https://data.gov.tw/dataset/176528",
+   "f": [
+    "landslide_geo.json",
+    "impact_geo.json",
+    "opendata/"
+   ]
+  },
+  {
+   "g": "災害潛勢",
+   "n": "淹水潛勢圖（各雨量情境的淹水深度）",
+   "org": "經濟部水利署",
+   "k": "gov",
+   "u": "第三代",
+   "url": "https://data.gov.tw/dataset/25766",
+   "f": [
+    "flood/",
+    "ask/flood.json"
+   ]
+  },
+  {
+   "g": "災害潛勢",
+   "n": "淹水、坡地災害危害度與未來氣候情境（AR6）",
+   "org": "國家災害防救科技中心",
+   "k": "gov",
+   "u": "AR6",
+   "url": "https://dra.ncdr.nat.gov.tw/",
+   "f": [
+    "ar6/"
+   ]
+  },
+  {
+   "g": "災害潛勢",
+   "n": "山崩、地滑、順向坡等地質圖層",
+   "org": "經濟部地質調查及礦業管理中心",
+   "k": "gov",
+   "u": "線上圖磚",
+   "url": "https://landslide.geologycloud.tw/",
+   "h": [
+    "landslide.geologycloud.tw"
+   ]
+  },
+  {
+   "g": "災害潛勢",
+   "n": "省道落石坍方：歷年災情與監控路段",
+   "org": "交通部公路局",
+   "k": "gov",
+   "u": "每月",
+   "url": "https://data.gov.tw/dataset/16193",
+   "note": "依過去災情與測站雨量估計，方法見「交通」圖層",
+   "f": [
+    "road_seg.json",
+    "ask/road_seg.json",
+    "opendata/"
+   ]
+  },
+  {
+   "g": "災害潛勢",
+   "n": "颱風期間的災情案件",
+   "org": "內政部消防署",
+   "k": "gov",
+   "u": "歷次事件",
+   "url": "https://data.gov.tw/dataset/12851",
+   "f": [
+    "road_curve.json"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "村里人口、年齡",
+   "org": "內政部戶政司",
+   "k": "gov",
+   "u": "每月",
+   "url": "https://data.gov.tw/dataset/77132",
+   "f": [
+    "risk_vill.json",
+    "ask/risk.json"
+   ],
+   "h": [
+    "www.ris.gov.tw"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "避難收容處所",
+   "org": "內政部消防署、各縣市政府",
+   "k": "gov",
+   "u": "每日比對",
+   "url": "https://data.gov.tw/dataset/73242",
+   "f": [
+    "shelters.geojson",
+    "ask/index.json"
+   ],
+   "h": [
+    "opdadm.moi.gov.tw"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "長照、身心障礙、兒少機構與護理之家",
+   "org": "衛生福利部",
+   "k": "gov",
+   "u": "每週比對",
+   "url": "https://data.gov.tw/dataset/165355",
+   "f": [
+    "facilities.json",
+    "ask/fac.json"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "醫院名冊",
+   "org": "衛生福利部中央健康保險署",
+   "k": "gov",
+   "u": "每週比對",
+   "url": "https://data.gov.tw/dataset/168341",
+   "note": "名稱、層級、地址為官方名冊；地圖上的位置取自 OpenStreetMap 同名醫院",
+   "f": [
+    "facilities.json"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "易成孤島地區、原住民族部落",
+   "org": "原住民族委員會",
+   "k": "gov",
+   "u": "每週比對",
+   "url": "https://data.gov.tw/dataset/170259",
+   "f": [
+    "facilities.json",
+    "ask/fac.json"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "學校校地範圍與名錄",
+   "org": "內政部國土測繪中心、教育部",
+   "k": "gov",
+   "u": "115 年 4 月",
+   "url": "https://whgis-nlsc.moi.gov.tw/",
+   "f": [
+    "schools.json"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "消防單位、災害應變中心、海嘯警報臺",
+   "org": "內政部消防署、警政署、各縣市政府",
+   "k": "gov",
+   "u": "115 年 11 月",
+   "url": "https://data.gov.tw/dataset/34102",
+   "f": [
+    "facilities.json"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "露營場",
+   "org": "交通部觀光署",
+   "k": "gov",
+   "u": "115 年 11 月",
+   "url": "https://data.gov.tw/dataset/132066",
+   "note": "地圖位置為營區；名冊地址若在別的鄉鎮，是經營者的聯絡地址",
+   "f": [
+    "facilities.json"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "地下水觀測井、地層下陷監測",
+   "org": "經濟部水利署",
+   "k": "gov",
+   "u": "115 年 11 月",
+   "url": "https://data.gov.tw/",
+   "f": [
+    "facilities.json"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "淨水場、台水各區處廠所",
+   "org": "台灣自來水公司",
+   "k": "gov",
+   "u": "每週比對",
+   "url": "https://data.gov.tw/dataset/36602",
+   "f": [
+    "facilities.json",
+    "supply.json"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "加油站",
+   "org": "台灣中油公司",
+   "k": "gov",
+   "u": "每週比對",
+   "url": "https://data.gov.tw/dataset/6065",
+   "f": [
+    "facilities.json"
+   ],
+   "h": [
+    "vipmbr.cpc.com.tw"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "防救災資源（發電機、抽水機、沙包等）",
+   "org": "內政部消防署",
+   "k": "gov",
+   "u": "每週比對",
+   "url": "https://data.gov.tw/dataset/77862",
+   "f": [
+    "supply.json",
+    "ask/supply.json"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "物資存放點",
+   "org": "嘉義縣政府",
+   "k": "gov",
+   "u": "114 年",
+   "url": "https://data.gov.tw/dataset/133979",
+   "note": "其他縣市目前沒有公開",
+   "f": [
+    "supply.json",
+    "capacity.json"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "超商登記家數",
+   "org": "經濟部商業發展署",
+   "k": "gov",
+   "u": "每週比對",
+   "url": "https://data.gov.tw/dataset/32086",
+   "note": "官方只有登記地址，用來核對各縣市家數",
+   "f": [
+    "supply.json"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "警察機關、直升機起降場、電廠與變電所的位置",
+   "org": "OpenStreetMap",
+   "k": "osm",
+   "u": "每月",
+   "url": "https://www.openstreetmap.org/copyright",
+   "note": "起降場與變電所沒有全國性的官方座標資料",
+   "f": [
+    "facilities.json"
+   ],
+   "h": [
+    "download.geofabrik.de"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "超商、超市、五金行、市場、瓦斯行、電信與台電據點的位置",
+   "org": "OpenStreetMap",
+   "k": "osm",
+   "u": "每月",
+   "url": "https://www.openstreetmap.org/copyright",
+   "note": "官方只有地址、沒有座標",
+   "f": [
+    "supply.json"
+   ],
+   "h": [
+    "download.geofabrik.de"
+   ]
+  },
+  {
+   "g": "暴露度與脆弱度",
+   "n": "建物輪廓與高度",
+   "org": "3D-GloBFP（Che 等人，2024，Earth System Science Data）與 OpenStreetMap",
+   "k": "pub",
+   "u": "2020 年前後",
+   "url": "https://essd.copernicus.org/articles/16/5357/2024/",
+   "note": "臺灣沒有開放的全國三維建物資料。適合看整片街廓，不適合認定單棟",
+   "f": [
+    "bld/"
+   ]
+  },
+  {
+   "g": "底圖與行政區",
+   "n": "縣市界、鄉鎮市區界、村里界",
+   "org": "內政部國土測繪中心",
+   "k": "gov",
+   "u": "115 年 8 月",
+   "url": "https://data.gov.tw/dataset/7438",
+   "f": [
+    "county_moi.geojson",
+    "town_moi.geojson",
+    "town_polys.json",
+    "villages/",
+    "all_townships.json",
+    "coastal.json",
+    "coastal_towns.json"
+   ],
+   "h": [
+    "opdadm.moi.gov.tw"
+   ]
+  },
+  {
+   "g": "底圖與行政區",
+   "n": "國道、快速公路、省道",
+   "org": "內政部國土測繪中心",
+   "k": "gov",
+   "u": "115 年 11 月",
+   "url": "https://data.gov.tw/dataset/73232",
+   "f": [
+    "roads_main.geojson"
+   ],
+   "h": [
+    "opdadm.moi.gov.tw"
+   ]
+  },
+  {
+   "g": "底圖與行政區",
+   "n": "縣道、鄉道與市區道路",
+   "org": "OpenStreetMap",
+   "k": "osm",
+   "u": "每月",
+   "url": "https://www.openstreetmap.org/copyright",
+   "note": "國土測繪中心只開放省道以上的道路中線；聯外路線分析也用這一份",
+   "f": [
+    "roads_major.geojson",
+    "roads_detail.geojson",
+    "road_risk.json"
+   ],
+   "h": [
+    "download.geofabrik.de"
+   ]
+  },
+  {
+   "g": "底圖與行政區",
+   "n": "鐵路、高鐵、捷運、輕軌、車站、機場、碼頭",
+   "org": "內政部國土測繪中心、交通部 TDX",
+   "k": "gov",
+   "u": "115 年 4 月",
+   "url": "https://tdx.transportdata.tw/",
+   "f": [
+    "transport.json",
+    "opendata/"
+   ],
+   "h": [
+    "tdx.transportdata.tw"
+   ]
+  },
+  {
+   "g": "底圖與行政區",
+   "n": "地形暈渲圖、鄉鎮地形分類",
+   "org": "內政部地政司 20 公尺數值地形、國土管理署地形定義",
+   "k": "gov",
+   "u": "2025 年版",
+   "url": "https://data.gov.tw/dataset/178729",
+   "f": [
+    "terrain_relief.png",
+    "terrain_relief.json",
+    "terrain_zones_official.json",
+    "terrain_zones_4class.json",
+    "terrain_zones_4class_v3.json",
+    "town_terrain2.json"
+   ]
+  },
+  {
+   "g": "底圖與行政區",
+   "n": "3D 地形起伏",
+   "org": "Terrain Tiles（臺灣為美國 NASA SRTM 高程）",
+   "k": "via",
+   "u": "不變",
+   "url": "https://registry.opendata.aws/terrain-tiles/",
+   "note": "只用來呈現立體感，不參與任何計算",
+   "f": [
+    "now/"
+   ],
+   "h": [
+    "s3.amazonaws.com"
+   ]
+  },
+  {
+   "g": "底圖與行政區",
+   "n": "電子地圖、正射影像底圖",
+   "org": "內政部國土測繪中心",
+   "k": "gov",
+   "u": "線上圖磚",
+   "url": "https://maps.nlsc.gov.tw/",
+   "h": [
+    "wmts.nlsc.gov.tw"
+   ]
+  },
+  {
+   "g": "底圖與行政區",
+   "n": "東亞各國海岸線與省界",
+   "org": "Natural Earth",
+   "k": "pub",
+   "u": "不變",
+   "url": "https://www.naturalearthdata.com/",
+   "note": "只在颱風路徑拉遠時當背景",
+   "f": [
+    "east_asia_geo.json"
+   ]
+  },
+  {
+   "g": "FORMOSA 計算成果",
+   "n": "融合預報、強弱降雨範圍、分時距校驗",
+   "org": "FORMOSA（依上列官方觀測與預報計算）",
+   "k": "calc",
+   "u": "每小時",
+   "url": "verify.html",
+   "note": "每天用氣象署測站實測校驗，成績公開在「預報校驗」頁",
+   "f": [
+    "formosa_now.json",
+    "lead_stats.json",
+    "verify.json",
+    "model_skill.json",
+    "forecast_log.json",
+    "archive/"
+   ]
+  },
+  {
+   "g": "FORMOSA 計算成果",
+   "n": "村里坡地災害影響、整備量能、聯外路線",
+   "org": "FORMOSA（依上列圖資計算）",
+   "k": "calc",
+   "u": "每日",
+   "url": "https://data.gov.tw/",
+   "f": [
+    "risk_vill.json",
+    "capacity.json",
+    "ask/capacity.json",
+    "road_risk.json"
+   ]
+  }
+ ],
+ "links": {
+  "參考網站（只放連結，不讀取資料）": [
+   "qpeplus.cwa.gov.tw",
+   "npd.cwa.gov.tw",
+   "mfcqpf.cwa.gov.tw",
+   "fema.ardswc.gov.tw",
+   "dmap.ncdr.nat.gov.tw",
+   "www.windy.com",
+   "embed.windy.com",
+   "zoom.earth",
+   "www.weathernerds.org",
+   "www.tropicaltidbits.com",
+   "www.metoc.navy.mil",
+   "www.easterlywave.com",
+   "www.data.jma.go.jp",
+   "tropic.ssec.wisc.edu",
+   "fhy.wra.gov.tw",
+   "www.moa.gov.tw",
+   "www.nfa.gov.tw",
+   "www.fire.taichung.gov.tw",
+   "www.tfdp.com.tw",
+   "law.moj.gov.tw",
+   "data.gov.tw",
+   "data.moa.gov.tw",
+   "www.facebook.com",
+   "www.instagram.com",
+   "reurl.cc",
+   "www.google.com",
+   "line.me"
+  ],
+  "網站運作": [
+   "raw.githubusercontent.com",
+   "github.com",
+   "api.github.com",
+   "chiao-ntu.github.io",
+   "api.line.me",
+   "api.anthropic.com",
+   "unpkg.com",
+   "cdnjs.cloudflare.com",
+   "www.opengis.net",
+   "127.0.0.1"
+  ]
+ },
+ "internal": [
+  "fixture_fabricated_20261011.json",
+  "official_etr2_fixture.json",
+  "api_latency.json",
+  "station_audit.json",
+  "sources.json"
+ ]
+}

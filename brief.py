@@ -43,7 +43,9 @@ def build(d):
         T[k] = [day, t.get('rain_24h'), t.get('etr2_pct'), e, t.get('etr2_alert') or t.get('alert_val') or None, n.get(k, [0, 0]), [(t.get('daily_rain') or [None])[0], q[:8], (t.get('qpf_lo') or [])[:4], (t.get('qpf_hi') or [])[:4]],
                 [max(x) if x else None for x in daily((W.get(t['county']) or {}).get(t['township']), lambda s: [s.get('bf')])],
                 [[min(x), max(x)] if x else None for x in daily((E.get(t['county']) or {}).get(t['township']), lambda s: [s.get('tmin'), s.get('t'), s.get('tmax')])],
-                [round(max(x), 1) if x else None for x in daily(V.get(k), lambda s: [s.get('wave')])]]
+                [round(max(x), 1) if x else None for x in daily(V.get(k), lambda s: [s.get('wave')])],
+                #  官方降雨機率：今天起逐日最高（鄉鎮天氣預報，約 3–4 天）
+                [max(x) if x else None for x in ([v for v in (t.get('pop_6h') or [])[i:i + 4] if v is not None] for i in range(0, 16, 4))]]
     lv = lambda k: sorted([a.get('off_level'), (a.get('county') or '') + (a.get('town') or '') + (a.get('vill') or a.get('village') or ''), i]
                           for i, a in (d.get(k) or {}).items() if a.get('off_level') in ('r', 'y'))
     ow = d.get('official_warn') or {}

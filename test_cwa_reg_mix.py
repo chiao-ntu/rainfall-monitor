@@ -88,7 +88,7 @@ hi = float(fr.qpf_band_hi(2.0))
 ok(abs(qq[6] - hi / 12 * 6) < 1e-6, f'11/09 12~18 時只算一次（{qq[6]}）')
 ok(abs(qq[7] - hi / 12 * 6) < 1e-6, '11/09 18~24：18~23 新報、23~24 舊報，不重複')
 w = dict(w23); w['q12'] = {'X': 3.3}
-b, qq = fr.cwa_split_windows('X', [w], t0, 12)
+b, qq = fr.cwa_split_windows('X', [w], t0, 12, 'mean')
 ok(abs(sum(v for v in qq.values() if v) - 3.3) < 0.02, '可加量採鄉鎮面積平均（q12），12 小時加總＝3.3')
 
 # ⑤ 發布到有效起點的空窗：05:30 報第一張 08:00 起，06~08 時由上一報（23:30 報 02~14 時）補
@@ -100,9 +100,17 @@ new_w = {'start': datetime(2026, 11, 9, 8), 'end': datetime(2026, 11, 9, 20), 'v
          'q12': {'X': 2.4}, 'issued': datetime(2026, 11, 9, 5)}
 gap = fr.cwa_gap_windows(prev, datetime(2026, 11, 9, 5), datetime(2026, 11, 9, 8), datetime(2026, 11, 9, 6))
 ok(len(gap) == 1 and gap[0]['issued'] == datetime(2026, 11, 8, 23), '只取上一報、且結束晚於現在的窗（更舊、已過去的不取）')
-b, qq = fr.cwa_split_windows('X', [new_w] + gap, datetime(2026, 11, 9), 8)
+b, qq = fr.cwa_split_windows('X', [new_w] + gap, datetime(2026, 11, 9), 8, 'mean')
 ok(abs(qq[1] - (6.0 / 12 * 2 + 2.4 / 12 * 4)) < 0.02, f'06~12 時：06~08 上一報＋08~12 新報（{qq[1]}）')
 ok(abs(qq[2] - 2.4 / 12 * 6) < 0.02, '12~18 時：新報優先，上一報不重複加')
+# ⑥ 前後半天：依官網同一報的 6 小時圖分配，總量不變
+sw = {'start': datetime(2026, 11, 9, 20), 'end': datetime(2026, 11, 10, 8), 'vals': {'X': 15.0}, 'q12': {'X': 12.0},
+      'share': {'X': .75}, 'issued': datetime(2026, 11, 9, 5)}
+b, qq = fr.cwa_split_windows('X', [sw], datetime(2026, 11, 9), 12)
+tot = fr.qpf_band_hi(15.0)
+ok(abs(sum(v for v in qq.values() if v) - tot * (.75 + .25 * 4 / 6)) < 0.02, f'分配不增減總量（08 時以後沒有官方預報，06~08 時那 2 小時不單獨成段）')
+ok(abs((qq[3] or 0) - tot * .75 / 6 * 4) < 0.02, f'20~24 時＝前 6 小時那一半的 4 小時（{qq[3]}）')
+ok(fr.cwa_win_vals('X', [sw]) == [round(tot, 1)], '官方時段的值不切開')
 ok(fr.cwa_issued_of([{'issued': '2026-11-09T05:00:00'}, {'issued': '2026-11-08T23:00:00', 'gap_fill': True}])
    == '2026-11-09T05:00:00', '標示採用的報別時不把補空窗的上一報算進去')
 print('ALL PASS' if not fails else f'{fails} FAIL'); sys.exit(1 if fails else 0)

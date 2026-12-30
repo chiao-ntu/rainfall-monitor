@@ -5523,6 +5523,60 @@ def archive_verify_days(vf, cut, out_dir=None):
         print(f"    逐日校驗：{len(ds)} 天移到 {p}（永久保存）")
 
 
+def cwa_pairs_from_maps(valid_date, map_dir=None):
+    """有效日前一天 05:30 發布的官方預報（鄉鎮內雨最大的一成）對隔天看到的實測。沒有快照回 {}。"""
+    import gzip as _gz
+    import formosa_lead as _FL
+    map_dir = map_dir or ARCHIVE_MAP_DIR
+    vd = datetime.strptime(valid_date, '%Y-%m-%d')
+
+    def _load(day, hh):
+        for h in hh:
+            p = os.path.join(map_dir, f'{day:%Y%m%d}{h}.json.gz')
+            try:
+                if os.path.exists(p):
+                    with _gz.open(p, 'rt', encoding='utf-8') as f:
+                        return json.load(f)
+            except Exception as e:
+                print(f"    官方預報校驗：{p} 讀取失敗（{e}）")
+        return None
+
+    d = _load(vd - timedelta(days=1), ('05',))
+    a = _FL.cwa_top(d) if d else None
+    if a is None:
+        return {}
+    k = int((vd - datetime.fromisoformat(str(d['base_time'])[:10] + 'T00:00:00')).total_seconds() // 21600)
+    fc = {(t.get('county') or '') + (t.get('township') or ''): v for t, v in zip(d['townships'], a[:, k:k + 4].sum(1)) if v == v}
+    o = _load(vd + timedelta(days=1), ('05', '11', '17', '23')) if fc else None
+    out = {}
+    for t in (o or {}).get('townships') or []:
+        r, key = t.get('daily_rain') or [], (t.get('county') or '') + (t.get('township') or '')
+        if key in fc and t.get('obs_src') not in ('neighbor', 'qpesums') and len(r) > 1 and r[1] is not None:
+            out[key] = (float(r[1]), round(float(fc[key]), 1))
+    return out
+
+
+def redo_cwa_verify(vf, zones, map_dir=None):
+    """氣象署那一欄一律用「鄉鎮內雨最大的一成」：還沒換成新定義的日子從快照重算；快照不在的就拿掉，不讓兩種定義混在一起。"""
+    done, n = set(vf.get('cwa_top') or []), 0
+    for dk, day in sorted((vf.get('days') or {}).items()):
+        if dk in done:
+            continue
+        nxt = datetime.strptime(dk, '%Y-%m-%d') + timedelta(days=1)
+        if not os.path.exists(os.path.join(map_dir or ARCHIVE_MAP_DIR, f'{nxt:%Y%m%d}05.json.gz')) and (datetime.utcnow() + timedelta(hours=8) - nxt).days < 3:
+            continue                                               # 隔天的快照還沒出來
+        pairs = cwa_pairs_from_maps(dk, map_dir)
+        for s in day.values():
+            s.pop('cwa', None)
+        for k, (ob, mv) in pairs.items():
+            for scope in ('全臺', zones.get(k) or '平地'):
+                _vf_add(day, scope, 'cwa', ob, mv)
+        done.add(dk)
+        n += bool(pairs)
+    vf['cwa_top'] = sorted(d for d in done if d in (vf.get('days') or {}))
+    return n
+
+
 def backfill_cwa_verify(vf, zones, archive_dir='archive'):
     """verify.json 中缺 CWA 的日子，用快照回補（只補缺的，不覆寫既有）。回傳補了幾天。"""
     n = 0
@@ -5660,7 +5714,7 @@ def update_verify(out_towns, zones, now_tpe, hourly_ser=None, prev_weights=None,
     #  ★ 2026-11-08：forecast_log.json 從未被 workflow commit，CWA 一天都沒驗過。
     #    缺 CWA 的日子由快照回補（只補缺的；當天已有即時值就不動）。
     try:
-        _nb = backfill_cwa_verify(vf, zones)
+        _nb = redo_cwa_verify(vf, zones)
         if _nb:
             print(f"    CWA 校驗：由 archive 快照回補 {_nb} 天（當時實際發布的官方值）")
     except Exception as _e:
@@ -7016,7 +7070,7 @@ def cwa_gap_windows(prev, cur_issued, first_start, now_h):
             continue
         if pi < cur_issued and ps < first_start and pe > now_h:
             out.append({'start': ps, 'end': pe, 'vals': pw.get('vals') or {},
-                        'q12': pw.get('q12') or {}, 'issued': pi, 'gap_fill': True})
+                        'q12': pw.get('q12') or {}, 'share': pw.get('share') or {}, 'issued': pi, 'gap_fill': True})
     return out
 
 
@@ -7206,6 +7260,7 @@ def fetch_cwa_routine_qpf(now_tpe):
         _merged_iss = {}     # start_tpe -> 該段取自哪一報
         used_src = []
         _cwa_windows = []    # 每張圖的真實起訖時段（供前端按鈕標籤）
+        _png12 = {}          # 窗起點 → 官方 12 小時圖（輸出格點用）
         _CWA_SRC_INDEX.clear()
         try:   # 清掉上一輪原圖，避免本輪少一窗時留下舊報的圖被誤認
             for _old in os.listdir(CWA_QPF_SRC_DIR):
@@ -7282,6 +7337,7 @@ def fetch_cwa_routine_qpf(now_tpe):
                 segs = decode_qpf_png(r.content, did, now_tpe, towns, fname=fn,
                                       win_seg=_wseg, win_nseg=2)
                 if segs and _win_start is not None:
+                    _png12[_win_start] = r.content
                     CWA_PNG_WINDOWS.append({'start': _win_start,
                                             'end': _win_start + timedelta(hours=12),
                                             'vals': next(iter(segs.values())),
@@ -7345,6 +7401,12 @@ def fetch_cwa_routine_qpf(now_tpe):
         #   下載不到，所以每輪把本輪採用的窗存成 cwa_qpf_prev.json，下一輪只拿來補
         #   「新報第一張起點之前、且尚未過去」的小時（同一小時新報優先，不會重複加）。
         if CWA_PNG_WINDOWS:
+            try:
+                import cwa_field
+                from types import SimpleNamespace as _NS
+                print('    ' + cwa_field.apply(_NS(**globals()), CWA_PNG_WINDOWS, _png12, now_tpe, towns))
+            except Exception as _e:
+                print(f"    前後半天分配略過（平均分，雨量不受影響）：{type(_e).__name__}: {_e}")
             _cur_iss = max(w['issued'] for w in CWA_PNG_WINDOWS if w.get('issued'))
             _first = min(w['start'] for w in CWA_PNG_WINDOWS)
             _now_h = now_tpe.replace(minute=0, second=0, microsecond=0, tzinfo=None)
@@ -7369,7 +7431,7 @@ def fetch_cwa_routine_qpf(now_tpe):
                                'windows': [{'start': w['start'].strftime('%Y-%m-%dT%H:%M:%S'),
                                             'end': w['end'].strftime('%Y-%m-%dT%H:%M:%S'),
                                             'issued': w['issued'].strftime('%Y-%m-%dT%H:%M:%S'),
-                                            'vals': w.get('vals') or {}, 'q12': w.get('q12') or {}}
+                                            'vals': w.get('vals') or {}, 'q12': w.get('q12') or {}, 'share': w.get('share') or {}}
                                            for w in CWA_PNG_WINDOWS if not w.get('gap_fill')]},
                               _f, ensure_ascii=False, separators=(',', ':'))
             except Exception as _e:
@@ -7441,15 +7503,17 @@ def qpf_band_hi(v):
     try: return QPF_BAND_HI.get(round(float(v), 1), float(v))
     except Exception: return v
 
-def cwa_split_windows(tkey, windows, today00, nseg):
+def cwa_split_windows(tkey, windows, today00, nseg, rep='top'):
     """把 12 小時色塊窗逐小時分配到 6 小時段 → ({段: 色帶下界}, {段: 可加量})。
 
     ★ 為什麼要逐小時：官方窗的起點是發布班次（23/05/11/17 時；加強作業
       另有 02/08/14/20 時），不在 6 小時段的邊界上。舊法把整窗吸附到最近的
       段邊界（23 時→00 時、08 時→06 時），窗內雨量整塊平移 1~2 小時。
     ★ 規則：
-      - 可加量：窗內雨量取色帶上界（使用者指定），平均攤在窗的 12 小時，
-        各段拿到「與該窗重疊的小時數 / 12」。
+      - 可加量：窗內雨量取色帶上界（使用者指定）。有官網 6 小時圖時，先依它分到前、後 6 小時（w['share']），
+        沒有就平均攤在 12 小時；各段拿到自己重疊到的那幾個小時。
+      - rep='top'：鄉鎮內雨最大的一成面積（顯示、校驗用，和實測「鄉鎮內最大測站」同一個定義）；
+        rep='mean'：鄉鎮面積平均（只給 FORMOSA 融合用，融合的權重與校正都是用它學出來的）。
       - 色帶（著色／回溯用）：與該段重疊的窗中最高的色帶。
       - 段「有官方值」的條件：從（段起點、最早窗起點）較晚者到段終點，
         每一小時都有窗覆蓋。最早窗起點之前的小時在發布當下已是過去，不要求。
@@ -7470,8 +7534,9 @@ def cwa_split_windows(tkey, windows, today00, nseg):
         v = (w.get('vals') or {}).get(tkey)
         if v is None:
             continue
-        # ★ 2026-11-09 可加量用鄉鎮面積平均（q12）；舊資料沒有才退回色帶上界
-        _q12 = (w.get('q12') or {}).get(tkey)
+        #  ★ 2026-12-30 代表值改回「鄉鎮內雨最大的一成」：面積平均會把山區的熱區攤掉，和官方圖、和實測都對不上
+        _q12 = (w.get('q12') or {}).get(tkey) if rep == 'mean' else None
+        _sh = (w.get('share') or {}).get(tkey)
         hi = float(_q12) if _q12 is not None else float(qpf_band_hi(v))
         span_h = (w['end'] - w['start']).total_seconds() / 3600.0 or 12.0
         t = w['start']
@@ -7483,7 +7548,8 @@ def cwa_split_windows(tkey, windows, today00, nseg):
             idx = int((t - today00).total_seconds() // 21600)
             if 0 <= idx < nseg:
                 hrs[idx] = hrs.get(idx, 0) + 1
-                qs[idx] = qs.get(idx, 0.0) + hi / span_h
+                _f = (t - w['start']).total_seconds() / 3600.0 < span_h / 2
+                qs[idx] = qs.get(idx, 0.0) + (hi / span_h if _sh is None else hi * (_sh if _f else 1 - _sh) / (span_h / 2))
                 bands[idx] = max(bands.get(idx, -1.0), float(v))
             t += timedelta(hours=1)
     last = max(w['end'] for w in windows)
@@ -7499,8 +7565,17 @@ def cwa_split_windows(tkey, windows, today00, nseg):
     return out_b, out_q
 
 
+def cwa_win_vals(tkey, windows):
+    """官方四個 12 小時窗各自的雨量（鄉鎮內雨最大的一成、色帶上界），不切時段：和官方圖一張對一張。"""
+    out = []
+    for w in sorted((w for w in windows if not w.get('gap_fill')), key=lambda w: w['start'])[:4]:
+        v = (w.get('vals') or {}).get(tkey)
+        out.append(None if v is None else round(float(qpf_band_hi(v)), 1))
+    return out
+
+
 def cwa_overlay(tkey, lat, lng, nseg, routine_seg_map, routine_is_png,
-                routine_span, typhoon_segs, now_tpe, today00):
+                routine_span, typhoon_segs, now_tpe, today00, rep='top'):
     """CWA 官方 QPF 疊合 → (qpf_cwa, qpf_cwa_q, official_segs, band_segs, overwrites)
 
     ★★ 2026-10-11：抽成共用函式。
@@ -7517,7 +7592,7 @@ def cwa_overlay(tkey, lat, lng, nseg, routine_seg_map, routine_is_png,
     by_idx, add, band_idx, real_idx, overwrites = {}, {}, set(), set(), []
     # (A0) ★ 2026-11-08：常態 PNG ＋ 有精確窗位 → 逐小時按重疊比例分配（cwa_split_windows）
     if routine_is_png and CWA_PNG_WINDOWS:
-        _b, _q = cwa_split_windows(tkey, CWA_PNG_WINDOWS, today00, nseg)
+        _b, _q = cwa_split_windows(tkey, CWA_PNG_WINDOWS, today00, nseg, rep)
         for idx in _q:
             by_idx[idx] = _b[idx]
             add[idx] = _q[idx]
@@ -8329,6 +8404,11 @@ def main():
     routine_seg_map = {}
     routine_span = {}          # idx -> 該色帶窗涵蓋幾個 6h 段（累積時要除）
     routine_is_png = bool(routine_qpf and routine_qpf.get('png'))
+    #  鄉鎮面積平均的那一份：只給 FORMOSA 融合用（權重與校正都是用平均學出來的），顯示與校驗不用
+    def _cwa_m(k, la, ln, n):
+        q = cwa_overlay(k, la, ln, n, routine_seg_map, routine_is_png, routine_span,
+                        typhoon_segs if is_typhoon else None, now_tpe, _today00, rep='mean')[1]
+        return q[:max([i + 1 for i, v in enumerate(q) if v is not None] or [0])]      # 後面沒有官方預報的時段不佔空間
     if routine_qpf:
         for _st, _vals in routine_qpf['segs'].items():
             _sec = (_st - _today00).total_seconds()
@@ -8574,7 +8654,9 @@ def main():
             'qpesums_1h':  qpesums_at(qp_grid, lat, lng),
             'qpesums_24h': qp_24h.get(f"{county}{township}"),
             'qpf_cwa':   qpf_cwa,                 # 色帶下界（著色用，勿累加）
-            'qpf_cwa_q': qpf_cwa_q,               # 可加量（色帶上界÷窗段數）
+            'qpf_cwa_q': qpf_cwa_q,               # 可加量（鄉鎮內雨最大的一成、色帶上界，依時段分配）
+            'qpf_cwa_m': _cwa_m(f"{county}{township}", lat, lng, len(qpf_best)),      # 鄉鎮面積平均：只給融合用
+            'cwa_win':   cwa_win_vals(f"{county}{township}", CWA_PNG_WINDOWS) if routine_is_png else [],
             'qpf_1h_cwa': [],  # CWA無逐時定量降水，維持空（前端逐時圖自動退回）
             'qpf_1h':    HOURLY_CACHE.get(f"{lat:.4f}_{lng:.4f}", []),
             'qpf_1h_p48': PAST48_CACHE.get(f"{lat:.4f}_{lng:.4f}", []),
@@ -8741,7 +8823,8 @@ def main():
             'seg_etr_pct': [None]*8,
             'qpf_24h': _dsum_ns(qpf_best_ns[:4]),
             'qpf_48h': _dsum_ns(qpf_best_ns[:8]),
-            'pop_6h':   [None]*28,
+            #  ★ 2026-12-30：官方降雨機率 368 個鄉鎮都抓得到，這 209 個沒有警戒值的鄉鎮卻一直寫成空值
+            'pop_6h':   get_pop_6h_series(at['township'], pop3d, pop7d, base_dt, num_segs=28, county=at['county']),
             'risk_score': [None]*28, 'risk_level': [None]*28,
             'obs_6h':   [0.0]*8,
             'qpf_best':  qpf_best_ns,  'qpf_ecmwf': qpf_ecmwf_ns,
@@ -8768,6 +8851,8 @@ def main():
             'qpesums_24h': qp_24h.get(f"{at['county']}{at['township']}"),
             'qpf_cwa':   qpf_cwa_ns,
             'qpf_cwa_q': qpf_cwa_q_ns,
+            'qpf_cwa_m': _cwa_m(f"{at['county']}{at['township']}", avg_lat, avg_lng, len(qpf_best_ns)),
+            'cwa_win':   cwa_win_vals(f"{at['county']}{at['township']}", CWA_PNG_WINDOWS) if routine_is_png else [],
             'official_segs': _off_segs_ns,
             'band_segs': _band_segs_ns,
             'qpf_1h_cwa': [],
@@ -9388,6 +9473,13 @@ def main():
 
     # ── 預測快照存檔（校驗資料庫基礎；05:30 地圖快照永久保存） ──
     #  ★★ 2026-12-14：改存精簡快照＋分級保留，見 archive_slim()／archive_maintain()。
+    try:                                               # 淹水感測器：結束的事件存進 archive/flood/（即時資料每 10 分鐘在 live 分支更新）
+        import flood_sensor
+        _nf = flood_sensor.keep()
+        if _nf:
+            print(f"  淹水事件：新增 {_nf} 筆")
+    except Exception as _e:
+        print(f"  淹水事件略過：{type(_e).__name__}: {_e}")
     try:
         os.makedirs(ARCHIVE_DIR, exist_ok=True)
         snap_name = os.path.join(ARCHIVE_DIR, f"{now_tpe.strftime('%Y%m%d%H')}.json")

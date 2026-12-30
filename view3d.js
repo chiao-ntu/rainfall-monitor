@@ -46,7 +46,7 @@ const dem = new Map(); async function hilly(c){
 const wmts = l=>[`https://wmts.nlsc.gov.tw/wmts/${l}/default/GoogleMapsCompatible/{z}/{y}/{x}`], NLSC = '內政部國土測繪中心';
 function make(){
   div = document.createElement('div'); div.id = 'gl3d'; map.getContainer().prepend(div); protocols(); const D = {type:'raster-dem', tiles:['dem://{z}/{x}/{y}.png'], encoding:'terrarium', tileSize:256, maxzoom:14, attribution:'地形：Mapzen Terrain Tiles'}, c = map.getCenter();
-  gl = new maplibregl.Map({container:div, center:[c.lng, c.lat], zoom:map.getZoom() - 1, pitch:0, bearing:0, minZoom:3, maxZoom:18.6, maxPitch:78, attributionControl:false, fadeDuration:0, pixelRatio:BASE, canvasContextAttributes:{antialias:(devicePixelRatio || 1) < 1.5, powerPreference:'high-performance', preserveDrawingBuffer:false},
+  gl = new maplibregl.Map({container:div, center:[c.lng, c.lat], zoom:map.getZoom() - 1, pitch:0, bearing:0, minZoom:3, maxZoom:18.6, maxPitch:78, attributionControl:false, fadeDuration:0, maxTileCacheZoomLevels:2, pixelRatio:BASE, canvasContextAttributes:{antialias:(devicePixelRatio || 1) < 1.5, powerPreference:'high-performance', preserveDrawingBuffer:false},
     style:{version:8, sources:{emap:{type:'raster', tiles:wmts('EMAP'), tileSize:256, maxzoom:19, attribution:NLSC}, photo:{type:'raster', tiles:wmts('PHOTO2'), tileSize:256, maxzoom:19, attribution:NLSC}, dem:D, shade:{...D}},
       sky:{'sky-color':'#0a2138', 'horizon-color':'#4d8fb5', 'fog-color':'#13293d', 'sky-horizon-blend':.7, 'horizon-fog-blend':.6, 'fog-ground-blend':.75},
       layers:[{id:'bg', type:'background', paint:{'background-color':['interpolate', ['linear'], ['zoom'], 11, '#0b1d2c', 13, '#e4e9ec']}},
@@ -130,7 +130,8 @@ function sync(){
   want.push([document.body.classList.contains('st-vap') ? 398.6 : 397, 'hill']);      // 地形陰影疊在鄉鎮著色之上，和 2D 的 terrainTopPane 同一個位置；看水氣時移到水氣上面，山才看得出來
   want.sort((a, b)=>a[0] - b[0]); const w = want.map(v=>v[1]).filter(k=>gl.getLayer(k)); if(w.join() !== have.join()){ have = w; for(const k of w) gl.moveLayer(k, (want.find(v=>v[1] === k) || [0])[0] >= 1e4 ? undefined : 'top'); }
 }
-function drop(n){ const s = src[n]; s.L.forEach(k=>gl.getLayer(k) && gl.removeLayer(k)); if(gl.getSource(n)) gl.removeSource(n); delete src[n]; have = []; }
+//  圖片類的來源移除時，函式庫不會釋放它的貼圖（雨量圖每換一次時段就是 11 MB），自己釋放
+function drop(n){ const s = src[n], q = gl.getSource(n), t = q && q.texture; s.L.forEach(k=>gl.getLayer(k) && gl.removeLayer(k)); if(q) gl.removeSource(n); if(t && t.destroy) t.destroy(); delete src[n]; have = []; }
 function vector(n, Lr, op){
   let s = src[n]; const ids = Lr.map(l=>`${l._leaflet_id}${(shape(l), geo.get(l).v || (geo.get(l).v = Math.random().toString(36).slice(2, 6)))}${l.options.dashArray || ''}`).join(), st = new Map(Lr.map(l=>[l._leaflet_id, look(l, op)]));
   if(!s || s.ids !== ids){
@@ -229,10 +230,16 @@ let _hc = ''; function hills(){
   if(go) for(const k of order){ const T = tiles.get(k); if(!T || !T.ok || F.length > 28000) continue; for(const {D} of T.c) for(let i = 0; i < D.n; i++){ const r = [], q = I.dig(D.lv[i]), z = D.zone[i] >= 0 ? IS.Z[D.zones[D.zone[i]]] : null, no = D.fl[i] & 1; for(let j = D.at[i]; j < D.at[i + 1]; j++) r.push([x2lng((T.x + D.xy[2 * j] / EXT) / N14), y2lat((T.y + D.xy[2 * j + 1] / EXT) / N14)]); r.push(r[0]); F.push({type:'Feature', properties:{h:D.h[i] / 2, b:D.base[i] / 2, a:D.zone[i] >= 0 ? z ? z[1] : 0 : -1, t:no ? 999 : (I.floors(D.h[i]) - 1) * 3.3, d0:REP[q[0]], d1:REP[q[1]], d2:REP[q[2]], d3:REP[q[3]]}, geometry:{type:'Polygon', coordinates:[r]}}); } }
   gl.getSource('sb').setData({type:'FeatureCollection', features:F});
 }
+//  改變高度放大倍率：已經有地形時只改倍率。再呼叫一次 setTerrain 的話，函式庫會另外建一組畫布（約 200 MB 顯示卡記憶體），舊的不釋放，
+//  縮放幾次就累積到 1 GB 以上，愈用愈卡，關圖層也不會恢復（實測：來回縮放 3 次，159 MB → 1,452 MB）
+function relief(ex){
+  const t = gl.terrain, T = gl.transform; if(!ex || !t){ gl.setTerrain(ex ? {source:'dem', exaggeration:ex} : null); if(gl.terrain) gl.terrain.meshSize = 64; return; }
+  t.exaggeration = ex; t.options = {...t.options, exaggeration:ex}; t.tileManager.freeRtt(); T.setMinElevationForCurrentTile(t.getMinTileElevationForLngLatZoom(T.center, T.tileZoom)); T.setElevation(t.getElevationForLngLatZoom(T.center, T.tileZoom)); gl.triggerRepaint();
+}
 //  平地：建物貼著平面，關掉地形；坡地與縮小時：開地形
 let _gn = 0, _tx = null; async function ground(){
   const n = ++_gn, z = gl.getZoom(); let flat = false; if(z >= 13 && !(IS.on && IS.haz === 'slope')) flat = !await hilly(gl.getCenter()); if(n !== _gn || !V.on) return; const ex = flat ? 0 : (z < 8.5 ? 2.4 : z < 11 ? 1.7 : 1.15) * (V.ex > 1 ? 1.5 : 1);
-  if(V.flat !== flat){ V.flat = flat; _hc = null; near(); hills(); } if(ex !== _tx){ _tx = ex; gl.setTerrain(ex ? {source:'dem', exaggeration:ex} : null); if(gl.terrain) gl.terrain.meshSize = 64; } if(gl.getLayer('sb')) gl.setLayoutProperty('sb', 'visibility', flat ? 'none' : 'visible');
+  if(V.flat !== flat){ V.flat = flat; _hc = null; near(); hills(); } if(ex !== _tx){ _tx = ex; relief(ex); } if(gl.getLayer('sb')) gl.setLayoutProperty('sb', 'visibility', flat ? 'none' : 'visible');
 }
 const DASH = Array.from({length:14}, (_, i)=>{ const p = i / 14 * 7; return p < 3 ? [p, 4, 3 - p, 0] : [0, p - 3, 3, 7 - p]; });      // 讓虛線沿溪流往下游走
 function flowOn(){ if(!IS.flow || gl.getSource('flow')) return; gl.addSource('flow', {type:'geojson', data:IS.flow}); gl.addLayer({id:'flow', type:'line', source:'flow', filter:['==', ['get', 'k'], ''], paint:{'line-color':'#8a1f0f', 'line-width':['interpolate', ['linear'], ['zoom'], 11, 2.5, 16, 8], 'line-dasharray':[0, 4, 3]}}, 'city'); }
@@ -266,9 +273,7 @@ async function toggle(v){
 map.on('resize', ()=>V.on && gl.resize()); map.on('layeradd layerremove', ()=>{ if(V.on && !mute){ clearTimeout(V.q); V.q = setTimeout(()=>{ sync(); place(); }, 40); } }); map.on('popupopen tooltipopen', ()=>V.on && place());
 //  環繞：交給地圖自己轉。每一格都改方位會讓每一格都算成一次移動結束，2D 那邊就跟著重來一遍
 const round = ()=>{ if(!V.spin) return; clearTimeout(V.rt); V.rt = setTimeout(()=>{ if(V.on && V.spin && !gl.isMoving()) gl.easeTo({bearing:gl.getBearing() + 90, duration:25700, easing:t=>t, essential:true}); }, 80); };
-//  3D 畫面存成圖
 //  2D 的風場粒子在 3D 要跟著視角轉：東西、南北分量 → 畫面方向
 const turn = (u, v)=>{ const b = gl.getBearing() * Math.PI / 180, c = Math.cos(gl.getPitch() * Math.PI / 180); return [u * Math.cos(b) + v * Math.sin(b), (v * Math.cos(b) - u * Math.sin(b)) * c]; }, pxPerKm = ()=>1000 / (156543 * Math.cos(gl.getCenter().lat * Math.PI / 180) / 2 ** (gl.getZoom() + 1));
-const shot = ()=>new Promise(ok=>{ gl.once('render', ()=>gl.getCanvas().toBlob(ok, 'image/png')); gl.triggerRepaint(); });
-window.View3D = {V, flat, pace, Q, dbg:()=>({order, busy, t:[...tiles].map(([k, t])=>[k, !!t.ok, t.c.length, !!t.tex])}), turn, pxPerKm, toggle, sync, shot, get gl(){ return gl; }, src};
+window.View3D = {V, flat, pace, Q, dbg:()=>({order, busy, t:[...tiles].map(([k, t])=>[k, !!t.ok, t.c.length, !!t.tex])}), turn, pxPerKm, toggle, sync, get gl(){ return gl; }, src};
 })();
