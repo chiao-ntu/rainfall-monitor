@@ -620,6 +620,16 @@ def vapor_step(sha, out, meta, old, read):
         print(f"    大範圍水氣略過：{meta['vapor']['wide']['err']}")
 
 
+
+def wind_step(out, meta, old):
+    """10 公尺風：這一輪已經在算水氣時就等下一輪，不擠在一起"""
+    if any(re.match(r'now/[xa]\d', k) for k in out):
+        meta['wind'] = old
+        return
+    import vapor
+    meta['wind'] = vapor.wind10(None, out, old)
+
+
 def main():
     import live
     try:
@@ -629,7 +639,7 @@ def main():
     key, now = os.environ.get('CWA_API_KEY', ''), datetime.now(timezone.utc)
     get, sha, out, meta = http(key), live.head(), {}, {}
     old = json.loads(live.read(sha, 'now/meta.json') or b'{}')
-    for name, run in (('radar', lambda: radar(sha, get, out, meta, live.read, live.names)), ('sat', lambda: satellite(sha, get, out, meta, now, live.read, live.names)), ('vapor', lambda: vapor_step(sha, out, meta, old.get('vapor'), live.read)), ('flood', lambda: __import__('flood_sensor').run(sha, out, meta, live.read))):
+    for name, run in (('radar', lambda: radar(sha, get, out, meta, live.read, live.names)), ('sat', lambda: satellite(sha, get, out, meta, now, live.read, live.names)), ('vapor', lambda: vapor_step(sha, out, meta, old.get('vapor'), live.read)), ('wind', lambda: wind_step(out, meta, old.get('wind'))), ('flood', lambda: __import__('flood_sensor').run(sha, out, meta, live.read))):
         try:
             run()
         except Exception as e:
@@ -637,7 +647,7 @@ def main():
         if not meta.get(name):
             meta[name] = old.get(name)
     meta['qday'] = meta.get('qday') or old.get('qday')
-    if not out and json.dumps(meta.get('vapor')) == json.dumps(old.get('vapor')):
+    if not out and all(json.dumps(meta.get(k)) == json.dumps(old.get(k)) for k in ('vapor', 'wind')):
         print('    沒有新的圖，不更新')
         return
     meta['at'] = now.astimezone(TPE).isoformat(timespec='seconds')
@@ -648,6 +658,7 @@ def main():
     want |= {f'now/qd{k}.bin' for k in ((meta.get('qday') or {}).get('d') or {})}
     want |= {f'now/s{k}.webp' for k in S.get('past') or []} | {f'now/w{k}.webp' for k in S.get('wide') or []} | {f'now/g{k}.webp' for k, _ in S.get('fast') or []}
     want |= {f'now/{a}{q[0]}.{b}' for a, b in (('v', 'png'), ('u', 'png'), ('x', 'bin')) for q in V.get('step') or []} | {f'now/{a}{q[0]}.{b}' for a, b in (('i', 'png'), ('a', 'bin')) for q in (V.get('wide') or {}).get('step') or []}
+    want |= {f'now/b{a}{q[0]}.bin' for a in 'fw' for q in ((meta.get('wind') or {}).get(a) or {}).get('step') or []}
     live.publish(out, keep=lambda p: not p.startswith('now/') or p in want, note=f"短時降雨 {meta['at'][:16]}")
     print(f"    已更新 live 分支：{len(out)} 個檔、{sum(map(len, out.values())) / 1e6:.2f} MB")
 

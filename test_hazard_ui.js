@@ -30,10 +30,10 @@ ok(m[1].includes('stroke-dasharray') === false && mk({on:{ws:true}, flood:'', ri
 const FP = new Function(s.match(/const FLOOD_PAL = [^\n]*/)[0] + '\nreturn FLOOD_PAL;')(), blue = h=>{ const [r, g, b] = [1, 3, 5].map(i=>parseInt(h.slice(i, i + 2), 16)); return b > g && g > r; };
 ok(FP.length === 5 && FP.every(x=>blue(x[1])) && /淹水深度（公尺）/.test(fn('renderLegend')) && /FLOOD_PAL/.test(fn('renderLegend')), '淹水深度改用藍色色條');
 // 淹水潛勢：十種情境都能選、用自己的圖資（不再向水利署的圖磚服務取圖，也沒有去文字的濾鏡），顏色 ↔ 級別對得回來
-{ const F = fs.readdirSync('flood').filter(f=>/\.bin$/.test(f)).map(f=>f.slice(0, -4)), sc = [...m[0].matchAll(/_hazPick\('flood', '(\d+h\d+)'\)/g)].map(x=>x[1]);
+{ const F = fs.readdirSync('flood').filter(f=>/\.bin$/.test(f)).map(f=>f.slice(0, -4)), sc = [...m[0].matchAll(/Scene\.user\('flood', '(\d+h\d+)'\)/g)].map(x=>x[1]);
   ok(sc.length === 10 && sc.every(v=>F.includes(v) && F.includes(v + 'd')) && F.length === 20, '選單的每一種情境都有圖資');
   ok(!/FLOOD_WMS|floodBlue|maps\.wra\.gov\.tw/.test(s), '不再依賴水利署的圖磚服務與濾鏡');
-  ok(/checked[^>]*_hazPick\('flood', '24h500'\)/.test(m[0]) && !/undefined/.test(m[0] + m[1]), '選取狀態');
+  ok(/checked[^>]*Scene\.user\('flood', '24h500'\)/.test(m[0]) && !/undefined/.test(m[0] + m[1]), '選取狀態');
   const pal = fs.readFileSync('flood_pack.py', 'utf8').match(/PAL = \[([^\]]+)\]/)[1].match(/[0-9a-f]{6}/g); ok(pal.join() === FP.map(x=>x[1].slice(1)).join(), '圖磚顏色與色條、判讀深度用的顏色相同');
   const d = new Function('FLOOD_PAL', `${s.match(/const _depthTxt = [^\n]+/)[0]}\n${s.match(/const _flTxt = [^\n]+/)[0]}; return [_depthTxt, _flTxt];`)(FP);
   ok(d[0](5) === '3 公尺以上' && d[0](1) === '0.3–0.5 公尺' && d[1]('0123') === '24 小時 350 毫米淹 0.3–0.5 公尺、500 毫米淹 0.5–1 公尺、650 毫米淹 1–2 公尺' && d[1]('') === '', d[1]('0123')); }

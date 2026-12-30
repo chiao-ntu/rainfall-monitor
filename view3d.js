@@ -127,6 +127,7 @@ function sync(){
   for(const n in src) if(src[n].v && !G[n.slice(1)]) drop(n);
   const keep = new Set(); for(const [l, n, id] of img){ const op = (l.options.opacity == null ? 1 : +l.options.opacity) * po(n), k = 'R' + id; if(!op) continue; keep.add(k); raster(k, l, op); want.push([pz(n) + .1 + (l.options.zIndex || 0) / 1e5, k]); }
   for(const n in src) if(!src[n].v && !keep.has(n)) drop(n);
+  if(V.more) want.push(...V.more);      // scene.js 畫的道路與路名
   want.push([document.body.classList.contains('st-vap') ? 398.6 : 397, 'hill']);      // 地形陰影疊在鄉鎮著色之上，和 2D 的 terrainTopPane 同一個位置；看水氣時移到水氣上面，山才看得出來
   want.sort((a, b)=>a[0] - b[0]); const w = want.map(v=>v[1]).filter(k=>gl.getLayer(k)); if(w.join() !== have.join()){ have = w; for(const k of w) gl.moveLayer(k, (want.find(v=>v[1] === k) || [0])[0] >= 1e4 ? undefined : 'top'); }
 }
@@ -136,7 +137,7 @@ function vector(n, Lr, op){
   let s = src[n]; const ids = Lr.map(l=>`${l._leaflet_id}${(shape(l), geo.get(l).v || (geo.get(l).v = Math.random().toString(36).slice(2, 6)))}${l.options.dashArray || ''}`).join(), st = new Map(Lr.map(l=>[l._leaflet_id, look(l, op)]));
   if(!s || s.ids !== ids){
     const F = Lr.map(l=>{ const a = dash(l.options), y = st.get(l._leaflet_id); return {type:'Feature', id:l._leaflet_id, properties:{...y, ...(a ? {da:a} : {}), p:l instanceof L.CircleMarker && !(l instanceof L.Circle) ? 1 : 0, i:l.options.interactive === false ? 0 : 1, a:l.options.fill ? 1 : 0}, geometry:shape(l)}; }), d = {type:'FeatureCollection', features:F};
-    if(!s){ gl.addSource(n, {type:'geojson', data:d, tolerance:.4, buffer:32}); const A = (k, type, filter, paint, layout)=>{ gl.addLayer({id:`${n}:${k}`, type, source:n, filter, paint, ...(layout ? {layout} : {})}, 'top'); return `${n}:${k}`; }, near = n === 'VtownPane' ? k=>['interpolate', ['linear'], ['zoom'], 11.5, fs(k), 13, ['*', .1, fs(k)]] : fs;      // 放大到街道時，鄉鎮著色淡出，看得到底圖與建物
+    if(!s){ gl.addSource(n, {type:'geojson', data:d, tolerance:.4, buffer:32}); const A = (k, type, filter, paint, layout)=>{ gl.addLayer({id:`${n}:${k}`, type, source:n, filter, paint, ...(layout ? {layout} : {})}, 'top'); return `${n}:${k}`; }, near = n === 'VtownPane' || n === 'VlandPane' ? k=>['interpolate', ['linear'], ['zoom'], 11.5, fs(k), 13, ['*', n === 'VlandPane' ? 0 : .1, fs(k)]] : fs;      // 放大到街道時，鄉鎮著色淡出，看得到底圖與建物
       s = src[n] = {v:1, L:[A('f', 'fill', ['all', ['==', ['get', 'p'], 0], ['==', ['get', 'a'], 1]], {'fill-color':col('fc'), 'fill-opacity':near('fo'), 'fill-antialias':false}), A('l', 'line', ['all', ['==', ['get', 'p'], 0], ['!', ['has', 'da']]], {'line-color':col('lc'), 'line-width':fs('lw'), 'line-opacity':fs('lo')}, {'line-join':'round', 'line-cap':'round'}),
         A('d', 'line', ['all', ['==', ['get', 'p'], 0], ['has', 'da']], {'line-color':col('lc'), 'line-width':fs('lw'), 'line-opacity':fs('lo'), 'line-dasharray':['array', 'number', ['get', 'da']]}, {'line-join':'round'}), A('c', 'circle', ['==', ['get', 'p'], 1], {'circle-color':col('fc'), 'circle-opacity':fs('fo'), 'circle-radius':fs('r'), 'circle-stroke-color':col('lc'), 'circle-stroke-width':fs('lw'), 'circle-stroke-opacity':fs('lo'), 'circle-pitch-alignment':'viewport'})]}; have = []; }
     else{ gl.removeFeatureState({source:n}); gl.getSource(n).setData(d); }
@@ -144,7 +145,7 @@ function vector(n, Lr, op){
   }
   for(const [id, y] of st){ const o = s.st.get(id); let c = null; for(const k in y) if(y[k] !== o[k]) (c = c || {})[k] = y[k]; if(c) gl.setFeatureState({source:n, id}, c); } s.st = st;
 }
-const fade = (l, op)=>l.options.pane === 'townPane' ? ['interpolate', ['linear'], ['zoom'], 11.5, op, 13, op * .1] : op;
+const fade = (l, op)=>l.options.pane === 'hazPane' ? ['interpolate', ['linear'], ['zoom'], 12, op, 14, op * .75] : l.options.pane === 'townPane' ? ['interpolate', ['linear'], ['zoom'], 11.5, op, 13, op * .1] : op;
 function raster(k, l, op){
   let s = src[k], sig, def, B = l._bounds;
   if(l instanceof L.ImageOverlay){ const e = l._image, cv = e instanceof HTMLCanvasElement, u = cv ? '' : typeof l._url === 'string' ? new URL(l._url, location.href).href : e && e.src; if(!cv && !u) return; sig = `${cv ? 'c' : u}|${B.toBBoxString()}`; const n = B.getNorth(), so = B.getSouth(), e1 = B.getEast(), w = B.getWest(), q = [[w, n], [e1, n], [e1, so], [w, so]]; def = cv ? {type:'canvas', canvas:e, coordinates:q, animate:false} : {type:'image', url:u, coordinates:q};
@@ -270,6 +271,7 @@ async function toggle(v){
       const c = gl.getCenter(), z = Math.round(Z()); V.on = false; clearInterval(poll); patch(false); document.body.classList.remove('is3d'); div.style.display = 'none'; $('v3-ctl').style.display = 'none'; document.querySelectorAll('.v3-off').forEach(q=>q.classList.remove('v3-off')); for(const k in map._layers) delete map._layers[k]._v3; for(const k in map._layers) delete map._layers[k]._v3p; P.setView.call(map, [c.lat, c.lng], z, {reset:true, animate:false}); for(const k in map._layers){ const l = map._layers[k]; if(l instanceof L.Renderer) l._reset(); } if(window.Flow) Flow.redo(); try{ _forceFullRedraw(); }catch(q){}
     }
   }finally{ V.busy = false; }
+  if(window.Scene) Scene.view(V.on);
   return V.on;
 }
 map.on('resize', ()=>V.on && gl.resize()); map.on('layeradd layerremove', ()=>{ if(V.on && !mute){ clearTimeout(V.q); V.q = setTimeout(()=>{ sync(); place(); }, 40); } }); map.on('popupopen tooltipopen', ()=>V.on && place());

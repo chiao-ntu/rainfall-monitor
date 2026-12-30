@@ -84,8 +84,8 @@ const puppeteer=require('puppeteer');
   ok(!/放大到|級顯示/.test(leg), '③圖例不出現「放大到 N 級顯示」');
   ok(/#E3002C|rgb\(227, 0, 44\)/i.test(leg) && /#8246AF|rgb\(130, 70, 175\)/i.test(leg), '③圖例列出各線官方色');
   const ptTip=TIPS(all0,['port']).find(t=>/漁港/.test(t))||'';
-  ok(/類別<\/span>　漁港/.test(ptTip), '③碼頭 tooltip 列出類別');
-  ok(/圖資日期<\/span>　\d{4}\/\d{2}/.test(ptTip), '③點位 tooltip 列出圖資日期');
+  ok(/類別<\/span><span class="vl">漁港/.test(ptTip), '③碼頭 tooltip 列出類別');
+  ok(/圖資日期<\/span><span class="vl">\d{4}\/\d{2}/.test(ptTip), '③點位 tooltip 列出圖資日期');
   const ap=_tr.data.airport.find(f=>f.n2==='恆春航空站');
   ok(ap && /^<div[^>]*>恆春航空站<\/div>/.test(_trPointTip('airport',ap,{})) && /全名/.test(_trPointTip('airport',ap,{})), '③機場標題用通稱、全名另列');
   ok(['mCwa','mCwaf'].every(id=>!document.getElementById(id).title), '③CWA／CWA+F 按鈕不加 tooltip');
@@ -93,31 +93,31 @@ const puppeteer=require('puppeteer');
   map.setView([25.05, 121.52], 13, {animate:false}); await wait(400); renderTransLayer();
   const tipTxt=TIPS(await PTS(),['st_mrt','st_tra','st_hsr']).join('|');
   ok(/板南線/.test(tipTxt)&&/淡水信義線/.test(tipTxt), '③車站 tooltip 列出所屬路線');
-  ok(/出入口（\d+ 處(，無障礙 \d+ 處)?）/.test(tipTxt) && /<span>\w+ (號)?出口<\/span><span>[^<]*[路街口站]/.test(tipTxt), '③捷運站 tooltip 列出各出入口位置');
+  ok(/出入口<small>\d+ 處(，\d+ 處無障礙)?</.test(tipTxt) && (tipTxt.match(/<div class="xl"><b>\w+<\/b><span>[^<]*[路街口站]/g) || []).length > 3, '③捷運站 tooltip 列出各出入口位置');
   // ── 臺北捷運官方出入口（2026-11-09 併入：資料服務／出入口座標／無障礙電梯坡道／電梯位置）──
   const LC0=_tr.data.line_color||{};
   const S=n=>stn.find(s=>s.n===n);
   const dp=S('頂埔站'), tdp=_trPointTip('st_mrt',dp,LC0);
-  ok(dp.exo && dp.exo.length===4 && /1 號出口<\/span><span>中央路4段約100號旁/.test(tdp),
+  ok(dp.exo && dp.exo.length===4 && /<b>1<\/b><span>中央路4段約100號旁/.test(tdp),
      '③頂埔站：官方出口名稱＋位置說明');
-  ok(/出入口（4 處，無障礙 3 處）/.test(tdp) && /class="tg ok">無障礙/.test(tdp) && /class="tg">電梯/.test(tdp) && /class="tg">電扶梯/.test(tdp),
+  ok(/出入口<small>4 處，3 處無障礙</.test(tdp) && /<em class="ok">無障礙/.test(tdp) && /<em>電梯/.test(tdp) && /<em>電扶梯/.test(tdp),
      '③頂埔站：無障礙／電梯／電扶梯標示');
-  ok(/出入口資料<\/?[^>]*>?[^<]*臺北捷運公司 2026\/09\/02|出入口資料：臺北捷運公司 2026\/09\/02/.test(tdp), '③出入口資料註明來源與日期');
+  ok(/資料：臺北捷運公司 2026\/09\/02/.test(tdp), '③出入口資料註明來源與日期');
   const tm=_trPointTip('st_mrt',S('臺北車站'),LC0);
-  ok(/M1 出口/.test(tm) && /M8 出口/.test(tm) && /無障礙電梯位置/.test(tm) && /1號電梯/.test(tm), '③臺北車站 M1～M8 與無障礙電梯位置');
+  ok(/<b>M1<\/b>/.test(tm) && /<b>M8<\/b>/.test(tm) && /無障礙電梯</.test(tm) && /1號電梯/.test(tm), '③臺北車站 M1～M8 與無障礙電梯位置');
   const md=_trPointTip('st_mrt',S('明德站'),LC0);
-  ok(/<span>出入口<\/span><span>明德路95號/.test(md) && /未提供位置說明/.test(md) && /class="tg">坡道/.test(md),
+  ok(/<b>出<\/b><span>明德路95號/.test(md) && /圖資沒有寫位置/.test(md) && /<em>坡道/.test(md),
      '③明德站：資料服務單一出口與座標資料 1～3 號出口並列，不互相推論');
   ok(/新北市中和區中山路二段/.test(_trPointTip('st_mrt',S('中和站'),LC0).replace(/<[^>]+>/g,'')) || /中山路二段/.test(_trPointTip('st_mrt',S('中和站'),LC0)),
      '③環狀線（無資料服務）沿用國土測繪出口位置，並補無障礙註記');
   const ks=stn.find(s=>(s.sys||[]).includes('高雄捷運') && s.ex && s.ex.length);
-  ok(ks && !ks.exo && /出入口（\d+ 處）/.test(_trPointTip('st_mrt',ks,LC0)), `③非臺北捷運站維持原出口呈現（${ks&&ks.n}）`);
+  ok(ks && !ks.exo && /出入口<small>\d+ 處</.test(_trPointTip('st_mrt',ks,LC0)), `③非臺北捷運站維持原出口呈現（${ks&&ks.n}）`);
   ok(stn.filter(s=>(s.sys||[]).some(x=>/臺北捷運|新北捷運/.test(x)) && !/貓空纜車/.test(s.n)).every(s=>s.exo && s.exo.length),
      '③臺北／新北捷運各站（纜車除外）都有官方出口資料');
   const fake=Object.assign({},dp,{exo:[{i:'1',l:'<img src=x onerror=alert(1)>'}]});
   ok(!/<img/.test(_trPointTip('st_mrt',fake,LC0)), '③出口文字經過跳脫（不注入 HTML）');
   ok(/站碼/.test(tipTxt) && /站址/.test(tipTxt), '③捷運站 tooltip 列出站碼、站址');
-  ok(/路線<\/span>　縱貫線/.test(tipTxt) && /電話/.test(tipTxt), '③臺鐵站 tooltip 列出路線與電話');
+  ok(/路線<\/span><span class="vl">縱貫線/.test(tipTxt) && /電話/.test(tipTxt), '③臺鐵站 tooltip 列出路線與電話');
   ['rail','hsr','st_hsr','airport','st_tra','st_mrt','port','mrt'].forEach(k=>_tr.on[k]=false); renderTransLayer();
   await wait(200); ok(Places._M.size===0, '③交通關閉後清空');
 
@@ -131,7 +131,7 @@ const puppeteer=require('puppeteer');
   ok(!/放大到|級顯示/.test(document.getElementById('overlay-legend').innerHTML), '④圖例不出現縮放級數');
   const s0=sAll[0].r.find(q=>q.k==='school'), stip=_facTip('school',_fac.school.feats[s0.i]);
   ok(/學制/.test(stip) && /校地面積/.test(stip), '④學校 tooltip 列出學制與校地面積');
-  ok(/位置<\/span>　\S+[縣市]\S+[鄉鎮市區]/.test(stip) && /圖資日期<\/span>　\d{4}\/\d{2}/.test(stip), '④學校 tooltip 列出所在鄉鎮與圖資日期');
+  ok(/位置<\/span><span class="vl">\S+[縣市]\S+[鄉鎮市區]/.test(stip) && /圖資日期<\/span><span class="vl">\d{4}\/\d{2}/.test(stip), '④學校 tooltip 列出所在鄉鎮與圖資日期');
   ok((_fac.school.feats||_fac.school).every(f=>f.tw && f.k && f.d), '④每所學校都有鄉鎮、學制、圖資日期（schools.json 為新版）');
   const multi=(_fac.school.feats||_fac.school).find(f=>f.np>1);
   ok(multi && multi.tot>=multi.ha, '④同校多筆範圍有筆數與合計面積');
@@ -185,7 +185,7 @@ const puppeteer=require('puppeteer');
   ok(km.length>=8 && km.every(f=>f.c[0]<118.6) && ph.length>=5 && ph.every(f=>f.c[0]>119.3&&f.c[0]<119.8),
      `④離島分帶正確：金門 ${km.length} 口在東經 118 度、澎湖 ${ph.length} 口在 119.5 度`);
   const g0=_fac.data.gw.find(f=>f.dep);
-  ok(/井深<\/span>　[\d.]+ 公尺/.test(_facTip('gw',g0)) && /經濟部水利署/.test(_facTip('gw',g0)), '④觀測井 tooltip 列出井深與資料來源');
+  ok(/井深<\/span><span class="vl">[\d.]+ 公尺/.test(_facTip('gw',g0)) && /經濟部水利署/.test(_facTip('gw',g0)), '④觀測井 tooltip 列出井深與資料來源');
   for(const k of ['gw','lsw','lsst','bm']) await _facSet(k, false);
   map.setView([25.03, 121.52], 14, {animate:false}); await wait(400);
 

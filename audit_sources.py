@@ -17,7 +17,7 @@ import sys
 
 SKIP = re.compile(r'^(test_|.*-backup|_|audit_sources)')
 FAKE = re.compile(r'(^|\.)(example|test|localhost)(\.|$)|^[a-z]$|^x\.')
-DIRS = ('archive', 'ar6', 'bld', 'flood', 'villages', 'cwa_qpf_src', 'opendata')
+DIRS = ('archive', 'ar6', 'bld', 'flood', 'villages', 'cwa_qpf_src', 'opendata', 'net')
 CODE_JSON = {'package.json', 'package-lock.json'}
 
 

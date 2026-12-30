@@ -1,0 +1,28 @@
+// 路線與時間（route-worker.js、street_data.py 的 net/*.bin）：用庫內的真實路網算，檢查時間合理、線條連續、會避開災害、單行與禁行有效
+// 執行：node test_route.js
+const fs = require('fs'), path = require('path'); let n = 0, bad = 0; const ok = (c, m)=>{ n++; if(!c){ bad++; console.log('✗', m); } };
+global.fetch = async(u, o)=>{ const m = /bytes=(\d+)-(\d+)/.exec(o.headers.Range), p = path.join(__dirname, u); if(!fs.existsSync(p)) return {ok:false, status:404}; const b = fs.readFileSync(p).subarray(+m[1], +m[2] + 1); return {ok:true, status:206, arrayBuffer:async()=>b.buffer.slice(b.byteOffset, b.byteOffset + b.length)}; };
+const W = require('./route-worker.js'), {JOB} = W, P = {北車:[121.5170, 25.0478], 臺大:[121.5386, 25.0174], 宜蘭:[121.7536, 24.7545], 蘇澳:[121.8517, 24.5944], 花蓮:[121.6015, 23.9927], 太麻里:[121.0070, 22.6170], 臺東:[121.1230, 22.7930], 阿里山:[120.8020, 23.5100], 嘉義:[120.4410, 23.4790], 高雄:[120.3020, 22.6390], 馬公:[119.5700, 23.5700], 機場:[119.6280, 23.5690]};
+const km = (a, b)=>Math.hypot((a[0] - b[0]) * 111.32 * Math.cos(a[1] * Math.PI / 180), (a[1] - b[1]) * 110.57), len = L=>L.reduce((s, p, i)=>i ? s + km(p, L[i - 1]) : 0, 0), gap = L=>Math.max(...L.slice(2, -1).map((p, i)=>km(p, L[i + 1])));
+(async()=>{
+  //  [起, 訖, 方式, 最少幾分, 最多幾分]：範圍參考平日實際行車經驗，抓寬一點
+  for(const [a, b, m, lo, hi] of [['北車', '臺大', 'walk', 55, 95], ['北車', '臺大', 'moto', 8, 30], ['北車', '臺大', 'car', 8, 35], ['北車', '宜蘭', 'car', 40, 85], ['蘇澳', '花蓮', 'car', 75, 150], ['嘉義', '阿里山', 'car', 75, 150], ['北車', '高雄', 'car', 200, 330], ['太麻里', '臺東', 'moto', 28, 70], ['馬公', '機場', 'car', 6, 25]]){
+    const t0 = Date.now(), r = await JOB.path({a:P[a], b:P[b], mode:m, sc:3}), q = r && r.fast, s = r && r.safe, t = q && q.t / 60; ok(q && t >= lo && t <= hi, `${a}→${b} ${m}：${t && t.toFixed(0)} 分（合理範圍 ${lo}–${hi}）`); if(!q) continue;
+    ok(q.len / 1000 >= km(P[a], P[b]) * .98 && Math.abs(len(q.line) - q.len / 1000) < q.len / 1000 * .06 + .1, `${a}→${b}：路長 ${(q.len / 1000).toFixed(1)} 公里和線條長度一致（${len(q.line).toFixed(1)}）`); ok(s.t >= q.t - 1, `${a}→${b}：最快的不會比避開災害的慢`); ok(s.slope + s.flood <= q.slope + q.flood + 1, `${a}→${b}：避開後經過的危險路段比較短（${q.slope + q.flood} → ${s.slope + s.flood} 公尺）`); ok(Date.now() - t0 < 6000, `${a}→${b}：${Date.now() - t0} 毫秒`);
+    ok(q.names.length > 0 && !(m !== 'car' && q.names.some(x=>/^國道/.test(x[0]))), `${a}→${b}：走路和騎車不上國道`);
+  }
+  //  情境愈大，會淹的路愈多；完全不看淹水時沒有淹水路段
+  const F = []; for(const sc of [0, 1, 2, 3, 4]) F.push((await JOB.path({a:P.宜蘭, b:P.蘇澳, mode:'car', sc})).fast.flood); ok(F[0] === 0 && F.every((v, i)=>!i || v >= F[i - 1]) && F[4] > 1000, `雨量愈大會淹的路愈長（${F}）`);
+  //  感測器量到積水：那一段要繞開，或標成現在淹水
+  const base = await JOB.path({a:P.北車, b:P.臺大, mode:'car', sc:3}), mid = base.safe.line[base.safe.line.length >> 1], wet = await JOB.path({a:P.北車, b:P.臺大, mode:'car', sc:3, wet:[mid]}); ok(wet.fast.wet > 0 && wet.safe.wet < wet.fast.wet, `現在積水的地方會繞開（${wet.fast.wet} → ${wet.safe.wet} 公尺）`); ok(wet.fast.bad.some(b=>b.h & 4), '並標出是哪一段');
+  //  一點到多點：和逐一算的一致；很近的地方只要一兩分鐘
+  const to = [P.臺大, [121.5330, 25.0420], [121.5170, 25.0480]], M = await JOB.many({c:P.北車, to, modes:['walk', 'moto', 'car'], sc:3}), one = (await JOB.path({a:P.北車, b:to[1], mode:'walk', sc:3})).safe.t; ok(M.length === 3 && M.every(x=>x.walk > 0 && x.moto > 0 && x.car > 0) && Math.abs(M[1].walk - one) < 60, `一次查多個地方（${M.map(x=>Math.round(x.walk / 60))} 分）`);
+  //  單行：順向走得到；同一條路反過來要繞
+  const g = await W.graph(W.cover([121.50, 25.03, 121.55, 25.06], 13), []), wg = W.weigh(g, 'car', 0, null); let ow = null; for(let i = 0; i < g.m && !ow; i++){ const T = g.T[g.et[i]], e = g.ei[i], a = T.at[e], b = T.at[e + 1]; if(!(T.f[e] & 1) || T.f[e] & 6 || T.L[e] < 260 || T.c[e] < 2 || b - a !== 2) continue; const p = f=>[(T.P[2 * a] + (T.P[2 * a + 2] - T.P[2 * a]) * f) / 1e5, (T.P[2 * a + 1] + (T.P[2 * a + 3] - T.P[2 * a + 1]) * f) / 1e5]; if([.25, .5, .75].every(f=>W.snap(g, wg, p(f)).length === 1)) ow = [p(.25), p(.75)]; }      // 附近只有這一條路的單行道
+  if(ow){ const L3 = async(a, b, mode)=>(await JOB.path({a, b, mode, sc:0})).fast.len, go = await L3(ow[0], ow[1], 'car'), re = await L3(ow[1], ow[0], 'car'), wk = await L3(ow[1], ow[0], 'walk'); ok(re > go * 1.2 && wk < go * 1.1, `單行道反方向要繞路，走路不用（${[go, re, wk].map(v=>v.toFixed(0))} 公尺）`); }else ok(false, '找不到可以測的單行道');
+  ok((await JOB.where({c:P.北車})).n, '查得到旁邊是哪一條路'); ok(await JOB.path({a:[120.0, 23.0], b:[120.05, 23.0], mode:'car', sc:3}).catch(()=>null) === null, '海上沒有路，回空的');
+  const R = await JOB.roads({b:[121.50, 25.03, 121.55, 25.06], max:4}); ok(R.r.length > 200 && R.r.every(q=>q[3].length > 1 && q[0] <= 4) && (await JOB.roads({b:[121.50, 25.03, 121.55, 25.06], max:4, sig:R.sig})).same, '底圖用的道路；同一批圖磚不重傳'); const h = await JOB.hazroads({b:[120.10, 23.0, 120.25, 23.1], max:4, f:'road', sc:4}), h1 = await JOB.hazroads({b:[120.10, 23.0, 120.25, 23.1], max:4, f:'road', sc:1}); ok(h.length > h1.length && h.length > 5, `會淹的路（650 毫米 ${h.length} 段、200 毫米 ${h1.length} 段）`);
+  //  排程剛換檔：目錄是舊的、內容是新的，要能自動整份重抓
+  { const f0 = global.fetch; global.fetch = async(u, o)=>{ const m = /bytes=(\d+)-(\d+)/.exec(o.headers.Range), b = Buffer.from(fs.readFileSync(path.join(__dirname, u.split('?')[0]))); if(!u.includes('?') && +m[1] > 0) b.fill(7, +m[1], +m[2]); const s = b.subarray(+m[1], +m[2] + 1); return {ok:true, status:206, arrayBuffer:async()=>s.buffer.slice(s.byteOffset, s.byteOffset + s.length)}; }; delete require.cache[require.resolve('./route-worker.js')]; const r = await require('./route-worker.js').JOB.path({a:P.北車, b:P.臺大, mode:'car', sc:3}).catch(()=>null); ok(r && r.fast, '路網檔剛更新、內容對不上時會自動重抓'); global.fetch = f0; }
+  console.log(`${n - bad}/${n} 通過`); process.exit(bad ? 1 : 0);
+})().catch(e=>{ console.log('✗', e.stack); process.exit(1); });

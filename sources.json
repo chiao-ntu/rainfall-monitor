@@ -1,5 +1,5 @@
 {
- "asof": "2026-12-30",
+ "asof": "2026-12-31",
  "kinds": {
   "gov": "政府機關",
   "wx": "各國氣象機構",
@@ -180,6 +180,21 @@
    "url": "https://opendata.cwa.gov.tw/",
    "f": [
     "data.json"
+   ],
+   "h": [
+    "cwaopendata.s3.ap-northeast-1.amazonaws.com"
+   ]
+  },
+  {
+   "g": "預報",
+   "n": "地面風場（離地 10 公尺，臺灣附近 3 公里、外圍 15 公里）",
+   "org": "中央氣象署 WRF 模式",
+   "k": "gov",
+   "u": "每 6 小時，未來 84 小時",
+   "url": "https://data.gov.tw/dataset/58977",
+   "note": "超過 84 小時改用鄉鎮天氣預報的風力內插",
+   "f": [
+    "now/"
    ],
    "h": [
     "cwaopendata.s3.ap-northeast-1.amazonaws.com"
@@ -632,6 +647,21 @@
     "roads_major.geojson",
     "roads_detail.geojson",
     "road_risk.json"
+   ],
+   "h": [
+    "download.geofabrik.de"
+   ]
+  },
+  {
+   "g": "底圖與行政區",
+   "n": "街道路網（步行、騎車、開車時間與避災路線）、有名稱的建物與院區外框",
+   "org": "OpenStreetMap",
+   "k": "osm",
+   "u": "每 60 天，或影響範圍、淹水圖資更新時",
+   "url": "https://www.openstreetmap.org/copyright",
+   "note": "官方沒有開放可計算路線的巷弄路網；路段是否在影響範圍內、會不會淹水，依農村水保署與水利署圖資判斷",
+   "f": [
+    "net/"
    ],
    "h": [
     "download.geofabrik.de"

@@ -26,6 +26,11 @@ const rank = k=>{ const f = S.d && S.d.f[k]; if(!f) return [-1, -1]; let [a, b] 
 const flood = k=>{ const r = rank(k); return r.map(i=>i < 0 ? -1 : S.d.f[k][0][i]); };
 //  整備量能要看哪一種情境：-1 不需要撤離、0 只有坡地災害、1–4 是 24 小時 200、350、500、650 毫米（規則同 capacity.gate）
 function cap(k, t){ if(!S.d) return -1; const e = etr(t), r = rank(k)[1]; return r >= 0 ? S.d.c[k][r] : e && e[2] >= 100 ? 0 : -1; }
+//  時段內最早什麼時候達到警戒值（強降雨時）、最早什麼時候開始可能淹水 → 每 6 小時一段的起始時間
+function first(t){
+  if(!t || !S.d) return {}; const k = t.county + t.township, [a, b] = win(), e = S.d.e[k], O = {}; if(e) for(let s = Math.max(a, S.d.k0); s <= b; s++) if((e[2] || [])[s - S.d.k0] >= 100){ O.etr = at(s); break; }
+  const f = S.d.f[k]; if(f){ const x = f.slice(1).filter(q=>q[2] >= 0 && q[0] >= a && q[0] <= b).sort((p, q)=>p[0] - q[0])[0]; if(x) O.flood = at(x[0]); } return O;
+}
 const top = pre=>{ let m = null; if(S.d) for(const k in S.d.r) if(!pre || k.startsWith(pre)){ const v = rain(k); if(v != null && (m == null || v > m)) m = v; } return m; };
 const key = ()=>`${S.m}${S.m === 'c' ? win().join('-') : ''}|${S.d ? S.d.at : ''}`;
 
@@ -42,5 +47,5 @@ function drag(q, v, el){ S[q] = v; if(S.a > S.b){ if(q === 'a') S.b = S.a; else 
 const step = (q, d)=>{ const n = (S.d ? S.d.n : 40) - nowSeg() - 1; drag(q, Math.max(0, Math.min(n, S[q] + d))); };
 const st = document.createElement('style'); st.textContent = `.ah{font-size:12px;margin:2px 0 6px}.ah label{display:inline-flex;align-items:center;gap:6px}.ah select{font-size:12px;padding:4px 6px;background:#061220;color:#e3eef8;border:1px solid #2a5a7a;border-radius:6px}.ah-r{display:flex;align-items:center;gap:7px;margin-top:6px}.ah-r input{flex:1;min-width:70px;height:6px;accent-color:#3a9adf}.ah-r button{width:26px;height:26px;padding:0;border:1px solid #2a5a7a;background:#0d2035;color:#cfe4f5;border-radius:6px;cursor:pointer;flex:none}.ah-r b{font-weight:600;min-width:6.4em;text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:1000px){.ah{font-size:15px}.ah-r button{width:42px;height:42px;font-size:18px}.ah-r input{height:10px}}`; document.head.appendChild(st);
-window.Ahead = {S, PRE, load, win, label, etr, rain, curve, flood, cap, top, key, html, paint, set, drag, step, at, on:f=>hooks.push(f)};
+window.Ahead = {S, PRE, load, win, label, etr, first, rain, curve, flood, cap, top, key, html, paint, set, drag, step, at, on:f=>hooks.push(f)};
 })();

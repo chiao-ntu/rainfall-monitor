@@ -37,7 +37,7 @@ const L = (c, t)=>({c, t});
   for(const [q, w] of [['南澳', '紅色警戒'], ['秀林土石流警戒', '黃色警戒 1 處'], ['宜蘭縣土石流警戒', '紅色警戒 1 處'], ['來義土石流警戒', '沒有']]){ r = await Q(q); ok(r.text.includes(w), `警戒必須照官方資料：${q} → ${r.text}`); }
   r = await Q('有什麼特報'); ok(r.text.includes('豪雨特報：宜蘭縣'), r.text);
   r = await Q('有颱風嗎'); ok(r.text.includes('沒有'), r.text);
-  r = await Q('蘇澳朝陽里收容所'); ok(r.text.includes('朝陽社區活動中心') && r.text.includes('先跟公所確認'), r.text);
+  r = await Q('蘇澳朝陽里收容所'); ok(r.text.includes('朝陽社區活動中心') && !/公所確認|出發前/.test(r.text), r.text);
   r = await Q('哪裡風險最高'); ok(/1\. .+[村里]　\d/.test(r.text), r.text);
   // 打開只打招呼；回答後面也不列建議問題（同名地點要選才列）
   ok(/^(早安|午安|晚安)，我是 FORMOSA。$/.test(A.greet(Date.parse('2026-12-26T13:30:00+08:00'))), A.greet(Date.parse('2026-12-26T13:30:00+08:00')));

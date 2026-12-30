@@ -65,6 +65,8 @@ def parse_head(b):
             m['unit'], m['ft'] = q[17], _i(q, 19, 4)
             if n >= 28 and q[22] == 100:                            # 等壓面（百帕）
                 m['hpa'] = _u(q, 25, 4) / 10.0 ** _i(q, 24, 1) / 100
+            if n >= 28 and q[22] == 103:                            # 離地高度（公尺）
+                m['hag'] = _u(q, 25, 4) / 10.0 ** _i(q, 24, 1)
             if m['pt'] == 8 and n >= 53:
                 m['stat'], m['span'] = q[46], _u(q, 50, 4)
         elif s == 5:

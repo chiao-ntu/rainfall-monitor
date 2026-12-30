@@ -246,3 +246,87 @@ def widen(get, out, V):
     V['wide'] = {'v': VER, 'init': init.isoformat(), 'step': steps, 'box': WBOX, 'arrow': [len(range(0, WNY, 2)), len(range(0, WNX, 2))], 'dx': WDX * 2}
     print(f'    大範圍水氣通量：{init:%m-%d %H}Z 起報，{len(steps)} 個時刻，{time.time() - t0:.0f} 秒')
     return True
+
+
+# ── 離地 10 公尺的風：海陸連續的格點，給網頁畫風場 ──────────────────
+#  網頁原本用 368 個鄉鎮市區的預報內插，海上沒有資料，流線又疏又亂。這裡直接用氣象署模式：
+#  臺灣附近 3 公里（取 0.05 度）、外圍 15 公里（取 0.25 度），0–84 小時每 6 小時一張。東西向、南北向各一位元組，0.5 m/s 一級
+W10H, W10V, W10S = tuple(range(0, 85, 6)), 1, 2
+
+
+def _find10(R, url):
+    """→ {'u': (位置, 開頭), 'v': …}：風的東西、南北分量，離地 10 公尺"""
+    p, out = 0, {}
+    for _ in range(200):
+        b = R.get(url, p, p + W.HEAD - 1)
+        if len(b) < 16:
+            break
+        m = W.parse_head(b)
+        if m['disc'] == 0 and m.get('cat') == 2 and m.get('num') in (2, 3) and m.get('hag') is not None and abs(m['hag'] - 10) < .5:
+            out['uv'[m['num'] - 2]] = (p, m)
+            if len(out) == 2:
+                break
+        p += m['len']
+    return out
+
+
+def _field(R, url, pm, ij):
+    p, m = pm
+    i, j = ij
+    g, b = m['grid'], m['bits'] // 8
+    if m.get('dt') != 0 or m.get('bm') not in (255, None) or (m['bits'] % 8 and m['bits']) or m['at'] is None:
+        raise W.Unsupported('壓縮方式不支援')
+    j0, j1 = int(np.floor(j.min())), int(np.ceil(j.max())) + 1
+    if b == 0:
+        f = np.full((j1 - j0 + 1, g['nx']), m['R'] / 10.0 ** m['D'])
+    else:
+        a = p + m['at'] + j0 * g['nx'] * b
+        f = W.decode({**m, 'nv': (j1 - j0 + 1) * g['nx']}, R.get(url, a, a + (j1 - j0 + 1) * g['nx'] * b - 1)).reshape(-1, g['nx'])
+    y, x = j - j0, i
+    a, c = np.floor(y).astype(int), np.floor(x).astype(int)
+    u, w = y - a, x - c
+    return (f[a, c] * (1 - w) + f[a, c + 1] * w) * (1 - u) + (f[a + 1, c] * (1 - w) + f[a + 1, c + 1] * w) * u
+
+
+def wind10(get, out, old):
+    """→ meta['wind']；同一報不重算。兩個範圍各自更新，一個失敗不影響另一個"""
+    t0, old = time.time(), old or {}
+    rng = W.http_get() if get is None else get
+    res = {'v': W10V, 's': W10S}
+    for tag, base, box, dx, nx, ny in (('f', W.URL, BOX, DX, NX, NY), ('w', WURL, WBOX, WDX, WNX, WNY)):
+        q = old.get(tag) or {}
+        try:
+            R = W.Reader(rng, t0)
+            init = W.parse_head(rng(base.format(W10H[-1]), 0, W.HEAD - 1))['ref'].replace(tzinfo=timezone.utc)
+            if q.get('init') == init.isoformat() and old.get('v') == W10V:
+                res[tag] = q
+                continue
+            with ThreadPoolExecutor(len(W10H)) as ex:
+                A = list(ex.map(lambda h: _find10(R, base.format(h)), W10H))
+            if any(len(L) != 2 for L in A):
+                raise W.Unsupported(f'10 公尺風的欄位不齊：{[h for h, L in zip(W10H, A) if len(L) != 2]}')
+            if {m['ref'].replace(tzinfo=timezone.utc) for L in A for _, m in L.values()} != {init}:
+                raise W.Unsupported('檔案正在更新，下一輪再抓')
+            lon, lat = np.meshgrid(box[0] + np.arange(nx) * dx, box[1] + np.arange(ny) * dx)
+            ij = W.grid_index(A[0]['u'][1]['grid'], lat, lon)
+
+            def one(hl):
+                h, L = hl
+                f = np.stack([_field(R, base.format(h), L[c], ij) for c in 'uv'])
+                if not np.isfinite(f).all() or np.abs(f).max() > 100:
+                    raise W.Unsupported(f'風速超出合理範圍（{np.abs(f).max():.0f} m/s）')
+                return h, f
+            with ThreadPoolExecutor(4) as ex:
+                D = list(ex.map(one, zip(W10H, A)))
+            new, step = {}, []
+            for h, f in D:
+                k = (init + timedelta(hours=h)).astimezone(TPE).strftime('%Y%m%d%H')
+                new[f'now/b{tag}{k}.bin'] = zlib.compress(np.clip(np.round(f * W10S), -127, 127).astype(np.int8).tobytes(), 9)
+                step.append([k, round(float(np.hypot(*f).max()), 1)])
+            out.update(new)
+            res[tag] = {'init': init.isoformat(), 'step': step, 'box': box, 'dx': dx, 'nx': nx, 'ny': ny}
+            print(f"    10 公尺風（{'3' if tag == 'f' else '15'} 公里）：{init:%m-%d %H}Z 起報，{len(step)} 個時刻，最大 {max(s[1] for s in step)} m/s，{time.time() - t0:.0f} 秒")
+        except Exception as e:
+            res[tag] = {**q, 'err': f'{type(e).__name__} {str(e)[:140]}'}
+            print(f"    10 公尺風略過（{tag}）：{res[tag]['err']}")
+    return res

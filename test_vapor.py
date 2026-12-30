@@ -124,5 +124,27 @@ A = np.frombuffer(zlib.decompress(o3['now/a2026122502.bin']), '<i2').reshape(2, 
 w20 = np.sum((Q[:-1] + Q[1:]) / 2 * (P[:-1] - P[1:])) * 100 / V.G * 20
 ok(abs(A[0, 35, 40] - w20) / w20 < .02 and abs(A[1]).max() < 2, f'數值和公式直接算的一樣（{A[0, 35, 40]}，{w20:.0f}）')
 ok(V.widen(server(G2)[0], {}, v3) is None, '同一報不重算')
+#  離地 10 公尺的風：找對高度（不是 80 公尺或等壓面）、數值與位置、同一報不重算、一個範圍壞掉不影響另一個
+def hag(cat, num, h, val, z, sc=0):
+    return msg(cat, num, h, val, 1000).replace(b'\x64\x00' + struct.pack('>I', 100000), bytes([103, sc]) + struct.pack('>I', z), 1)
+
+
+def ten(h, big=False):
+    b = msg(2, 2, h, yy * 0 + 99., 1000) + hag(2, 2, h, yy * 0 + 77., 80) + hag(0, 0, h, yy * 0 + 290., 2) + hag(2, 2, h, 3 + yy * .02, 10) + hag(2, 3, h, -4 - xx * .01, 100, 1)
+    return b.replace(struct.pack('>II', 3000000, 3000000), struct.pack('>II', 15000000, 15000000)).replace(s4(19e6) + s4(116e6), s4(1e6) + s4(97e6)) if big else b
+
+
+G3 = {**{W.URL.format(h): ten(h) for h in V.W10H}, **{V.WURL.format(h): ten(h, True) for h in V.W10H}}
+o4 = {}
+m4 = V.wind10(server(G3)[0], o4, None)
+ok(len(m4['f']['step']) == 15 and len(m4['w']['step']) == 15 and len(o4) == 30 and m4['f']['step'][0][0] == '2026122420', '10 公尺風：0–84 小時，兩個範圍各 15 張')
+B10 = np.frombuffer(zlib.decompress(o4['now/bf2026122502.bin']), np.int8).reshape(2, V.NY, V.NX) / V.W10S
+ok(abs(B10[0, 60, 30] - (3 + float(j[0]) * .02)) <= .26 and abs(B10[1, 60, 30] - (-4 - float(i[0]) * .01)) <= .26, f'取到的是 10 公尺那一層，數值對得上（{B10[0, 60, 30]}、{B10[1, 60, 30]}）')
+o5 = {}
+ok(V.wind10(server(G3)[0], o5, m4) == m4 and not o5, '10 公尺風：同一報不重算')
+o6 = {}
+m6 = V.wind10(server({k: (b'' if 'M-A0061' in k else v) for k, v in G3.items()})[0], o6, None)
+ok(len(o6) == 15 and m6['w'].get('err') and m6['f'].get('step'), '外圍抓不到時，臺灣附近照樣更新')
+ok(max(len(v) for v in o4.values()) < 6e4, f"每張 {max(len(v) for v in o4.values()) // 1000} KB 以內")
 print(f'{n - f}/{n} 通過')
 sys.exit(f > 0)

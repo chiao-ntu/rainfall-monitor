@@ -1,33 +1,35 @@
 上傳方式：解壓縮後，把裡面全部的檔案和資料夾拖進 GitHub 儲存庫首頁（Add file → Upload files），按 Commit changes。這份檔案清單不用上傳。
-網頁約 1–2 分鐘後生效，請按 Ctrl+F5 重新整理。收容所座標更正、整備量能重算、觀光署景點由排程處理，約一小時內完成。
+網頁約 1–2 分鐘後生效，請按 Ctrl+F5 重新整理。新的風場約 20 分鐘後出現；全部巷弄的路網與建物名稱由每小時的排程處理，約 1–2 小時內完成。
 
-新增 ahead.js　— 預測時段：預設未來 72 小時，可自訂起訖
-新增 archive/outlook.json　— 逐段預報（之後每小時自動更新）
-修改 ask.js　— FORMOSA 說：地標、我這裡、接著問、閒聊
-新增 ask/places.json　— 合併後的據點清單（之後由排程自動更新）
-修改 base_data.py　— 收容所座標核對與更正
-修改 capacity.py　— 位置待確認的收容所不算進能用的量能
-修改 fetch_rainfall.py　— 排程：每小時算逐段預報
-修改 flood_live.js　— 淹水感測器的點加大、放大後點得到
-修改 flow.js　— 風向與級數常駐在外海，放大後標在各鄉鎮市區
-修改 impact.js　— 影響建物：打開時先看預測時段的雨量
-修改 index.html　— 主頁：點位改由 places.js 畫、點選後固定、預測時段、整備量能圖示
-修改 infra_data.py　— 濾掉已停用的海嘯警報臺
-修改 line/webhook.js　— LINE 版不載入地標清單
-修改 line/worker.js　— 同步 ask.js
-新增 outlook.py　— 後端：每 6 小時一格的預報，給自訂時段用
-新增 places.js　— 據點圖示、合併、固定卡片、手機面板、3D 建物對應、我的位置
-新增 places.py　— 後端：把同一個地方的不同身分合成一筆；觀光署景點每週抓一次
-修改 probe_api_latency.py　— 排程：基礎資料更新後接著合併據點
-修改 sources.json　— 登錄新的資料來源
+修改 ahead.js　— 最快什麼時候達警戒、什麼時候可能淹水
+修改 ask.js　— FORMOSA 說：時間、路線、物資，拿掉多餘說明
+修改 audit_sources.py　— 來源檢查加入 net 資料夾
+修改 cwa_wrf.py　— 後端：模式檔讀取離地高度
+修改 flood_live.js　— 淹水感測器：情境自動打開時，有積水才跳出卡片
+修改 flow.js　— 共用的視角換算、水氣流線、7／10／13 級範圍
+修改 impact.js　— 影響建物：點建物開出同一張卡片
+修改 index.html　— 主頁：滾輪修正、風場接新畫法、卡片欄位統一、FORMOSA 說的連結與路線
+修改 layout.js　— 時間列：風力、氣溫、浪高寫明資料來源
+修改 line/worker.js　— LINE 版本同步更新
+新增 net/main.bin　— 主要道路，長距離路線用
+新增 net/road.bin　— 路網第一版（鄉道以上，之後由排程換成全部巷弄）
+修改 nowcast.py　— 後端：發布風場檔
+修改 places.js　— 據點卡片（資料、附近、路線）、選地點、定位修正、地標對建物
+修改 probe_api_latency.py　— 排程加入街道路網
+新增 route-worker.js　— 路線計算（在使用者的裝置上算）
+新增 route.js　— 步行、騎車、開車時間與路線的畫面
+新增 scene.js　— 圖層連動：街道底圖、3D 道路與橋梁、災害情境
+修改 sources.json　— 登錄新資料來源
+新增 street_data.py　— 後端：全臺街道路網與有名稱的建物外框（每 60 天）
 修改 test_3d_speed.js　— 自動測試
-新增 test_ahead.js　— 自動測試
 修改 test_ask.js　— 自動測試
 修改 test_hazard_ui.js　— 自動測試
-修改 test_infra.py　— 自動測試
-修改 test_know_chat.js　— 自動測試
-修改 test_layout.js　— 自動測試
 修改 test_new_layers.js　— 自動測試
-新增 test_places.py　— 自動測試
-新增 test_places_ui.js　— 自動測試
-修改 view3d.js　— 3D：有名字的建物上色，圖示立在屋頂
+修改 test_places_ui.js　— 自動測試
+新增 test_route.js　— 自動測試
+新增 test_scene.js　— 自動測試
+新增 test_street.py　— 自動測試
+修改 test_vapor.py　— 自動測試
+修改 vapor.py　— 後端：離地 10 公尺的風
+修改 view3d.js　— 3D：道路與路名的層次、淹水圖被蓋住的修正
+新增 windmap.js　— 地面風場：彩色流線、海面底色、圖例

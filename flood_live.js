@@ -33,7 +33,7 @@ function draw(){
   const R = big ? S.rs || (S.rs = L.svg({pane:'flPane'})) : S.rd || (S.rd = L.canvas({pane:'flPane'}));      /* 放大後用 SVG 才點得到；拉遠時點很多，用 canvas */ S.dots = L.layerGroup(D.sites.map((s, i)=>B.contains([s[1], s[0]]) && !wet.has(i) && !seen.has(i) ? L.circleMarker([s[1], s[0]], {renderer:R, pane:'flPane', radius:big ? 7 : 4, weight:big ? 1.5 : 1, color:'#fff', opacity:.9, fillColor:D.on[i] ? '#2f7fb5' : '#97a5b0', fillOpacity:1}).bindTooltip(`<b>${s[3]}　${s[2]}</b><br>${D.on[i] ? '沒有積水' : '超過 3 小時沒有回報'}<br><span style="color:#667">${s[4]}</span>`) : null).filter(Boolean)).addTo(map);
 }
 function card(){
-  let e = $('fl-card'); if(!S.on){ if(e) e.remove(); return; }
+  let e = $('fl-card'); if(!S.on || S.quiet && !(S.D && S.D.cur.some(c=>c[1] >= 10 && c[4] && !c[7]))){ if(e) e.remove(); return; }      // quiet：災害情境自動打開的，有量到積水才跳出這張卡
   if(!$('fl-css')){ const s = document.createElement('style'); s.id = 'fl-css'; s.textContent = css; document.head.appendChild(s); }
   if(!e){ e = document.createElement('div'); e.id = 'fl-card'; e.className = 'pn'; ($('main') || $('map')).appendChild(e); L.DomEvent.disableClickPropagation(e); L.DomEvent.disableScrollPropagation(e); }
   const D = S.D, close = '<button class="x" aria-label="關閉">×</button>'; if(!D){ e.innerHTML = `${close}<h3>淹水感測器</h3>還沒有資料。上線後第一次更新約需 10 分鐘。`; e.querySelector('.x').onclick = ()=>toggle(false); return; }
