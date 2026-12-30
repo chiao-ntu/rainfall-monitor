@@ -169,7 +169,9 @@ def grid_at(vals, lat, lng):
 
 
 def fetch_radar_qpf_1h(townships):
-    """抓 F-B0046 未來1h雷達QPF格點 → 取各鄉鎮最近格點值。
+    """抓 F-B0046 未來1h雷達QPF格點 → 各鄉鎮範圍內雨最大的一成。
+    ★ 2026-12-30：原本只讀鄉鎮中心那一格（約 1.4 公里），對流胞不在中心就抓不到；山區大鄉鎮差最多。
+      改成鄉鎮範圍內雨最大的一成格點平均，和官方定量降水預報圖的取值方式一致（cwa_field.town_top）。
     回傳 (town_vals: {county+township: mm}, datetime_str)；失敗回 ({}, '')。"""
     print("抓取 F-B0046 未來1h雷達定量降雨預報...")
     doc = None
@@ -210,15 +212,8 @@ def fetch_radar_qpf_1h(townships):
             print(f"    格點數異常：{len(vals)}（期望 {nx*ny}）"); return {}, dtstr
         gl0 = lon0 - res/2
         gb0 = lat0 - res/2
-        town_vals = {}
-        for t in townships:
-            lat = t.get('lat'); lng = t.get('lng')
-            if lat is None or lng is None: continue
-            gx = round((lng - gl0) / res)
-            gy = round((lat - gb0) / res)
-            if 0 <= gx < nx and 0 <= gy < ny:
-                v = vals[gy*nx + gx]
-                town_vals[f"{t['county']}{t['township']}"] = round(v, 1) if v >= 0 else None
+        import cwa_field
+        town_vals = cwa_field.town_top(vals, gl0, gb0, res, nx, ny, [f"{t['county']}{t['township']}" for t in townships])
         n_rain = sum(1 for v in town_vals.values() if v and v > 0)
         print(f"    雷達QPF：{len(town_vals)} 鄉鎮取值，{n_rain} 個有雨（時間 {dtstr}）")
         return town_vals, dtstr

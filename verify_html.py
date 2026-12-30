@@ -73,7 +73,7 @@ for tag in ['</html>', '</body>', '<div id="map"']:
         fail.append(f'缺 {tag}'); print(f'!! 缺 {tag}')
 
 # --- 4. 關鍵功能字串 ---
-MUST_STR = ['const toggleShort', 'cwa_win.js?v=', 'flow.js?v=', 'drawShort = ()', 'const toggleImpact', 'async function toggle3d', 'async function open3d', 'const dockEl', 'TOWN_GEO', 'TYPHOON_TRACK', 'DEBRIS_ALERTS', 'typhoon-panel-body',
+MUST_STR = ['const toggleShort', 'stn_rain.js?v=', '_loadSecondZones()', 'cwa_win.js?v=', 'flow.js?v=', 'drawShort = ()', 'const toggleImpact', 'async function toggle3d', 'async function open3d', 'const dockEl', 'TOWN_GEO', 'TYPHOON_TRACK', 'DEBRIS_ALERTS', 'typhoon-panel-body',
             'typhoon-legend-wrap', 'typhoon-legend-toggle', 'TW_WARN_EXCLUDE',
             'bTownName', 'townNameScope', 'bWind', 'bTemp', 'bWave', 'townSearch', 'searchResults', 'mBlend', 'mJma', 'mAifs', 'mAigfs', 'future1h-btns', 'h1-range', 'h1-day', 'time-nav', 'nav-model', 'sec-replay', 'rp-date', 'rp-slot', 'bVerifyPage', 'sec-daily', 'sec-hyeto2', 'body-daily', 'body-hyeto2', 'cv-waterfall', 'sbCountyPick', 'ct-metric', 'rank-to', 'nav-scale', 'nav-layer', 'rank-title', 'coverage-warn',  'sb-full', 'ctl-full', 'scatter-tip', 'bStnLayer', 'bTerrain', 'countyPick', 'cv-countytowns', 'cv-wind-day', 'cv-wind-day-gust', 'cv-wind-day-est',
             'cv-wind-hr', 'cv-wind-hr-gust', 'cv-wind-hr-est',

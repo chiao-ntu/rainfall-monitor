@@ -28,7 +28,7 @@ TPE = timezone(timedelta(hours=8))
 DATA_FILES = [
     'data.json', 'radar.json', 'rain_town.json', 'etr2_now.json', 'formosa_now.json',
     'model_skill.json', 'obs_history.json',
-    'landslide_warning_stations.json', 'town_polys.json',
+    'landslide_warning_stations.json', 'second_zones.json', 'town_polys.json',
     'terrain_zones_official.json', 'coastal_towns.json',
     'all_townships.json', 'east_asia_geo.json', 'terrain_relief.json',
 ]

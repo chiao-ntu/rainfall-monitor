@@ -631,11 +631,8 @@ def _stn_norm(x):
     return re.sub(r'[()（）\s]', '', re.sub(r'[sSwWtTpP]+$', '', str(x or '').strip()))
 
 
-def town_hours(towns, hourly, keys):
-    """rain_hourly.json 的測站時雨量 → 各鄉鎮在 keys 這幾個小時的 (平均, 最大)，(鄉鎮, 小時)。缺的小時為缺值。
-
-    ★ 鍵「…T14」記的是 13–14 時的雨量（氣象署的「過去 1 小時雨量」，14 時多抓到）。
-    ★ 同一站可能是好幾個鄉鎮的代表站 → 每個鄉鎮都算。名稱相同、位置不同的站分不出是哪一站 → 不用。"""
+def _stn_towns(towns):
+    """站名或站號 → 屬於哪幾個鄉鎮。同一站可能是好幾個鄉鎮的代表站 → 每個都算；名稱相同、位置不同的站分不出是哪一站 → 不用。"""
     name, norm = {}, {}
     for i, t in enumerate(towns):
         for s in t.get('stations') or []:
@@ -647,17 +644,44 @@ def town_hours(towns, hourly, keys):
         for k, v in d.items():
             a = np.array([x for x in v.values() if x[0] == x[0]], float)
             d[k] = list(v) if len(a) < 2 or np.ptp(a, 0).max() < .02 else []
+    return lambda n: name.get(n) or norm.get(_stn_norm(n)) or (name.get(n[:5]) if len(n) > 5 else None) or ()   # 警戒表的站名截斷成 5 個字
+
+
+def town_hours(towns, hourly, keys):
+    """rain_hourly.json 的測站時雨量 → 各鄉鎮在 keys 這幾個小時的 (平均, 最大)，(鄉鎮, 小時)。缺的小時為缺值。
+
+    ★ 鍵「…T14」記的是 13–14 時的雨量（氣象署的「過去 1 小時雨量」，14 時多抓到）。"""
+    of = _stn_towns(towns)
     tot, cnt, mx = (np.zeros((len(towns), len(keys))) for _ in range(3))
     mx[:] = np.nan
     for h, k in enumerate(keys):
         for n, v in (((hourly or {}).get('cwa') or {}).get(k) or {}).items():
             if v is None:
                 continue
-            for i in name.get(n) or norm.get(_stn_norm(n)) or (name.get(n[:5]) if len(n) > 5 else None) or ():   # 警戒表的站名截斷成 5 個字
+            for i in of(n):
                 tot[i, h] += v
                 cnt[i, h] += 1
                 mx[i, h] = np.fmax(mx[i, h], v)
     return np.where(cnt > 0, tot / np.maximum(cnt, 1), np.nan), mx
+
+
+def town_total(towns, hourly, keys):
+    """keys 這幾個小時的累積雨量：先逐站加總，再取鄉鎮內最大的那一站；沒有任何一站時數齊全的鄉鎮為缺值。
+
+    ★ 2026-12-30：原本量的軌道取各站平均（會把致災的極端值抹平），警戒軌道取「每小時各自的最大」再相加
+      （不同小時可能是不同測站，加起來比任何一站實際下的都多）。兩條軌道都改用同一個實測值，和日雨量的定義一致。"""
+    out, S = np.full(len(towns), np.nan), {}
+    H = (hourly or {}).get('cwa') or {}
+    for k in keys:
+        for n, v in (H.get(k) or {}).items():
+            if v is not None:
+                S.setdefault(n, []).append(v)
+    of = _stn_towns(towns)
+    for n, v in S.items():
+        if keys and len(v) == len(keys):
+            for i in of(n):
+                out[i] = np.fmax(out[i], sum(v))
+    return out
 
 
 def town_series(towns, hourly):
@@ -885,9 +909,14 @@ def _err_hist(f, o, C, w0, w1):
     return np.stack([np.bincount(ix, np.exp(-.5 * ((rf - c) / (w0 + w1 * c)) ** 2), len(RNG_E) - 1) for c in C])
 
 
-def etr_peak(e0, q, ns, n):
-    """現在在第 ns 段、有效累積雨量 e0（mm），往後 n 段的最高值；q 為 None 表示之後完全不下雨。"""
+def etr_peak(e0, q, ns, n, rest=None):
+    """現在在第 ns 段、有效累積雨量 e0（mm），往後 n 段的最高值；q 為 None 表示之後完全不下雨。
+
+    rest：目前這一段 6 小時裡還沒下的雨（mm）。★ 2026-12-30 以前沒有算進去：官方值只到「現在」，
+      往後卻從下一段才開始加，中間最多 6 小時的雨憑空消失，颱風時會明顯低估。"""
     e, top = np.asarray(e0, float), None
+    if q is not None and rest is not None:
+        e = top = e + np.nan_to_num(rest)
     for s in range(ns + 1, ns + n + 1):
         e = e * ETR_KEEP + (0 if q is None else q[:, s])
         top = e if top is None else np.maximum(top, e)
@@ -964,14 +993,14 @@ def etr_update(X, snap, segs64, today):
     return n_new
 
 
-def etr_range(towns, mean, ns, tab):
-    """每個有警戒值的鄉鎮：etr_rng = {時段: [低, 中, 高]}，單位為警戒值的百分比。"""
+def etr_range(towns, mean, ns, tab, left=0.):
+    """每個有警戒值的鄉鎮：etr_rng = {時段: [低, 中, 高]}，單位為警戒值的百分比。left：目前這一段還剩幾小時。"""
     e0 = np.array([np.nan if t.get('etr2') is None else t['etr2'] for t in towns], float)
     a, out = np.array([etr_den(t) for t in towns], float), [{} for _ in towns]
     v = np.zeros((len(towns), 3))
     for w, n in ETR_W.items():
         if (tab or {}).get(w):
-            b, f = etr_peak(e0, None, ns, n), etr_peak(e0, mean, ns, n)
+            b, f = etr_peak(e0, None, ns, n), etr_peak(e0, mean, ns, n, mean[:, ns] * left / 6)
             v = np.maximum(v, np.stack(etr_bounds(b, f, tab[w]), 1) / a[:, None] * 100)      # 時段愈長，最高值只會更高
             for i in np.where(np.isfinite(v).all(1))[0]:
                 out[i][w] = [round(float(x), 1) for x in v[i]]
@@ -1027,7 +1056,7 @@ def finalize(data, zones, now, hourly=None, radar=None):
     out = _shares(data, segs, Z, skip)
     hi, lo = spread(segs, cwa_mean(towns), Z, out['members'], seg_array(towns, 'qpf_best'))
     hi, lo = rng_segs(mean, hi, lo, (data.get('blend_lead') or {}).get('rng'))      # 還沒有誤差紀錄時才用各模式的 25–75 百分位
-    etr_range(towns, mean, seg, (data.get('blend_lead') or {}).get('etr'))
+    etr_range(towns, mean, seg, (data.get('blend_lead') or {}).get('etr'), 6 - now.hour % 6 - now.minute / 60)
     L4 = {'qpf_blend': to_lists(mean), 'qpf_warn': to_lists(warn), 'qpf_hi': to_lists(hi), 'qpf_lo': to_lists(lo)}
     nd, part = LEAD_GROUPS[2][1] + 1, out.pop('part')
     for i, t in enumerate(towns):
@@ -1054,7 +1083,7 @@ def nowcast(data, zones, now, hourly=None, radar=None):
     """0–6 小時的觀測接管（每 10 分鐘算一次）→ formosa_now.json 的內容；資料不是今天的回 None。
 
     目前這一段 6 小時拆成三塊：已過的小時用測站實測、接下來 1 小時用雷達、其餘用融合預報。
-    已經發生的雨是事實，不需要預報；量的軌道取鄉鎮內各站平均，警戒軌道取最大的那一站。
+    已經發生的雨是事實，不需要預報；兩條軌道都用鄉鎮內累積最多的那一站（見 town_total）。
     ★ 已過的小時只要缺一小時就整段不用實測：一半實測一半預報會系統性少算。"""
     towns = data.get('townships') or []
     if str(data.get('generated_at') or '')[:10] != now.strftime('%Y-%m-%d') or not towns:
@@ -1064,23 +1093,21 @@ def nowcast(data, zones, now, hourly=None, radar=None):
     dry, echo = rain_evidence(towns, hourly, radar, now)
     mean, warn, *_ = tracks(data, zones, _near(dry, seg), echo, skip)
     rad = _radar_now(towns, radar, now)
-    obs = town_hours(towns, hourly, _hkeys(now, el)) if el else (np.zeros((len(towns), 0)),) * 2
-    full = np.isfinite(obs[0]).all(1) if el else np.zeros(len(towns), bool)
+    obs = town_total(towns, hourly, _hkeys(now, el)) if el else np.full(len(towns), np.nan)
+    full = np.isfinite(obs)
     val = []
-    for a, ob in zip((mean, warn), obs):
+    for a in (mean, warn):
         per = a[:, seg] / 6
-        past = np.where(full, np.nan_to_num(ob).sum(1), per * el)
+        past = np.where(full, obs, per * el)
         nxt = np.where(np.isfinite(rad), rad, per)
         v = _round1(past + nxt + per * (5 - el))
         val.append(np.where(full | np.isfinite(rad), v, a[:, seg]))
     f = lambda v, k=1: None if not np.isfinite(v) else _num(v, k)
     T = {}
     for i, t in enumerate(towns):
-        o = np.nan_to_num(obs[0][i]).sum(), np.nan_to_num(obs[1][i]).sum()
-        T[town_key(t)] = [f(val[0][i]), f(val[1][i]), f(mean[i, seg + 1]), f(warn[i, seg + 1]),
-                          f(o[0]) if full[i] else None, f(o[1]) if full[i] else None, f(rad[i])]
+        T[town_key(t)] = [f(val[0][i]), f(val[1][i]), f(mean[i, seg + 1]), f(warn[i, seg + 1]), f(obs[i]), f(obs[i]), f(rad[i])]
     return {'at': now.strftime('%Y-%m-%dT%H:%M'), 'date': now.strftime('%Y-%m-%d'), 'seg': seg, 'hours': el,
-            'base': data.get('generated_at'), 'cols': ['量', '警戒', '下一段量', '下一段警戒', '實測平均', '實測最大', '雷達1h'], 't': T}
+            'base': data.get('generated_at'), 'cols': ['量', '警戒', '下一段量', '下一段警戒', '實測最大', '實測最大', '雷達1h'], 't': T}
 
 
 def to_lists(a):

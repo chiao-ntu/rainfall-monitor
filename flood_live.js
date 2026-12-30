@@ -3,7 +3,7 @@
    只畫實際量到的；水位不動又沒下雨的標「讀數待確認」，不算淹水。 */
 (function(){
 'use strict';
-const LIVE = (()=>{ const m = /^([\w-]+)\.github\.io$/.exec(location.hostname), r = location.pathname.split('/')[1]; return window.FORMOSA_LIVE || (m && r ? `https://raw.githubusercontent.com/${m[1]}/${r}/live/now/` : 'https://raw.githubusercontent.com/chiao-ntu/rainfall-monitor/live/now/'); })();
+const LIVE = (()=>{ const m = /^([\w-]+)\.github\.io$/.exec(location.hostname), r = location.pathname.split('/')[1]; return window.FORMOSA_LIVE || (m && r ? `https://raw.githubusercontent.com/${m[1]}/${r}/live/now/` : /^(|localhost|127\..*)$/.test(location.hostname) ? 'https://raw.githubusercontent.com/chiao-ntu/rainfall-monitor/live/now/' : 'live/now/'); })();      // 最後一種：搬到 Cloudflare 之後（cloud/worker.js）
 const S = {on:false, D:null, L:null, dots:null, tm:0, all:false}, p2 = n=>('0' + n).slice(-2), $ = i=>document.getElementById(i);
 const TW = m=>new Date(m * 6e4 + 288e5), hm = m=>{ const d = TW(m); return `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`; }, md = m=>{ const d = TW(m); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${hm(m)}`; };
 const m2 = c=>(c / 100).toFixed(2), dur = n=>n < 60 ? `${n} 分鐘` : `${Math.floor(n / 60)} 小時${n % 60 ? ` ${n % 60} 分` : ''}`;

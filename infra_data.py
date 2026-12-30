@@ -470,6 +470,38 @@ def osm_parse(path):
     return ways, pt
 
 
+POLICE = r'PoliceAddress[^/\\]*\.csv$'
+
+
+def police(T):
+    """警政署「各縣(市)警察(分)局暨所屬分駐(派出)所地址資料」（政府資料開放平臺 5958；下載主機拒絕自動連線，人工下載後放在 opendata/raw/infra/）
+    → (版本, [設施])；TWD97 二度分帶座標。沒有檔案回 (None, [])，沿用原有的。"""
+    fs = [f for f in sorted(glob.glob(os.path.join(HERE, LOCAL, '*'))) if re.search(POLICE, f)]
+    if not fs:
+        return None, []
+    out, seen = [], set()
+    with open(fs[-1], 'rb') as h:
+        R = table(h.read())
+    for q in R:
+        n, a = norm(q.get('中文單位名稱')), norm(q.get('地址'))
+        try:
+            x, y = float(q['POINT_X']), float(q['POINT_Y'])
+        except (KeyError, ValueError):
+            continue
+        g = None
+        for lon0 in ((119.0,) if re.match('澎湖|金門|連江', a) else (121.0,)) + (121.0, 119.0):      # 離島用 119 度中央經線
+            g = T.loc(*B.tm2(x, y, lon0))
+            if g and (not addr_town(T, a) or g[2][:3] == addr_town(T, a)[:3]):
+                break
+            g = None
+        if not g or (n, g[2]) in seen:
+            continue
+        seen.add((n, g[2]))
+        out.append({'n': n, 'c': g[:2], 'tw': g[2], 'lv': '警察局' if n.endswith('警察局') else '分局' if n.endswith('分局') else '分駐（派出）所' if re.search('派出所|分駐所', n) else '警察單位',
+                    'a': a, 'tel': (q.get('電話') or '').strip()})
+    return os.path.basename(fs[-1]), out
+
+
 def osm_points(pt, T):
     F = {}
     for k in ('police', 'heli', 'power'):
@@ -634,7 +666,7 @@ def main(force=(), get=fetch, pbf=None, now=None):
         st = B.rd(STATE)
     except Exception:
         st = {}
-    fs = [VER] + [f'{os.path.basename(p)}:{os.path.getsize(p)}' for p in sorted(glob.glob(os.path.join(HERE, LOCAL, '*'))) if not p.lower().endswith('.txt')]
+    fs = [VER] + [f'{os.path.basename(p)}:{os.path.getsize(p)}' for p in sorted(glob.glob(os.path.join(HERE, LOCAL, '*'))) if not p.lower().endswith('.txt') and not re.search(POLICE, p)]
     if fs != st.get('files', []):
         st['files'] = fs
         for k in ('nurse', 'care', 'disab', 'child', 'mon', 'osm', 'relief', 'reg5', 'wsvc', 'curve', 'rseg'):
@@ -750,7 +782,7 @@ def main(force=(), get=fetch, pbf=None, now=None):
             ways, P = osm_parse(p)
             if len(ways) < (0 if pbf else 100000):
                 raise RuntimeError(f'道路只有 {len(ways)} 條')
-            F.update({k: v for k, v in osm_points(P, T).items() if v and len(v) >= .7 * len(F.get(k) or [])})      # 筆數突然少很多時，保留原有的
+            F.update({k: v for k, v in osm_points(P, T).items() if v and len(v) >= .7 * len(F.get(k) or []) and not (k == 'police' and st.get('police'))})      # 筆數突然少很多時，保留原有的
             nonlocal sup0
             for k, v in SD.points(P, T).items():
                 if v and len(v) >= .7 * len(SUP['k'].get(k) or []) and not (k == 'wsvc' and (st.get('wsvc') or {}).get('ok')):      # 自來水有官方座標時以官方為準
@@ -764,6 +796,11 @@ def main(force=(), get=fetch, pbf=None, now=None):
                 print(f'    醫院位置只對到 {len(H)} 家，沿用原有的')
             return [0] * len(ways)
         run('osm', osm)
+    pv, PO = police(T)                                                     # 警察機關：有警政署的座標檔就用官方的，換了新檔案才重讀
+    if PO and len(PO) >= 1200 and pv != st.get('police'):
+        F['police'], st['police'] = PO, pv
+        did.append('police')
+        print(f'  police：{len(PO)} 筆（{pv}）')
     if sup0 or fs[:1] != st.get('sup_ver'):
         st['sup_ver'] = fs[:1]
         SUP['at'] = ts

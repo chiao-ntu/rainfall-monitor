@@ -35,7 +35,7 @@ const left = GONE.filter(k=>new RegExp('(^|[^\\w])' + k.replace('.', '\\.') + '(
     // 觀測接管
     const t = TOWNSHIPS.find(x=>x.qpf_wrf && x.stations && x.stations.length) || TOWNSHIPS[0], k = t.county + t.township, s = _nowSeg(), d = SEG_EPOCH();
     const day = `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`, z = new Date(Date.now() + 8 * 3600e3).toISOString();
-    const N = {at: z.slice(0, 16), date: day, seg: s, hours: 2, t: {[k]: [77.7, 88.8, 66.6, 99.9, 12.3, 20.5, 3.4]}};
+    const N = {at: z.slice(0, 16), date: day, seg: s, hours: 2, t: {[k]: [77.7, 88.8, 66.6, 99.9, 20.5, 20.5, 3.4]}};
     const get = n=>{ window.FORMOSA_NOW = n; return [getQpfArr(t, 'qpf_blend').slice(s, s + 3), getQpfArr(t, 'qpf_warn').slice(s, s + 3)]; };
     const base = get(null), on = get(N);
     o.on = eq(on, [[77.7, 66.6, t.qpf_blend[s+2]], [88.8, 99.9, t.qpf_warn[s+2]]]);
@@ -64,7 +64,7 @@ const left = GONE.filter(k=>new RegExp('(^|[^\\w])' + k.replace('.', '\\.') + '(
   ok(R.same === R.n && R.n > 300, `${R.n} 個鄉鎮：量、警戒、強弱降雨與成品完全相同${R.has ? '' : '（data.json 還是舊格式，用測試成品）'}`);
   ok(R.on && R.keep, '觀測接管：目前這一段與下一段換成接管值、其他段不動，也不改到原始成品');
   ok(R.off.seg && R.off.date && R.off.old && R.off.btn, '不是同一段、不是同一天、超過 75 分鐘、或按鈕關閉 → 一律回到主排程的預報');
-  ok(/77.7 mm/.test(R.panel) && /88.8 mm/.test(R.panel) && /過去 2 小時實測平均 12.3 mm、最大 20.5 mm/.test(R.panel) && /未來 1 小時 3.4 mm/.test(R.panel), '明細面板：兩條軌道與接管來源');
+  ok(/77.7 mm/.test(R.panel) && /88.8 mm/.test(R.panel) && /過去 2 小時實測 20.5 mm（鄉鎮內最大測站）/.test(R.panel) && /未來 1 小時 3.4 mm/.test(R.panel), '明細面板：兩條軌道與接管來源');
   ok(/%/.test(R.panel) && /地形分群/.test(R.panel), '明細面板：各模式占比');
   ok(R.flag && R.flag[0] === 300 && R.flag[1] && R.flag[2] === 'cma' && R.flag[3] === true, '極端訊號：成員報 300、排除名單的模式另列');
   ok(R.fc, 'F-c 起始權重與建議權重來自後端');

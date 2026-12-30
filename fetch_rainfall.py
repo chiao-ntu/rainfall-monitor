@@ -4040,7 +4040,9 @@ def dead_zero_models(all_results):
 FB0046_URL = "https://opendata.cwa.gov.tw/fileapi/v1/opendataapi/F-B0046-001"
 
 def fetch_radar_qpf_1h(townships):
-    """抓 F-B0046 未來1h雷達QPF格點 → 取各鄉鎮最近格點值。
+    """抓 F-B0046 未來1h雷達QPF格點 → 各鄉鎮範圍內雨最大的一成。
+    ★ 2026-12-30：原本只讀鄉鎮中心那一格（約 1.4 公里），對流胞不在中心就抓不到；山區大鄉鎮差最多。
+      改成鄉鎮範圍內雨最大的一成格點平均，和官方定量降水預報圖的取值方式一致（cwa_field.town_top）。
     回傳 (town_vals: {county+township: mm}, datetime_str)；失敗回 ({}, '')。"""
     print("抓取 F-B0046 未來1h雷達定量降雨預報...")
     for attempt in range(3):
@@ -4084,15 +4086,8 @@ def fetch_radar_qpf_1h(townships):
         # 實際左下角 = StartPoint - res/2（log 註明第一點為 117.975/19.975）
         gl0 = lon0 - res/2
         gb0 = lat0 - res/2
-        town_vals = {}
-        for t in townships:
-            lat = t.get('lat'); lng = t.get('lng')
-            if lat is None or lng is None: continue
-            gx = round((lng - gl0) / res)
-            gy = round((lat - gb0) / res)
-            if 0 <= gx < nx and 0 <= gy < ny:
-                v = vals[gy*nx + gx]
-                town_vals[f"{t['county']}{t['township']}"] = round(v, 1) if v >= 0 else None
+        import cwa_field
+        town_vals = cwa_field.town_top(vals, gl0, gb0, res, nx, ny, [f"{t['county']}{t['township']}" for t in townships])
         n_rain = sum(1 for v in town_vals.values() if v and v > 0)
         print(f"    雷達QPF：{len(town_vals)} 鄉鎮取值，{n_rain} 個有雨（時間 {dtstr}）")
         return town_vals, dtstr
@@ -9351,6 +9346,13 @@ def main():
         print('  FORMOSA 成品：' + _why)
     except Exception as e:
         print(f'  ⚠ FORMOSA 成品未能產出：{e}')
+    #  雨區畫在測站的位置：每一站的實測，以及預報落在哪幾站的比例（stn_field.py）
+    try:
+        import stn_field
+        print('  測站雨區：' + stn_field.build(output, history or {}, now_tpe))
+    except Exception as e:
+        output.pop('stn', None)
+        print(f'  ⚠ 測站雨區未能產出（地圖改用鄉鎮中心點）：{e}')
     output['geo_v'] = 2          # 2＝旗津、口湖座標已更正，遠方離島測站不計入鄉鎮雨量
     output['om_v'] = OM_FORMAT_V      # 2＝模式預報長度之外留空（舊資料是假的 0）
     # ★ 2026-12-14：各模式這一輪用的是哪一報（新報全量抓／同一報沿用／抓不到沿用上一報／凍結）。

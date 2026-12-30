@@ -30,15 +30,19 @@ class Fake:
         s.u.append(url)
         if s.html: return R(None)
         if 'Datastreams' in url:
+            if 'Observations' in str((params or {}).get('$expand')) or '#o' in url:            # 每支最新 6 筆（由新到舊）
+                k = int(url.split('#o')[1]) if '#o' in url else 0
+                return R({'value': [{'@iot.id': i, 'Observations': [{'phenomenonTime': Z(t), 'result': v} for j, t, v in sorted(s.obs, key=lambda o: -o[1]) if j == i][:6]} for i, _, _ in SITE[k:k + 250]], '@iot.nextLink': F.BASE + f'Datastreams#o{k + 250}' if k + 250 < len(SITE) else None})
             k = int(url.split('#')[1]) if '#' in url else 0; q = SITE[k:k + 250]
             return R({'value': [{'@iot.id': i, 'Thing': {'properties': {'stationName': f'測站{i}', 'authority': '台南市政府水利局'}, 'Locations': [{'location': {'coordinates': [x, y]}}]}} for i, x, y in q], **({'@iot.nextLink': f'{url}#{k + 250}'} if k + 250 < len(SITE) else {})})
-        t0 = F.minute(params['$filter'].split('gt ')[1]) if params else 0
-        return R({'value': [{'phenomenonTime': Z(t), 'result': v, 'Datastream': {'@iot.id': i}} for i, t, v in s.obs if t > t0] + [{'phenomenonTime': 'x', 'result': None}]})
+        t0 = F.minute(params['$filter'].split('gt ')[1].split(' ')[0]); assert 'result ge 5' in params['$filter'] and 'desc' in params['$orderby']
+        return R({'value': [{'phenomenonTime': Z(t), 'result': v, 'Datastream': {'@iot.id': i}} for i, t, v in sorted(s.obs, key=lambda o: -o[1]) if t > t0 and v is not None and v >= 5] + [{'phenomenonTime': 'x', 'result': None}]})
 os.chdir(W); shutil.copy(os.path.join(D, 'town_polys.json'), W); T = F.town(P, SITE[0][1], SITE[0][2]); json.dump({'hours': H, 'max': {T: [0] * 167 + [12]}}, open('rain_town.json', 'w'))
 obs = [(i, NOW - 30, 0) for i, _, _ in SITE if i != 1] + [(1, NOW - 50 + 5 * k, v) for k, v in enumerate((0, 12, 34, 61, 58, 47))] + [(2, NOW - 20, 2382), (3, NOW - 20, 30)]
 out, meta = {}, {}; F.run('', out, meta, lambda a, b: None, Fake(obs), NOW); w = json.loads(out[F.OUT]); m = meta['flood']
 ok(m['n'] == 400 and m['wet'] == 1 and m['deep'] == 1 and m['down'] == 1, f"400 支（兩頁）、正在淹 1 支、正在退（{m}）")
 c = w['cur'][0]; ok(w['sites'][c[0]][2] == '測站1' and c[1] == 47 and c[5] == 61 and w['sites'][c[0]][4] == '臺南市政府水利局', '站名、深度、最深；機關名稱用「臺」'); ok(all(w['sites'][x[0]][2] != '測站2' for x in w['cur']), '2,382 公分這種讀數不採用')
+ok(m['ok'] == 400, f"沒有水的感測器也算有回報（{m['ok']}／400）：讀的是最新一筆，不是最舊的")
 st = out[F.STATE]; n2 = NOW + 30; out2, m2 = {}, {}; F.run('s', out2, m2, lambda a, b: st, Fake([(1, NOW + 5 * k, v) for k, v in enumerate((40, 26, 18, 7, 3, 0))]), n2); w2 = json.loads(out2[F.OUT])
 ok(m2['flood']['wet'] == 0 and len(w2['ev']) == 1 and w2['ev'][0][3] == 61 and w2['ev'][0][4] == NOW + 5 and w2['ev'][0][5] == NOW + 15, f"下一輪接著算：退到 0.3 公尺以下與退完的時間（{w2['ev']}）")
 out3, m3 = {}, {}; F.run('s', out3, m3, lambda a, b: out2[F.STATE], Fake([(1, n2 + 5, 0)]), n2 + 10); ok(len(json.loads(out3[F.OUT])['ev']) == 1, '同一次事件不重複記')

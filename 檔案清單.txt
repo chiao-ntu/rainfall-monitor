@@ -1,33 +1,42 @@
-FORMOSA 2026-12-30 更新（y 包）
+上傳方式：解壓縮後，把裡面全部的檔案和資料夾拖進 GitHub 儲存庫首頁（Add file → Upload files），按 Commit changes。這份檔案清單不用上傳。
+★ 這一包含有 .github 資料夾（排程設定），要一起拖進去。Mac 的 Finder 看不到它時，按 Command＋Shift＋句點 就會出現。
+上傳後主排程會自動跑一輪，約 10 分鐘後地圖就會換成新的畫法。
 
-上傳方式
-1. 解壓縮。
-2. 打開儲存庫首頁，按 Add file → Upload files。
-3. 把解壓後資料夾裡的「全部內容」（含 ask、chat、line 三個資料夾）整批拖進去，按 Commit changes。
-.github 資料夾不用動。上傳後等主排程跑完一次（約一小時內），氣象署時段與官方降雨機率就會補齊。
-
-新增
-cwa_field.py　— 讀官方 12 小時、6 小時雨量圖，雨量在前後半天怎麼分配以官方圖為準
-cwa_win.js　— 「氣象署時段」與「和氣象署對照」
-flood_sensor.py　— 淹水感測器：每 10 分鐘讀水深，判斷上升、退水、退完，並留存事件
-flood_live.js　— 地圖上的即時水深與退水
-sources.json　— 所有資料的來源登錄（機關、更新時間、原始連結）
-sources.js　— 工具 → 資料來源
-audit_sources.py　— 每次上傳自動檢查：有資料沒登錄來源就失敗
-build_roads_main.py　— 把官方道路中線轉成地圖用的檔案
-roads_main.geojson　— 國道、快速公路、省道（內政部國土測繪中心，115 年 11 月）
-ask/know.json　— FORMOSA 說的防災知識，每一則都有官方出處
-ask/chat.json　— 自由聊天的網址（空白＝不啟用）
-chat/worker.js、chat/README.md　— 自由聊天服務與設定步驟（選用）
-test_cwa_win.js、test_flood_sensor.py、test_know_chat.js、test_sources.py　— 測試
-
-修改
-index.html　— 官方時段、截圖功能移除、短時監測與水氣整併、讀不到資料時明講、道路改用官方圖資、來源標示
-layout.js　— 氣象署時段選單、工具選單加資料來源
-short.js　— 短時監測：降雨、雲頂溫度、水氣放在同一處
-view3d.js　— 3D 記憶體不再累積
-ask.js、brief.py、line/worker.js　— FORMOSA 說：諮詢、閒聊、官方知識、淹水現況
-fetch_rainfall.py、formosa_lead.py　— 氣象署雨量代表值、官方降雨機率補到全部鄉鎮、校驗用新定義重算
-nowcast.py　— 加上淹水感測器
-security_check.py、verify_html.py　— 檢查項目更新
-test_3d_speed.js、test_csp.js、test_layout.js、test_cwa_pipeline_e2e.py、test_cwa_reg_mix.py　— 測試更新
+修改 .github/workflows/audit_etr2.yml　— 手動稽核：同上
+修改 .github/workflows/fetch_opendata.yml　— 每月排程：同上
+修改 .github/workflows/probe_latency.yml　— 每小時排程：同上
+修改 .github/workflows/update_qpesums.yml　— 10 分鐘排程：同上
+修改 .github/workflows/update_rainfall.yml　— 主排程：開跑時拿最新版，改用 git_push.sh
+修改 build_offline.py　— 離線版納入新清單
+修改 chat/worker.js　— 聊天的語氣與慣用語
+修改 check_workflows.py　— 以後排程沒有用這個做法就不通過
+新增 cloud/README.md　— 搬到 Cloudflare 的步驟
+新增 cloud/build.js　— 由原始檔產生 worker.js
+新增 cloud/site.js　— 登入後才看得到的網站（原始檔）
+新增 cloud/worker.js　— 要貼到 Cloudflare 的完整程式（網站＋聊天）
+修改 cwa_field.py　— 雷達未來 1 小時改讀整個鄉鎮（原本只讀中心一格）
+修改 cwa_win.js　— 氣象署對照面板的 FORMOSA 圖也改用測站位置
+修改 fetch_qpesums_hourly.py　— 同上（10 分鐘排程）
+修改 fetch_rainfall.py　— 接上測站雨區與雷達新讀法
+修改 flood_live.js　— 搬到 Cloudflare 之後讀自己網站的即時資料
+修改 flood_sensor.py　— 淹水感測器先問每一支最新讀數，再補積水歷程
+修改 formosa_lead.py　— 觀測接管改用鄉鎮內最大測站（原本是各站平均）；ETR2 最高值補上目前這一段
+新增 git_push.sh　— 排程存回儲存庫的共用做法：以最新版為底，只放上這一輪的檔案，不會再有合併衝突
+修改 index.html　— 雨區改畫在測站位置；今天的雨量不再把已經過去的時段用預報補高；ETR2 補上目前這一段還沒下的雨；二次災害清單改讀外部檔；警察機關改官方
+修改 infra_data.py　— 警察機關改用警政署座標
+新增 opendata/raw/infra/PoliceAddress1_1151204.csv　— 警政署 115/12/04 的警察機關位置（公開資料）
+新增 second_zones.json　— 二次災害高風險區清單（現行 42 處；更正 6 處引用到已撤站的站號），以後換版只換這個檔
+修改 short.js　— 同上
+修改 sources.json　— 資料來源登錄更新
+新增 stn_field.py　— 後端算好每一站的實測，以及預報通常落在哪幾站
+新增 stn_rain.js　— 把每一站的雨量畫成雨區，最大值與表上的數字一致
+新增 test_cloud.js　— 自動測試
+修改 test_disaster_6h.py　— 自動測試
+修改 test_flood_sensor.py　— 自動測試
+修改 test_formosa_product.py　— 自動測試
+新增 test_git_push.py　— 自動測試
+修改 test_ncdr_obs.py　— 自動測試
+修改 test_product_only.js　— 自動測試
+新增 test_stn_field.py　— 自動測試
+新增 test_today_rain.js　— 自動測試
+修改 verify_html.py　— 檢查項目更新

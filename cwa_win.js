@@ -84,7 +84,8 @@ function base(cv){ const r = Math.min(2, window.devicePixelRatio || 1) * 1.25; c
 const lines = g=>{ g.beginPath(); COUNTY_GEO.features.forEach(f=>trace(g, f)); g.strokeStyle = 'rgba(20,32,44,.85)'; g.lineWidth = .8; g.stroke(); };
 const rgb = c=>c ? `rgb(${c[1]},${c[2]},${c[3]})` : '#fff';
 function towns(cv, val, col){ const g = base(cv); TOWN_GEO.features.forEach(f=>{ const v = val.get(f.properties.COUNTYNAME + f.properties.TOWNNAME); g.beginPath(); trace(g, f); g.fillStyle = v == null ? '#8a98a5' : rgb(col(v)); g.fill(); g.strokeStyle = g.fillStyle; g.lineWidth = .4; g.stroke(); }); lines(g); }
-function raw(cv, f){ const g = base(cv), c = document.createElement('canvas'); c.width = G.nx; c.height = G.ny; const q = c.getContext('2d'), im = q.createImageData(G.nx, G.ny); for(let j = 0; j < G.ny; j++) for(let i = 0; i < G.nx; i++){ const s = j * G.nx + i, d = ((G.ny - 1 - j) * G.nx + i) * 4, b = mm(f[s]); im.data[d] = b ? b[1] : 255; im.data[d + 1] = b ? b[2] : 255; im.data[d + 2] = b ? b[3] : 255; im.data[d + 3] = 255; } q.putImageData(im, 0, 0);
+const GG = {x0:119.30, y0:21.86, d:.02, nx:138, ny:174};                                                     // 官方格點的範圍（cwa_field.py），右邊的圖用同一個格點，兩張圖才是同一種畫法
+function raw(cv, f){ const G = GG, g = base(cv), c = document.createElement('canvas'); c.width = G.nx; c.height = G.ny; const q = c.getContext('2d'), im = q.createImageData(G.nx, G.ny); for(let j = 0; j < G.ny; j++) for(let i = 0; i < G.nx; i++){ const s = j * G.nx + i, d = ((G.ny - 1 - j) * G.nx + i) * 4, b = mm(f[s]); im.data[d] = b ? b[1] : 255; im.data[d + 1] = b ? b[2] : 255; im.data[d + 2] = b ? b[3] : 255; im.data[d + 3] = 255; } q.putImageData(im, 0, 0);
   g.save(); g.beginPath(); TOWN_GEO.features.forEach(t=>trace(g, t)); g.clip(); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 0, MW, MH); g.restore(); lines(g); }
 const top = (V, n)=>[...V].filter(x=>x[1] > 0).sort((a, b)=>b[1] - a[1]).slice(0, n);
 function list(A, B, col, u){ const s = new Set(B.map(x=>x[0])), m = A.length ? A[0][1] : 1; return `<ol>${A.map(([k, v])=>`<li class="${s.has(k) ? 's' : ''}"><span>${k.replace(/^(...)/, '$1 ')}</span><i style="width:${v / m * 100}%;background:${rgb(col(v))}"></i><em>${u === '%' ? Math.round(v) : v < 10 ? v.toFixed(1) : Math.round(v)}${u}</em></li>`).join('') || '<li>沒有明顯降雨</li>'}</ol>`; }
@@ -102,7 +103,10 @@ async function draw(){
 <div class="g"><div><h3>${D ? '氣象署降雨機率' : '氣象署定量降水預報'}<small>${D ? '鄉鎮天氣預報，當天最高；下方為縣市平均' : `${iss}，毫米`}</small></h3><canvas></canvas>${D ? legend(PB, '%') : legend(BAND, '')}${list(TA, TB, D ? pc : mm, D ? '%' : '')}</div>
 <div><h3><select class="b">${MO.map(m=>`<option value="${m}"${m === S.m ? ' selected' : ''}>${m === 'blend' ? 'FORMOSA' : MODEL_LABEL[m] || m}</option>`).join('')}</select><small>同一段時間的雨量，毫米</small></h3><canvas></canvas>${legend(BAND, '')}${list(TB, TA, mm, '')}</div></div>`;
   el.querySelector('.x').onclick = close; el.querySelectorAll('[data-p]').forEach(b=>b.onclick = ()=>{ const v = +b.dataset.p.slice(1); if(b.dataset.p[0] === 'k'){ S.k = v; S.day = null; } else S.day = v; draw(); }); el.querySelector('select').onchange = e=>{ S.m = e.target.value; draw(); };
-  const [c1, c2] = el.querySelectorAll('canvas'); towns(c1, A, D ? pc : mm); towns(c2, B, mm);
+  const [c1, c2] = el.querySelectorAll('canvas'); towns(c1, A, D ? pc : mm);
+  //  右邊也畫在測站的位置：整個鄉鎮塗同一色時，大鄉鎮看起來都是熱區，和官方圖沒得比
+  const wd = t=>{ const q = getQpfArr(t, F), m = []; for(let h = p.a; h < p.b; h++){ const d = Math.floor(h / 24), v = (q[Math.floor(h / 6)] || 0) / 6; if(m.length && m[m.length - 1][0] === d) m[m.length - 1][1] += v; else m.push([d, v]); } return m; };
+  const lat = window.StnRain && StnRain.lattice(GG, B, wd); if(lat) raw(c2, lat); else towns(c2, B, mm);
   if(!D) try{ await grid(); const f = field(p.a, p.b); if(f && el === el0 && key === `${S.k}|${S.day}|${S.m}`) raw(c1, f); }catch(e){ console.warn('官方雨區', e.message); }
 }
 function legend(T, u){ const L = [...T].reverse().filter(b=>u || b[0] <= 130); return `<div class="k">${L.map(b=>`<div><i style="background:${rgb(b)}"></i>${b[0]}${u}</div>`).join('')}</div>`; }

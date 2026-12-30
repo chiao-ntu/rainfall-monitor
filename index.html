@@ -40,7 +40,8 @@
 <link rel="stylesheet" href="vendor/leaflet.css"/>
 <script src="vendor/leaflet.js"></script>
 <script src="flow.js?v=20261229x"></script>
-<script src="cwa_win.js?v=20261230y"></script>
+<script src="cwa_win.js?v=20261230z"></script>
+<script src="stn_rain.js?v=20261230z"></script>
   <script>
   // ★ 相依缺失時給出可讀的訊息，而不是一片空白。
   //   vendor/ 與本頁同源，正常部署不會缺；會缺就是部署漏了資料夾。
@@ -1427,9 +1428,6 @@ const MODEL_NOTE = {};
 let selected = null;
 let townLayer = null, countyLayer = null;
 let _blurOn = false;  // 渲染（邊界漸層）開關
-// 渲染來源與方式（測站底圖）
-//   _interpMode：'barnes' 平滑客觀分析｜'voronoi' 最近鄰（邊界銳利）
-let _interpMode = 'barnes';   // 保留變數：Voronoi 程式碼仍在，僅移除 UI 入口
 let _cwaQpfActive = false;  // 前48h是否為CWA QPF覆蓋
 
 // 右側欄收合/展開
@@ -1439,7 +1437,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-30T12:00Z';
+const FORMOSA_BUILD = '2026-12-30T13:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -2808,6 +2806,7 @@ function _askLib(){
   return _askP;
 }
 const _askLoad = f=>{                                          // 摘要與目前這一段每 5 分鐘重新取用，其餘整次瀏覽只下載一次
+  if(/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/live\//.test(f) && !/(^|\.)github\.io$|^localhost$|^127\.|^$/.test(location.hostname)) f = f.replace(/^.*\/live\//, 'live/');      // 搬到 Cloudflare 之後改讀自己的網站（cloud/worker.js）
   const c = _askCache[f];
   if(!c || /brief|now/.test(f) && Date.now() - c.at > 3e5) _askCache[f] = {at:Date.now(), p:_loadJsonOnce(f, '查詢資料').catch(e=>{ delete _askCache[f]; throw e; })};
   return _askCache[f].p;
@@ -2873,17 +2872,17 @@ function _askSay(text, more, me, place, chart, win, topic, link){
 //  自由聊天（chat/worker.js，選用）：網址寫在 ask/chat.json，沒填就不用。通行碼只存在這台裝置
 const _askPast = [];
 async function _askChat(q){
-  const C = await _askLoad('ask/chat.json').catch(()=>null), key = 'formosa-chat'; if(!C || !/^https:\/\//.test(C.url || '')) return null;
+  const C = await _askLoad('ask/chat.json').catch(()=>null), key = 'formosa-chat', sso = !!(C && C.sso); if(!C || !(sso || /^https:\/\//.test(C.url || ''))) return null;      // sso：雲端版已經登入過，不用通行碼
   let code = ''; try{ code = localStorage.getItem(key) || ''; }catch(e){}
   const log = document.getElementById('ask-log'), wait = document.createElement('p'); wait.textContent = '我想一下…'; log.appendChild(wait); log.scrollTop = log.scrollHeight;
   try{
     const ctx = await AskFormosa.brief(_askLoad, _askLast).catch(()=>'');
     for(let i = 0; i < 2; i++){
-      if(!code){ code = await _askCode(); if(!code) return '好，那先不聊。資料的部分還是可以直接問我。'; }
+      if(!code && !sso){ code = await _askCode(); if(!code) return '好，那先不聊。資料的部分還是可以直接問我。'; }
       const r = await fetch(C.url, {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({q, code, ctx, past:_askPast}), signal:AbortSignal.timeout(30000)}), d = await r.json().catch(()=>({}));
       if(r.status === 401){ code = ''; try{ localStorage.removeItem(key); }catch(e){} continue; }
       if(!r.ok) return d.error || '聊天服務現在沒有回應，等一下再試。';
-      try{ localStorage.setItem(key, code); }catch(e){} return d.text;
+      if(!sso) try{ localStorage.setItem(key, code); }catch(e){} return d.text;
     }
     return '通行碼不對，先問我資料的部分好了。';
   }catch(e){ console.warn('聊天服務：', e.message); return '聊天服務現在連不上，等一下再試。'; }finally{ wait.remove(); }
@@ -3618,7 +3617,7 @@ function _outTxt(f){
       : '有路可以完全避開坡地災害影響範圍') + (f.self ? `<br>對外中斷時${_selfTxt(f.self)}` : '') + '</div>';
 }
 function _facRow(lbl, v){ return v ? `<div><span style="color:#8a9aaa">${lbl}</span>　${v}</div>` : ''; }
-const OSM_POS = new Set(['hosp', 'police', 'heli', 'power', 'super', 'cvs', 'hw', 'market', 'psvc', 'gsvc', 'tsvc']);      // 官方沒有公開座標，位置取自 OpenStreetMap（sources.json 也是這樣登錄）
+const OSM_POS = new Set(['hosp', 'heli', 'power', 'super', 'cvs', 'hw', 'market', 'psvc', 'gsvc', 'tsvc']);      // 官方沒有公開座標，位置取自 OpenStreetMap（sources.json 也是這樣登錄）
 const _campFar = f=>{ const a = (f.a || '').replace(/台/g, '臺').replace(/^\d+/, ''); return /^.{2}[縣市].{1,3}[鄉鎮市區]/.test(a) && !a.startsWith(f.tw); };      // 名冊地址在別的鄉鎮：那是經營者的聯絡地址，不是營區
 function _facTip(k, f){
   const h = `<div style="font-weight:700;margin-bottom:2px">${k === 'school' && f.nm ? f.nm : f.n}</div>`;
@@ -3653,7 +3652,7 @@ function _facTip(k, f){
   return h + zone + _facRow('類別', f.lv) + _facRow('位置', f.tw) + _facRow('地址', f.a) + _facRow('電話', f.tel)
     + _facRow('床位', f.beds ? `${f.beds} 床${f.now ? `（目前收容 ${f.now} 人）` : ''}` : '') + _facRow('營業時間', f.t)
     + (k === 'eoc' ? _facRow('與消防局同址', f.note) : '')
-    + (OSM_POS.has(k) ? `<div style="color:#8a9aaa;font-size:10px">${k === 'hosp' ? '名冊：健保署；' : ''}位置：OpenStreetMap（民間社群，非官方）</div>` : '');
+    + (OSM_POS.has(k) || k === 'police' && !f.a ? `<div style="color:#8a9aaa;font-size:10px">${k === 'hosp' ? '名冊：健保署；' : ''}位置：OpenStreetMap（民間社群，非官方）</div>` : '');
 }
 function renderFacLayer(){
   [_fac.poly, _fac.pt].forEach(l=>{ if(l) try{ map.removeLayer(l); }catch(e){} });
@@ -7017,7 +7016,7 @@ function renderBlendDetail(t){
         <b style="color:#ffcc66">${warn == null ? '—' : warn + ' mm'}</b></div>`;
     if(nc && nc.src && sg === _nowSeg()){
       h += `<div style="color:#5ad88a">⏱ 本段已由觀測接管：${nc.src}`
-        + '（' + [nc.obs != null ? `過去 ${nc.el} 小時實測平均 ${nc.obs} mm、最大 ${nc.mx} mm` : '',
+        + '（' + [nc.obs != null ? `過去 ${nc.el} 小時實測 ${nc.mx} mm（鄉鎮內最大測站）` : '',
                    nc.radar != null ? `雷達估計未來 1 小時 ${nc.radar} mm` : ''].filter(Boolean).join('；')
         + '）</div>';
     }
@@ -7767,6 +7766,43 @@ function _scnRowFocus(el, on){
 })();
 
 
+// ★★ 2026-12-30 修正：今天「已經過去的時段」下了多少雨。
+//   原本取 max(實測, 預報)，理由是「沒開情境時預報比較小」——這個前提不成立：
+//   預報說會下、實際沒下的雨，就一直留在今天的圖上。用 39 份存檔檢查：全天雨量平均多出 30%，
+//   前 10 名鄉鎮只剩 8.1 個相同；12/26 秀林鄉實測 32 毫米，圖上卻超過 60，氣象署模式也一樣受影響。
+//   已經發生的事只看實測。唯一例外是使用者自己開了情境或倍率：把他加上去的雨量（調整後－調整前）補進來。
+function _pastRain(t, obs, qpfArr, hEnd){
+  if(!_scnActive() && _qpfFactor() === 1) return obs;
+  const f = MODEL_FIELD[forecastModel] || 'qpf_best', b = t[f] || t.qpf_15d || [];
+  let q = 0, q0 = 0;
+  for(let s = 0; s < 4 && s * 6 < hEnd; s++){ const k = Math.min(1, (hEnd - s * 6) / 6); q += (qpfArr[s] || 0) * k; q0 += (b[s] || 0) * k; }
+  return Math.round((q > q0 ? Math.max(obs, obs + q - q0) : obs) * 10) / 10;
+}
+// ★★ 2026-12-30 修正：目前這一段 6 小時裡「還沒下的雨」。
+//   官方 ETR2 只算到現在，往後卻從下一段才開始加，中間最多 6 小時的雨憑空消失；颱風時一小時幾十毫米，會低估很多。
+//   FORMOSA 的警戒軌道有觀測接管時，直接用「這一段總量－已經下的實測」；其餘依逐時形狀取剩下的小時。
+//   ms＝實測算到什麼時候（ETR2 用官方值的時間、雨量用這份資料的時間）。raw＝true：照傳進來的陣列算（含情境），否則情境的增量另外由呼叫端加。
+function _segRest(t, ns, qpfArr, qpfField, ms, raw){
+  const adj = _scnActive() || _qpfFactor() !== 1, A = adj && !raw ? (t[qpfField] || t.qpf_15d || []) : qpfArr, v = A[ns]; if(!(v > 0)) return 0;
+  if(ms == null){ const e = window.ETR2_NOW_TIME ? new Date(window.ETR2_NOW_TIME) : null; ms = e && !isNaN(e) ? e.getTime() : +BASE_TIME; }
+  const h = Math.max(0, Math.min(6, (ms - SEG_EPOCH().getTime()) / 36e5 - ns * 6)), N = window.FORMOSA_NOW, w = {qpf_blend:0, qpf_warn:1}[qpfField];
+  const r = w != null && !adj && N && N.seg === ns && h >= N.hours - .5 ? _nowRec(t) : null;
+  if(r && r[w] != null && r[w + 4] != null) return Math.max(0, Math.round((r[w] - r[w + 4]) * 10) / 10);
+  const b = (t.qpf_1h || []).slice(ns * 6, ns * 6 + 6), sum = b.reduce((x, y)=>x + (y || 0), 0);
+  let p = 0; for(let k = 0; k < 6; k++) p += Math.max(0, Math.min(1, k + 1 - h)) * (sum > .05 ? (b[k] || 0) / sum : 1 / 6);
+  return Math.round(v * p * 10) / 10;
+}
+// ★ 今天的全天雨量只有這一個算法：已經下的實測＋之後到 24 時的預報。地圖、逐日圖、分署圖、右側面板都走這裡。
+//   2026-12-30 以前四個地方各算各的：地圖取 max(實測, 預報)、逐日圖與分署圖只加預報、右側面板把目前這一段重複加了一次。
+//   實測只算到「這份資料產生的時刻」，跨越那一刻的 6 小時段取剩下的部分（_segRest），後面的段整段取。
+function _todayParts(t, qpfArr, qpfField){
+  const g = window._dataGenAt ? _tpeMs(window._dataGenAt) : Date.now(), h = Math.max(0, Math.min(24, (Math.min(g, Date.now()) - SEG_EPOCH().getTime()) / 36e5)), s0 = Math.min(3, Math.floor(h / 6));
+  let rest = h >= 24 ? 0 : _segRest(t, s0, qpfArr, qpfField, g, true);
+  for(let s = s0 + 1; s < 4; s++) rest += qpfArr[s] || 0;
+  const obs = (t.daily_rain && t.daily_rain[0] != null) ? t.daily_rain[0] : 0, past = _pastRain(t, obs, qpfArr, h);
+  rest = Math.round(rest * 10) / 10;
+  return {obs, past, rest, total: Math.round((past + rest) * 10) / 10};
+}
 // 計算「以 seg 為基準時刻」的 ETR2（往前推7天，過去用觀測、未來用QPF）
 // seg: 6h段索引，0=現在這一段，正值=未來，負值=過去
 function _calcEtr2Raw(t, seg, qpfField){
@@ -7800,15 +7836,11 @@ function _calcEtr2Raw(t, seg, qpfField){
           //   明確指定的雨量整段吃掉。故取「觀測折算」與「該段QPF累積」較大者，
           //   使情境設定不會在已過時段被靜默丟棄（無情境時 QPF 較小，行為不變）。
           const obsPro = Math.round(obsToday * (seg+1)/(nowSeg+1) * 10)/10;
-          let qAcc = 0;
-          for(let s2=0; s2<=seg; s2++) qAcc += qpfArr[s2] || 0;
-          rainVal = Math.max(obsPro, Math.round(qAcc*10)/10);
+          rainVal = _pastRain(t, obsPro, qpfArr, (seg + 1) * 6);
         } else {
           // 觀測至今 + 未來段QPF
           //   已過段同樣取 max(觀測, 該段QPF累積)，理由同上（情境放大不得被丟棄）
-          let qPast = 0;
-          for(let s2=0; s2<=nowSeg; s2++) qPast += qpfArr[s2] || 0;
-          let acc = Math.max(obsToday, qPast);
+          let acc = _pastRain(t, obsToday, qpfArr, (nowSeg + 1) * 6) + _segRest(t, nowSeg, qpfArr, qpfField);
           for(let s=nowSeg+1; s<=seg; s++) acc += qpfArr[s]||0;
           rainVal = Math.round(acc*10)/10;
         }
@@ -7821,7 +7853,7 @@ function _calcEtr2Raw(t, seg, qpfField){
       // 完整的今天（seg在未來日時回顧）：已實現觀測 + 今日剩餘QPF
       //   註：今天的雨多已落地為觀測，QPF陣列的已過時段為0；
       //   若只取 dailyQpf[0] 會讓今日雨量在跨日後憑空消失，造成 ETR2 假性陡降。
-      let accToday = dailyObs[0] || 0;
+      let accToday = (dailyObs[0] || 0) + _segRest(t, _nowSeg(), qpfArr, qpfField);
       for(let s = _nowSeg()+1; s <= 3; s++) accToday += qpfArr[s]||0;
       rainVal = Math.round(accToday*10)/10;
     } else if(day < 0){
@@ -7945,8 +7977,9 @@ function calcEtr2AtSeg(t, seg, qpfField){
       if(over > 0) adj += over;
     }
   }
-  const base = anchor + adj;
-  if(seg === ns) return base;                      // 現在＝官方值（＋情境超額）
+  //  seg 的值＝「第 seg 段結束時」：目前這一段要加上還沒下的雨。沒有雨時就是官方現值，不會變小。
+  const base = anchor + adj + _segRest(t, ns, qpfArr, qpfField);
+  if(seg === ns) return base;
 
   if(seg > ns){
     // 未來：自錨點起，逐段「折減 + 加入該段QPF」
@@ -9404,36 +9437,7 @@ function _getAccumRaw(t){
     // 今天＝「已實現觀測 + 現在以後的QPF」（純QPF會漏掉已下的雨導致嚴重偏少）
     const qpfArr = getQpfArr(t, qpfField);
     const nowH = Math.max(0, Math.min(23, Math.floor((Date.now()-SEG_EPOCH().getTime())/3600e3)));
-    const fu = _futuHourly(t);
-    let rest = 0;
-    for(let h=nowH+1; h<24; h++) rest += fu[h]||0;   // 現在整點已計入觀測（Now累積）
-    // ★ 一致性修正：rest 是逐時分配後的殘量，其總和可能與「段值扣掉已過段」有微小
-    //   落差（段內形狀縮放的捨入）；在情境／倍率把段值放大數十倍時，這個落差會被
-    //   等比放大成數十 mm，導致「日和 ≠ 4×段值」。故以段值為權威重算殘量：
-    //   完整未過的段直接取段值，現在所在的段按剩餘小時比例取。
-    let restSeg = 0;
-    for(let sg=0; sg<4; sg++){
-      const sA = sg*6, sB = sA + 6;
-      if(sB <= nowH + 1) continue;                   // 整段已過 → 由觀測涵蓋
-      const v = qpfArr[sg] || 0;
-      if(sA >= nowH + 1) restSeg += v;               // 整段未過 → 全取
-      else restSeg += v * (sB - (nowH + 1)) / 6;     // 跨越「現在」→ 按剩餘小時比例
-    }
-    rest = Math.round(restSeg * 10) / 10;
-    const obsToday = (t.daily_rain && t.daily_rain[0]!=null) ? t.daily_rain[0] : 0;
-    // ★ 已過時段：取 max(觀測, 該時段被調整後的QPF)。
-    //   情境／倍率把已過的段放大時，觀測（真實小雨）遠小於使用者指定的雨量，
-    //   若只用觀測，「全天累積」會只剩未過段的部分（實測 885.3 vs 整日 1510），
-    //   與逐日圖／組體圖／二次災害／右側「全天預估」全部打架。
-    //   無情境時 QPF 較小、仍以觀測為準，行為不變。
-    let qPast = 0;
-    for(let sg=0; sg<4; sg++){
-      const sA = sg*6, sB = sA + 6;
-      if(sA >= nowH + 1) break;                      // 只累計已過（含跨越）的部分
-      const v = qpfArr[sg] || 0;
-      qPast += (sB <= nowH + 1) ? v : v * ((nowH + 1) - sA) / 6;
-    }
-    const pastPart = Math.max(obsToday, Math.round(qPast*10)/10);
+    const {past: pastPart, rest} = _todayParts(t, qpfArr, qpfField);
     //  ★★ 2026-10-11：原本只有 CWA 被允許「沒資料就是沒資料」。
     //    任何模式本輪都可能抓不到（後端已改為抓不到回空陣列，不再偽造），
     //    守門必須對所有模式一視同仁 —— 否則缺資料的模式會顯示成
@@ -10049,14 +10053,9 @@ function updateInfo(t){
   document.getElementById('sec-obs').style.display = 'block';
   if(winKey === 'today'){
     const obsToday = (t.daily_rain && t.daily_rain[0]) || 0;
-    // ★ 「今日預測補足」＝自現在所在段起到今日結束（用 _nowSeg，非 BASE_TIME）
-    const currentSeg2 = _nowSeg();
     const qpfField2 = MODEL_FIELD[forecastModel] || 'qpf_best';
     const qpfArr2 = getQpfArr(t, qpfField2);
-    let futureQpf2 = 0;
-    for(let s=currentSeg2; s<=3; s++) futureQpf2 += qpfArr2[s]||0;
-    futureQpf2 = Math.round(futureQpf2*10)/10;
-    const totalToday = Math.round((obsToday + futureQpf2)*10)/10;
+    const _tp = _todayParts(t, qpfArr2, qpfField2), futureQpf2 = _tp.rest, totalToday = _tp.total;
     document.getElementById('body-obs').innerHTML = `
       <div class="ir"><span class="l">ETR2警戒值</span>${wv('', hasEtr ? t.alert_val+' mm' : '無資料')}</div>
       <div class="ir"><span class="l">今日觀測累積</span>${wv('', obsToday+' mm')}</div>
@@ -10219,7 +10218,7 @@ function _townChartData(t, type, qpfField){
       const _ds = _qa.slice(d*4, d*4+4);
       const _dv = _ds.length===4 ? Math.round(_ds.reduce((a,b)=>a+(b||0),0)*10)/10
                                  : ((t.daily_qpf||[])[d]||0);
-      rain.push(_dv);
+      rain.push(d === 0 && _ds.length === 4 ? _todayParts(t, _qa, qpfField).total : _dv);
       let e=null;
       if(t.alert_val>0){
         const _p=_etrPctAt(t, d*4+3, qpfField);
@@ -10453,7 +10452,7 @@ function townMetrics(t, seg){
   const dayIdx = Math.floor(s/4);
   const dSeg = qa.slice(dayIdx*4, dayIdx*4+4);
   const dayRain = dSeg.length === 4
-    ? Math.round(dSeg.reduce((a,b)=>a+(b||0),0)*10)/10
+    ? dayIdx === 0 ? _todayParts(t, qa, qpfField).total : Math.round(dSeg.reduce((a,b)=>a+(b||0),0)*10)/10
     : ((t.daily_qpf||[])[dayIdx] ?? null);
 
   // ETR2（mm 與 %）：一律經 calcEtr2AtSeg（唯一權威）
@@ -11297,6 +11296,8 @@ async function tryLoadLive(){
     _dataGenMs = _tpeMs(d.generated_at);
     _cwaIssuedMs = _cwaIssuedFromData(d);
     if(window.CwaWin) CwaWin.setData(d);
+    if(!DISASTER_ZONES.length) _loadSecondZones();
+    if(window.StnRain) StnRain.setData(d).then(ok=>{ if(ok && _blurOn) renderInterpolated(); });
     // 颱風動態（W-C0034-005 軌跡）：無颱風時為空陣列
     window.TYPHOON_TRACK = d.typhoon_track || [];
     // 風力預測：wind_fcst＝368鄉鎮平均風（官方）、gust_fcst＝颱風期間各地區陣風（官方）
@@ -13073,7 +13074,7 @@ function showChartTooltip(evt, canvasId){
     // ★ 用 getQpfArr 的日和，不可用原始 t.daily_qpf——後者不含倍率/情境調整，
     //   會與長條高度和地圖著色不一致。
     const _dsT=qa.slice(dayIdx*4, dayIdx*4+4);
-    const dayRain=_dsT.length===4 ? Math.round(_dsT.reduce((a,b)=>a+(b||0),0)*10)/10
+    const dayRain=_dsT.length===4 && dayIdx===0 ? _todayParts(t,qa,qpfField).total : _dsT.length===4 ? Math.round(_dsT.reduce((a,b)=>a+(b||0),0)*10)/10
                                   : (t.daily_qpf||[])[dayIdx];
     lines+=`全天累積雨量：<b>${dayRain!=null?dayRain+'mm':'—'}</b><br>`;
     // 當日風險指標（取該日4個6h段最高，新統一公式）
@@ -13180,8 +13181,8 @@ function showChartTooltip(evt, canvasId){
         mxR=0;
         DISTRICT_COUNTIES[district].forEach(county=>{
           TOWNSHIPS.filter(t=>t.county===county).forEach(t=>{
-            const _ds=getQpfArr(t,qpfField).slice(dayIdx*4,dayIdx*4+4);
-            const _dv=_ds.length===4?_ds.reduce((a,b)=>a+(b||0),0):((t.daily_qpf||[])[dayIdx]||0);
+            const _q=getQpfArr(t,qpfField), _ds=_q.slice(dayIdx*4,dayIdx*4+4);
+            const _dv=_ds.length===4&&dayIdx===0?_todayParts(t,_q,qpfField).total:_ds.length===4?_ds.reduce((a,b)=>a+(b||0),0):((t.daily_qpf||[])[dayIdx]||0);
             mxR=Math.max(mxR,Math.round(_dv*10)/10);
           });
         });
@@ -13258,11 +13259,15 @@ function showChartTooltip(evt, canvasId){
 // ════════════════════════════════════════════════
 //  二次災害高風險區
 // ════════════════════════════════════════════════
-// ★ 二次災害高風險區（2026-09 使用者提供之最新列表，42 處）
+// ★ 二次災害高風險區清單（second_zones.json，_loadSecondZones 載入）
 //   降雨注意值第三時窗為 6 小時（舊版為 12 小時）；
 //   地標／Type／分類採列表右側（較新）一組；sid／url 為參考雨量站站號與連結。
-const DISASTER_ZONES = [{"id": "宜縣DF146", "label": "", "county": "宜蘭縣", "township": "南澳鄉", "village": "碧候村", "landmark": "喬之約露營區", "type": "Type A", "category": "第三類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "金岳國小", "station2": "南澳", "sid1": "81U860", "sid2": "C0U770", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81U860", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0U770"}, {"id": "宜縣DF151", "label": "", "county": "宜蘭縣", "township": "頭城鎮", "village": "石城里", "landmark": "石城火車站", "type": "Type A", "category": "第二類", "t1h": 20.0, "t3h": 50.0, "t6h": 90.0, "station1": "石城", "station2": "大里國小", "sid1": "C0UA90", "sid2": "81U890", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0UA90", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81U890"}, {"id": "花縣DF082", "label": "", "county": "花蓮縣", "township": "玉里鎮", "village": "東豐里", "landmark": "坪頂部落", "type": "Type A", "category": "第二類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "卓溪國小", "station2": "赤柯山", "sid1": "81T900", "sid2": "C0Z290", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81T900", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0Z290"}, {"id": "花縣SL0011", "label": "", "county": "花蓮縣", "township": "秀林鄉", "village": "水源村", "landmark": "石壁街", "type": "Type C", "category": "第三類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "水源", "station2": "花蓮農改", "sid1": "C0T9B0", "sid2": "72T250", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0T9B0", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/72T250"}, {"id": "花縣DF172", "label": "", "county": "花蓮縣", "township": "秀林鄉", "village": "和平村", "landmark": "和仁車站", "type": "Type A", "category": "第三類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "和仁車站", "station2": "清水斷涯", "sid1": "81T1B0", "sid2": "C0Z310", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81T1B0", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0Z310"}, {"id": "花縣U113-3", "label": "", "county": "花蓮縣", "township": "秀林鄉", "village": "崇德村", "landmark": "崇德車站", "type": "Type C", "category": "第三類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "崇德國小", "station2": "富世", "sid1": "81T1A0", "sid2": "C0T9C0", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81T1A0", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0T9C0"}, {"id": "花縣DF173", "label": "", "county": "花蓮縣", "township": "秀林鄉", "village": "崇德村", "landmark": "崇德公墓", "type": "Type A", "category": "第三類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "崇德國小", "station2": "富世", "sid1": "81T1A0", "sid2": "C0T9C0", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81T1A0", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0T9C0"}, {"id": "花縣SL0001", "label": "", "county": "花蓮縣", "township": "秀林鄉", "village": "崇德村", "landmark": "崇德車站", "type": "Type C", "category": "第三類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "崇德國小", "station2": "富世", "sid1": "81T1A0", "sid2": "C0T9C0", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81T1A0", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0T9C0"}, {"id": "花縣SL0002", "label": "", "county": "花蓮縣", "township": "秀林鄉", "village": "崇德村", "landmark": "崇德車站", "type": "Type C", "category": "第三類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "崇德國小", "station2": "富世", "sid1": "81T1A0", "sid2": "C0T9C0", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81T1A0", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0T9C0"}, {"id": "花縣SL0003", "label": "", "county": "花蓮縣", "township": "秀林鄉", "village": "崇德村", "landmark": "崇德國小", "type": "Type C", "category": "第三類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "崇德國小", "station2": "富世", "sid1": "81T1A0", "sid2": "C0T9C0", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81T1A0", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0T9C0"}, {"id": "花縣SL0006", "label": "", "county": "花蓮縣", "township": "秀林鄉", "village": "富世村", "landmark": "東部發電廠立霧廠", "type": "Type C", "category": "第三類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "富世", "station2": "太魯閣", "sid1": "C0Z190", "sid2": "C1TA00", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0Z190", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C1TA00"}, {"id": "花縣SL0016", "label": "", "county": "花蓮縣", "township": "秀林鄉", "village": "富世村", "landmark": "太魯閣山月村", "type": "Type C", "category": "第三類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "富世", "station2": "太魯閣", "sid1": "C0Z190", "sid2": "C1TA00", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0Z190", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C1TA00"}, {"id": "花縣DF174", "label": "", "county": "花蓮縣", "township": "秀林鄉", "village": "景美村", "landmark": "三棧國小", "type": "Type A", "category": "第三類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "三棧", "station2": "富世", "sid1": "C1Z110", "sid2": "C0Z190", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C1Z110", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0Z190"}, {"id": "花縣DF175", "label": "", "county": "花蓮縣", "township": "秀林鄉", "village": "景美村", "landmark": "加灣橋", "type": "Type A", "category": "第三類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "加灣", "station2": "三棧", "sid1": "C0TA20", "sid2": "C1Z110", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0TA20", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C1Z110"}, {"id": "花縣DF177", "label": "", "county": "花蓮縣", "township": "卓溪鄉", "village": "卓清村", "landmark": "台30線6.5K", "type": "Type A", "category": "第二類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "卓麓(4)", "station2": "卓清國小", "sid1": "01T220", "sid2": "O1T810", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/01T220", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/O1T810"}, {"id": "花縣DF178", "label": "", "county": "花蓮縣", "township": "卓溪鄉", "village": "卓溪村", "landmark": "卓溪8鄰部落", "type": "Type A", "category": "第二類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "卓溪國小", "station2": "卓溪", "sid1": "81T900", "sid2": "C0Z170", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81T900", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0Z170"}, {"id": "花縣DF039", "label": "", "county": "花蓮縣", "township": "卓溪鄉", "village": "卓溪村", "landmark": "卓溪教會", "type": "Type A", "category": "第二類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "卓溪國小", "station2": "卓溪", "sid1": "81T900", "sid2": "C0Z170", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81T900", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0Z170"}, {"id": "花縣SL0012", "label": "", "county": "花蓮縣", "township": "豐濱鄉", "village": "新社村", "landmark": "新豐隧道", "type": "Type C", "category": "第三類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "高山部落", "station2": "加路蘭山", "sid1": "81T990", "sid2": "C0T9H0", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81T990", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0T9H0"}, {"id": "投縣DF185", "label": "", "county": "南投縣", "township": "信義鄉", "village": "明德村", "landmark": "保甲林溪", "type": "Type A", "category": "第二類", "t1h": 20.0, "t3h": 50.0, "t6h": 90.0, "station1": "信義", "station2": "內茅埔(2)", "sid1": "C0I080", "sid2": "01H780", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0I080", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/01H780"}, {"id": "投縣DF206", "label": "", "county": "南投縣", "township": "信義鄉", "village": "東埔村", "landmark": "開高巷125號", "type": "Type A", "category": "第二類", "t1h": 20.0, "t3h": 50.0, "t6h": 90.0, "station1": "東埔吊橋", "station2": "東埔", "sid1": "81HB40", "sid2": "01H400", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81HB40", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/01H400"}, {"id": "屏縣DF074", "label": "", "county": "屏東縣", "township": "來義鄉", "village": "南和村", "landmark": "白鷺二號橋", "type": "Type A", "category": "第二類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "白鷺", "station2": "南和", "sid1": "C0R820", "sid2": "01Q360", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0R820", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/01Q360"}, {"id": "屏縣DF072", "label": "", "county": "屏東縣", "township": "高樹鄉", "village": "新豐村", "landmark": "金龍山法輪禪寺", "type": "Type A", "category": "第二類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "新豐(1)", "station2": "大津", "sid1": "O1R450", "sid2": "C1V340", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/O1R450", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C1V340"}, {"id": "屏縣DF073", "label": "", "county": "屏東縣", "township": "高樹鄉", "village": "新豐村", "landmark": "新豐村18鄰", "type": "Type A", "category": "第二類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "新豐(1)", "station2": "大津", "sid1": "O1R450", "sid2": "C1V340", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/O1R450", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C1V340"}, {"id": "桃市LL004", "label": "光華(桃市LL004)", "county": "桃園市", "township": "復興區", "village": "華陵里", "landmark": "光華", "type": "Type C", "category": "其他", "t1h": 40.0, "t3h": 80.0, "t6h": 120.0, "station1": "嘎拉賀", "station2": "華陵", "sid1": "21C090", "sid2": "81C790", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/21C090", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81C790"}, {"id": "高市DF053", "label": "", "county": "高雄市", "township": "六龜區", "village": "中興里", "landmark": "慧濟寺", "type": "Type A", "category": "第二類", "t1h": 20.0, "t3h": 50.0, "t6h": 90.0, "station1": "六龜", "station2": "林試六龜中", "sid1": "C0V800", "sid2": "E2P980", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0V800", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/E2P980"}, {"id": "高市DF114", "label": "", "county": "高雄市", "township": "六龜區", "village": "中興里", "landmark": "扇平山莊", "type": "Type A", "category": "第二類", "t1h": 20.0, "t3h": 50.0, "t6h": 90.0, "station1": "六龜", "station2": "林試六龜中", "sid1": "C0V800", "sid2": "E2P980", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0V800", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/E2P980"}, {"id": "高市DF099", "label": "", "county": "高雄市", "township": "六龜區", "village": "文武里", "landmark": "覺華寺", "type": "Type A", "category": "第二類", "t1h": 20.0, "t3h": 50.0, "t6h": 90.0, "station1": "六龜", "station2": "林試六龜中", "sid1": "C0V800", "sid2": "E2P980", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0V800", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/E2P980"}, {"id": "高市DF069", "label": "", "county": "高雄市", "township": "那瑪夏區", "village": "瑪雅里", "landmark": "民族橋", "type": "Type A", "category": "第二類", "t1h": 20.0, "t3h": 50.0, "t6h": 90.0, "station1": "那瑪夏國中", "station2": "民權", "sid1": "81V830", "sid2": "O1V520", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81V830", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/O1V520"}, {"id": "高市DF116", "label": "", "county": "高雄市", "township": "茂林區", "village": "茂林里", "landmark": "情人谷瀑布", "type": "Type A", "category": "第二類", "t1h": 20.0, "t3h": 50.0, "t6h": 90.0, "station1": "茂林國小", "station2": "大津", "sid1": "81V960", "sid2": "C1V340", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81V960", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C1V340"}, {"id": "高市SL0002", "label": "", "county": "高雄市", "township": "茂林區", "village": "茂林里", "landmark": "情人谷溫泉", "type": "Type C", "category": "第二類", "t1h": 20.0, "t3h": 60.0, "t6h": 120.0, "station1": "茂林國小", "station2": "大津", "sid1": "81V960", "sid2": "C1V340", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81V960", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C1V340"}, {"id": "高市DF118", "label": "", "county": "高雄市", "township": "桃源區", "village": "桃源里", "landmark": "北進巷107之32號", "type": "Type A", "category": "第二類", "t1h": 20.0, "t3h": 50.0, "t6h": 90.0, "station1": "桃源區公所", "station2": "小關山", "sid1": "81V950", "sid2": "C1V220", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81V950", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C1V220"}, {"id": "高市DF060", "label": "明霸克露橋(高市DF060)", "county": "高雄市", "township": "桃源區", "village": "勤和里", "landmark": "明霸克露橋", "type": "Type C", "category": "其他", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "桃源區公所", "station2": "小關山", "sid1": "81V950", "sid2": "C1V220", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81V950", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C1V220"}, {"id": "高市DF082", "label": "", "county": "高雄市", "township": "桃源區", "village": "勤和里", "landmark": "東莊橋", "type": "Type A", "category": "第二類", "t1h": 20.0, "t3h": 50.0, "t6h": 90.0, "station1": "桃源區公所", "station2": "小關山", "sid1": "81V950", "sid2": "C1V220", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81V950", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C1V220"}, {"id": "高市SL0001", "label": "", "county": "高雄市", "township": "旗山區", "village": "新光里", "landmark": "勞碡坑三龍寺", "type": "Type C", "category": "第二類", "t1h": 20.0, "t3h": 60.0, "t6h": 120.0, "station1": "旗山", "station2": "圓富國中", "sid1": "C0V740", "sid2": "O1V820", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0V740", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/O1V820"}, {"id": "新北LL002", "label": "鵠鵠崙(新北LL002)", "county": "新北市", "township": "汐止區", "village": "東山里", "landmark": "鵠鵠崙", "type": "Type C", "category": "其他", "t1h": 40.0, "t3h": 80.0, "t6h": 120.0, "station1": "汐止", "station2": "東山", "sid1": "C0AH00", "sid2": "81AJ20", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0AH00", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81AJ20"}, {"id": "竹縣LL004", "label": "秀巒(竹縣LL004)", "county": "新竹縣", "township": "尖石鄉", "village": "秀巒村", "landmark": "秀巒國小", "type": "Type C", "category": "其他", "t1h": 40.0, "t3h": 70.0, "t6h": 120.0, "station1": "秀巒國小", "station2": "田埔分校", "sid1": "81D770", "sid2": "81D670", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81D770", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81D670"}, {"id": "嘉縣DF051", "label": "", "county": "嘉義縣", "township": "中埔鄉", "village": "中崙村", "landmark": "中崙四號橋", "type": "Type A", "category": "第二類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "澐水溫泉", "station2": "沄水國小", "sid1": "81M820", "sid2": "81M690", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81M820", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81M690"}, {"id": "東縣DF111", "label": "", "county": "臺東縣", "township": "太麻里鄉", "village": "大王村", "landmark": "沙崙橋", "type": "Type A", "category": "第二類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "太麻里", "station2": "太麻里1", "sid1": "C0S690", "sid2": "E2S980", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0S690", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/E2S980"}, {"id": "東縣DF124", "label": "", "county": "臺東縣", "township": "太麻里鄉", "village": "華源村", "landmark": "南北坑", "type": "Type A", "category": "第二類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "華源", "station2": "三和國小", "sid1": "C1S800", "sid2": "81S560", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C1S800", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81S560"}, {"id": "東縣DF049", "label": "", "county": "臺東縣", "township": "卑南鄉", "village": "泰安村", "landmark": "大巴六九", "type": "Type A", "category": "第二類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "利嘉", "station2": "東改賓朗果", "sid1": "C1S860", "sid2": "72S590", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C1S860", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/72S590"}, {"id": "東縣DF059", "label": "", "county": "臺東縣", "township": "卑南鄉", "village": "溫泉村", "landmark": "木瓜溪鎮樂橋", "type": "Type A", "category": "第二類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "射馬干", "station2": "知本", "sid1": "81S930", "sid2": "C0S700", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/81S930", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0S700"}, {"id": "東縣DF076", "label": "", "county": "臺東縣", "township": "金峰鄉", "village": "新興村", "landmark": "豐收橋", "type": "Type A", "category": "第二類", "t1h": 25.0, "t3h": 60.0, "t6h": 120.0, "station1": "太麻里", "station2": "太麻里1", "sid1": "C0S690", "sid2": "E2S980", "url1": "https://246.ardswc.gov.tw/Monitoring/RainGraph/C0S690", "url2": "https://246.ardswc.gov.tw/Monitoring/RainGraph/E2S980"}];
+let DISASTER_ZONES = [];                  // second_zones.json：清單換版時只要換那個檔
 let showDisaster = false;
+async function _loadSecondZones(){
+  try{ const d = await _loadJsonOnce('second_zones.json', '二次災害高風險區'); DISASTER_ZONES = Array.isArray(d.zones) ? d.zones : []; }catch(e){ console.warn('二次災害高風險區清單讀不到', e.message); return; }
+  try{ updateDisasterPanel(); if(showDisaster) renderDisasterLayer(); }catch(e){ console.warn('二次災害', e.message); }
+}
 let disasterLayer = null;
 let disasterPanelOpen = true;
 
@@ -17712,96 +17717,23 @@ function _paintGrid(grid, NX, NY, UP, W, H, lat0, lng0, lat1, lng1, bandsIn){
 function renderInterpolated(){
   if(!_blurOn) return;
   const [ [lat0,lng0], [lat1,lng1] ] = INTERP_BOUNDS;
-  const my0=_mercY(lat0), my1=_mercY(lat1);
-  const NX=144, NY=192, UP=10, W=NX*UP, H=NY*UP;  // 1440×1920：IDW網格與輸出同步細緻化
+  const NX=144, NY=192, UP=10, W=NX*UP, H=NY*UP;  // 格點約 2 公里，輸出 1440×1920
 
-  // 1. 蒐集資料點（canvas座標 + 數值）
-  //    ★ 兩種來源：鄉鎮質心（預設）或雨量站實測位置。
-  //      測站密度遠高於鄉鎮（約 1300 vs 368），空間細節更真實；
-  //      但只有觀測值，故僅在「今天／過去」等有觀測的視窗才有意義。
-  const pts=[];
-  const inBox = (la, lo) => !(la<lat0-0.1||la>lat1+0.1||lo<lng0-0.1||lo>lng1+0.1);
-  const toXY = (la, lo) => [ (lo-lng0)/(lng1-lng0)*NX,
-                             (1-(_mercY(la)-my0)/(my1-my0))*NY ];
-  // ★ 曾提供「以測站為渲染輸入」，但測站只有觀測值、沒有預測，
-  //   切到未來視窗就整片空白，實用性低，故移除。
-  //   要看測站分布請用圖層列的「📍 雨量測站」。
-  {
-    TOWNSHIPS.forEach(t=>{
-      if(t.lat==null||t.lng==null) return;
-      if(!inBox(t.lat, t.lng)) return;  // 金馬除外
-      const acc=getAccum(t);
-      const v=acc&&acc.totalRain!=null?acc.totalRain:null;
-      if(v===null) return;
-      const xy = toXY(t.lat, t.lng);
-      pts.push([xy[0], xy[1], v]);
-    });
-  }
-  //  氣象署的時段：直接畫官方圖的雨區（cwa_win.js），不用鄉鎮中心點內插
+  //  氣象署的時段：直接畫官方圖的雨區（cwa_win.js）
   const _off = window.CwaWin && CwaWin.raster(NX, NY, INTERP_BOUNDS, _modeBandsRgb());
   if(_off){ _paintGrid(_off.g, NX, NY, UP, W, H, lat0, lng0, lat1, lng1, _off.bands); return; }
-  if(pts.length<10) return;
-
-  // ★ Voronoi（最近鄰）路徑：每格取最近資料點的值，不做平滑。
-  //   邊界銳利，明確表達「這一區以哪個站為準」——追責任時比平滑場誠實。
-  //   以光柵化實作（逐格找最近點），不需計算多邊形，成本與 IDW 相當。
-  if(_interpMode === 'voronoi'){
-    const grid = new Float32Array(NX*NY);
-    for(let gy=0; gy<NY; gy++){
-      for(let gx=0; gx<NX; gx++){
-        let bd = Infinity, bv = 0;
-        for(let k=0; k<pts.length; k++){
-          const dx = pts[k][0]-gx, dy = pts[k][1]-gy;
-          const d = dx*dx + dy*dy;
-          if(d < bd){ bd = d; bv = pts[k][2]; }
-        }
-        grid[gy*NX+gx] = bv;
-      }
-    }
-    _paintGrid(grid, NX, NY, UP, W, H, lat0, lng0, lat1, lng1);
-    return;
+  //  雨量：畫在測站的位置（stn_rain.js）；其他圖層或沒有測站資料的舊快照：用鄉鎮中心點
+  let grid = window.StnRain ? StnRain.raster(NX, NY, INTERP_BOUNDS) : null;                  // null＝不適用、false＝這個時段沒有資料
+  if(grid === null && window.StnRain){
+    const pts = [];
+    TOWNSHIPS.forEach(t=>{
+      if(t.lat == null || t.lng == null || t.lat < lat0 - .1 || t.lat > lat1 + .1 || t.lng < lng0 - .1 || t.lng > lng1 + .1) return;   // 金馬除外
+      const acc = getAccum(t); pts.push([t.lng, t.lat, acc && acc.totalRain != null ? acc.totalRain : NaN]);
+    });
+    if(pts.filter(p=>isFinite(p[2])).length >= 10) grid = StnRain.points(NX, NY, INTERP_BOUNDS, pts);
   }
-
-  // 2. Barnes 兩遍客觀分析（氣象標準做法；消除IDW的同心圓斑，保留雨帶空間結構）
-  //    第一遍：高斯權重取得平滑趨勢面；第二遍：以站點殘差恢復局部細節
-  const KAPPA = 12;                 // 初始平滑尺度（網格單位²；cell≈2.2km，e-folding≈7.6km）
-  const GAMMA = 0.2;                // 第二遍收斂係數（參數掃描：極值恢復61%、雨帶結構最清晰）
-  const CUT1 = 9.2*KAPPA, CUT2 = 9.2*KAPPA*GAMMA;   // 權重<1e-4 截斷半徑²
-  const nP = pts.length;
-
-  function barnesPass(px, py, kappa, cut, useResid, resid){
-    let num=0, den=0, minD2=1e18, minK=0;
-    for(let k=0;k<nP;k++){
-      const dx=px-pts[k][0], dy=py-pts[k][1];
-      const d2=dx*dx+dy*dy;
-      if(d2<minD2){ minD2=d2; minK=k; }
-      if(d2>cut) continue;
-      const w=Math.exp(-d2/kappa);
-      num += w*(useResid ? resid[k] : pts[k][2]);
-      den += w;
-    }
-    if(den===0) return useResid ? 0 : pts[minK][2];  // 孤立區域退回最近站值
-    return num/den;
-  }
-
-  // 第一遍：站點位置的分析值（供殘差）
-  const F1s=new Float64Array(nP), resid=new Float64Array(nP);
-  for(let k=0;k<nP;k++) F1s[k]=barnesPass(pts[k][0], pts[k][1], KAPPA, CUT1, false, null);
-  for(let k=0;k<nP;k++) resid[k]=pts[k][2]-F1s[k];
-
-  // 網格：第一遍 + 第二遍殘差修正
-  const grid=new Float32Array(NX*NY);
-  for(let gy=0; gy<NY; gy++){
-    for(let gx=0; gx<NX; gx++){
-      const px=gx+0.5, py=gy+0.5;
-      const f1=barnesPass(px, py, KAPPA, CUT1, false, null);
-      const f2=barnesPass(px, py, KAPPA*GAMMA, CUT2, true, resid);
-      grid[gy*NX+gx]=Math.max(0, f1+f2);   // 雨量不為負
-    }
-  }
-
-  _paintGrid(grid, NX, NY, UP, W, H, lat0, lng0, lat1, lng1);
-
+  if(grid) _paintGrid(grid, NX, NY, UP, W, H, lat0, lng0, lat1, lng1);
+  else if(_interpOverlay) _interpOverlay.setOpacity(0);                                     // 沒有資料：不留上一個時段的圖，也不畫成「沒下雨」
 }
 
 function toggleBlurRender(){

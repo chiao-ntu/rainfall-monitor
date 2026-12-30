@@ -4,7 +4,7 @@
    看水氣時地面風場先收起來，兩種流動同時畫會分不出是哪一種。 */
 (function(){
 'use strict';
-const LIVE = (()=>{ const h = location.hostname, m = /^([\w-]+)\.github\.io$/.exec(h), r = location.pathname.split('/')[1]; return window.FORMOSA_LIVE || (m && r ? `https://raw.githubusercontent.com/${m[1]}/${r}/live/now/` : 'https://raw.githubusercontent.com/chiao-ntu/rainfall-monitor/live/now/'); })();
+const LIVE = (()=>{ const h = location.hostname, m = /^([\w-]+)\.github\.io$/.exec(h), r = location.pathname.split('/')[1]; return window.FORMOSA_LIVE || (m && r ? `https://raw.githubusercontent.com/${m[1]}/${r}/live/now/` : /^(|localhost|127\..*)$/.test(location.hostname) ? 'https://raw.githubusercontent.com/chiao-ntu/rainfall-monitor/live/now/' : 'live/now/'); })();      // 最後一種：搬到 Cloudflare 之後（cloud/worker.js）
 const T8 = s=>new Date(Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10) - 8, +(s.slice(10, 12) || 0))), p2 = n=>('0' + n).slice(-2);
 const loc = d=>new Date(d.getTime() + 8 * 3600e3), hm = d=>{ d = loc(d); return `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`; }, md = d=>{ d = loc(d); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
 const S = {on:false, k:'rain', i:0, play:false, meta:null, F:[], img:new Map(), bmp:new Map(), ov:{}, fast:false, ci:null, sec:null, pick:null, tm:0};

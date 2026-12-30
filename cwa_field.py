@@ -186,3 +186,32 @@ def apply(F, windows, pngs, now, towns, get=None, out=OUT):
     except Exception as e:
         why = (why + '；' if why else '') + f'格點沒寫出：{type(e).__name__}: {e}'[:80]
     return f'前後半天分配：{n}/{len(cur)} 張用官網 6 小時圖' + (f'（{why}，其餘平均分）' if why else '')
+
+
+def town_top(vals, x0, y0, d, nx, ny, keys, polys='town_polys.json'):
+    """經緯度格點（由南往北、由西往東；x0、y0＝左下角格點中心）→ {鄉鎮: 範圍內雨最大的一成格點平均}。負值是無效格；鄉鎮小於一格取最近的格。"""
+    P = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), polys), encoding='utf-8'))
+    V, out = np.asarray(vals, float)[:nx * ny].reshape(ny, nx), {}
+    for k in keys:
+        if k not in P:
+            continue
+        lo0, la0, lo1, la1, rings = P[k]
+        i0, i1 = max(0, int(np.floor((lo0 - x0) / d))), min(nx - 1, int(np.ceil((lo1 - x0) / d)))
+        j0, j1 = max(0, int(np.floor((la0 - y0) / d))), min(ny - 1, int(np.ceil((la1 - y0) / d)))
+        if i1 < i0 or j1 < j0:
+            continue
+        X, Y = np.meshgrid(x0 + np.arange(i0, i1 + 1) * d, y0 + np.arange(j0, j1 + 1) * d)
+        M = np.zeros(X.shape, bool)
+        for r in rings:
+            a = np.asarray(r, float)
+            b, inside = np.roll(a, 1, 0), np.zeros(X.shape, bool)
+            for (xi, yi), (xj, yj) in zip(a, b):
+                if yi != yj:
+                    inside ^= ((yi > Y) != (yj > Y)) & (X < (xj - xi) * (Y - yi) / (yj - yi) + xi)
+            M |= inside
+        if not M.any():
+            M[np.unravel_index(np.argmin((X - (lo0 + lo1) / 2) ** 2 + (Y - (la0 + la1) / 2) ** 2), X.shape)] = True
+        v = V[j0:j1 + 1, i0:i1 + 1][M]
+        v = np.sort(v[v >= 0])[::-1]
+        out[k] = round(float(v[:max(1, int(np.ceil(len(v) * .1)))].mean()), 1) if len(v) else None
+    return out

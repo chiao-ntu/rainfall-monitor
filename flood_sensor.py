@@ -196,6 +196,36 @@ def build(Z, obs, now, R):
     return out, meta, {**Z, 's': {k: [list(x) for x in v] for k, v in new.items()}, 'v': last, 'ev': done}
 
 
+def latest(s, end):
+    """每支感測器最新的 6 筆（有水時 5–10 分鐘一筆，涵蓋到上一輪之前）→ {id: [(分鐘, 公分)…]}
+
+    ★ 2026-12-30 修正：原本一次讀過去幾小時的全部讀數（沒有水的也一起），平臺由舊到新給、頁數又有上限，
+      讀到上限時還停在 3 小時前，於是每一支都被當成「沒有回報」。改成先問每一支的最新幾筆，最新的一定拿得到。"""
+    out = {}
+    for d in pages(s, 'Datastreams', {'$filter': FILT, '$select': '@iot.id', '$top': 500,
+                                      '$expand': 'Observations($select=phenomenonTime,result;$orderby=phenomenonTime desc;$top=6)'}, 12, end):
+        for o in d.get('Observations') or []:
+            try:
+                out.setdefault(str(d['@iot.id']), []).append((minute(o['phenomenonTime']), float(o['result'])))
+            except (KeyError, TypeError, ValueError):
+                continue
+    if not out:
+        raise RuntimeError('讀不到感測器的最新讀數')
+    return out
+
+
+def deeper(s, t0, end):
+    """t0 之後 5 公分以上的讀數（由新到舊），補上兩輪之間漲退的過程；沒有積水的時候只有幾十筆"""
+    out = {}
+    for o in pages(s, 'Observations', {'$filter': f"Datastream/{FILT} and phenomenonTime gt {datetime.fromtimestamp(t0 * 60, timezone.utc):%Y-%m-%dT%H:%M:%SZ} and result ge {ON / 2:g}",
+                                       '$select': 'phenomenonTime,result', '$expand': 'Datastream($select=@iot.id)', '$orderby': 'phenomenonTime desc', '$top': 1000}, 30, end):
+        try:
+            out.setdefault(str(o['Datastream']['@iot.id']), []).append((minute(o['phenomenonTime']), float(o['result'])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
 def run(sha, out, meta, read, s=None, now=None, rain='rain_town.json'):
     s, end = s or session(), time.time() + 75
     now = now or int(time.time() // 60)
@@ -207,14 +237,9 @@ def run(sha, out, meta, read, s=None, now=None, rain='rain_town.json'):
             Z.update(sites=q, sites_at=now)
     if not Z.get('sites'):
         raise RuntimeError('讀不到感測器清單')
-    t0 = max(now - 26 * 60, min(now - 90, Z.get('last', now - 180) - 60))      # 多回頭一小時：有些站晚到
-    obs = {}
-    for o in pages(s, 'Observations', {'$filter': f"Datastream/{FILT} and phenomenonTime gt {datetime.fromtimestamp(t0 * 60, timezone.utc):%Y-%m-%dT%H:%M:%SZ}",
-                                       '$select': 'phenomenonTime,result', '$expand': 'Datastream($select=@iot.id)', '$top': 1000}, 40, end):
-        try:
-            obs.setdefault(str(o['Datastream']['@iot.id']), []).append((minute(o['phenomenonTime']), float(o['result'])))
-        except (KeyError, TypeError, ValueError):
-            continue
+    obs = latest(s, end)
+    for k, v in deeper(s, max(now - 26 * 60, min(now - 180, Z.get('last', 0) - 60)), end).items():
+        obs.setdefault(k, []).extend(v)
     try:
         R = json.load(open(rain, encoding='utf-8'))
     except Exception:
