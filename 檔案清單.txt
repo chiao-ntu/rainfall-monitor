@@ -1,32 +1,12 @@
 上傳方式：解壓縮後，把裡面全部的檔案和資料夾拖進 GitHub 儲存庫首頁（Add file → Upload files），按 Commit changes。這份檔案清單不用上傳。
-這一包沒有 .github 資料夾，上次漏掉的那五個排程檔也不用再補。
-上傳後主排程會自動跑一輪，約 10 分鐘後就會換成新的資料。
+這一包只改網頁，不影響排程；上傳後約 1–2 分鐘生效，請按 Ctrl+F5 重新整理。
 
-修改 ask.js　— FORMOSA 說：可以問「幾點開始下雨」
-修改 audit_etr2_stations.py　— 同上
-修改 brief.py　— 給 FORMOSA 說的摘要多了逐 3 小時降雨機率
-修改 check_workflows.py　— 檢查規則更新
-修改 cwa_field.py　— 後端同一個切法
-修改 cwa_win.js　— 和氣象署對照：多了「什麼時候開始下」；跨午夜的雨依模式的時間分布切
-修改 fetch_opendata.py　— 同上
-修改 fetch_qpesums_hourly.py　— 開跑先換成最新版
-修改 fetch_rainfall.py　— 接上切法、氣象署逐 3 小時降雨機率；開跑先換成最新版
-修改 flow.js　— 風場：線一樣粗，風級直接寫數字
-新增 git_latest.py　— 排程開跑先換成最新版，不必再動 .github
-修改 index.html　— 主頁：回到臺灣本島避開面板、色階多一個「小雨級距」、手機顯示設定
-修改 layout.js　— 手機版面修正、警戒標題一行、面板可以拖著走
-修改 line/worker.js　— 同步 ask.js（LINE 還沒接，先不用理它）
-修改 nowcast.py　— 10 分鐘排程接上雷達累積
-修改 probe_api_latency.py　— 同上
-新增 radar_day.py　— 把官方每小時雷達雨量累積成全日，並每天自動考核
-修改 short.js　— 水氣剖面改深色、可以移動；光帶一樣粗
-修改 stn_rain.js　— 已經下的雨：雷達決定形狀、測站決定量（成績比較好才採用）
+修改 cwa_win.js　— 和氣象署對照的兩張圖同樣補上底色
+修改 flow.js　— 風場：拿掉數字牌；圖例寫目前風級，7、10、13 級用虛線圈範圍
+修改 index.html　— 主頁：風場接上新的圖例
+修改 layout.js　— 風力圖例的版面、手機本島往上留一點，不被圖例蓋住
+修改 short.js　— 水氣剖面：底色、標題、單位、說明都畫進圖裡，複製出來一樣
 修改 test_3d_speed.js　— 自動測試
-修改 test_ask.js　— 自動測試
-新增 test_cwa_timing.py　— 自動測試
-修改 test_cwa_win.js　— 自動測試
-修改 test_git_push.py　— 自動測試
-修改 test_ncdr_obs.py　— 自動測試
-新增 test_phone.js　— 自動測試
-新增 test_radar_day.py　— 自動測試
-新增 test_radar_shape.js　— 自動測試
+修改 test_base_data.py　— 自動測試
+新增 test_chart_bg.js　— 自動測試
+修改 test_live_recalc.js　— 自動測試

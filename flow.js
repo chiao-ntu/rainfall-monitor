@@ -2,9 +2,10 @@
    為什麼不再用顏色分風級：雨量、風、水氣同時出現時，三種都用「藍綠黃紅」就分不出誰是誰。
      Ware & Plumlee（2013, Information Visualization 12, 221）的作法是一種資料用一種視覺管道：顏色只留給一個量，風用會動的線表示。
      這裡照這個分工：雨量＝整塊的顏色、風＝會動的白色細線、水氣＝發亮的青色底加上寬的光帶。
-   強弱不再用粗細表示（肉眼分不出 1.7 和 2.5 個像素）：線一樣粗，只負責方向；強弱直接寫數字。
-     Ware, Kelley & Pilar（2014, BAMS 95, 1187）與 Pilar & Ware（2013, IEEE TVCG）的受試實驗：間距平均的流線最看得出風場的樣子，
-     把風標這類可以讀出數值的符號沿著流線放，方向、強弱、整體樣貌都讀得更準。這裡把風標換成風級數字，不必查圖例。
+   線一樣粗，只負責方向；強弱不寫在線上（粗細肉眼分不出來，數字牌又會蓋住地圖），改成兩種看法：
+     平常：先看整體，需要才看細節（Shneiderman 1996, IEEE Symp. Visual Languages 336）。圖例一行寫目前幾級到幾級、哪裡最強；滑鼠移到（手機點到）哪裡就寫那裡幾級。
+     風大時：7、10、13 級各用一圈虛線圍出範圍，線上標級數。這是天氣圖畫強風區的慣例（等風速線）；Ware, Kelley & Pilar（2014, BAMS 95, 1187）也是
+     把看方向的流線和看強弱的圖示分開畫，各自才讀得準。
    粒子記的是地理位置，不是畫面座標：平移、旋轉、傾斜時線會留在原地，3D 也不必向顯示卡回讀位置
      （之前 3D 每一格回讀 135 次，是畫面卡住的原因之一）。 */
 (function(){
@@ -61,23 +62,39 @@ Object.assign(Flow, {view, lng2x, lat2y, x2lng, y2lat, all, CALM}); window.Flow 
 const WIND = [[4, 1.1, .62], [7, 1.7, .8], [10, 2.5, .92], [13, 3.5, 1], [99, 4.8, 1]], INK = '6,20,34';
 const windLook = ws=>{ const b = _wsToBf(ws), i = WIND.findIndex(w=>b < w[0]), q = WIND[i < 0 ? 4 : i]; return {w:q[1], a:q[2], c:'255,255,255', k:INK, head:i >= 3 || i < 0}; };
 const LINE = {w:1.5, a:.72, c:'255,255,255', k:INK, head:false};
-//  風級牌：圓圈裡的數字就是風級，尖端指向風吹去的方向；愈強愈亮、愈大，7、10、13 級各換一種樣子
-const TAG = [[4, 8.5, 'rgba(10,30,48,.82)', '#dcebf7', 'rgba(220,235,247,.75)', 1], [7, 9.5, 'rgba(24,62,92,.92)', '#ffffff', '#ffffff', 1.4], [10, 11, '#ffffff', '#0a2136', '#0a2136', 1.6], [13, 12.5, '#ffffff', '#0a2136', '#0a2136', 3], [99, 14, '#0a2136', '#ffffff', '#ffffff', 3]];
-function tag(g, x, y, bf, wd){
-  const T = TAG.find(t=>bf < t[0]) || TAG[4], q = T[1], a = (wd + 180) * Math.PI / 180, c = Math.sin(a), s = -Math.cos(a), h = 1.02, tip = q + 7;      // 尖端朝風吹去的方向
-  for(const [lw, st] of [[T[5] + 2.4, 'rgba(6,20,34,.55)'], [T[5], T[4]]]){ g.beginPath(); const b = Math.atan2(s, c); g.arc(x, y, q, b + h * .5, b - h * .5 + Math.PI * 2); g.lineTo(x + c * tip, y + s * tip); g.closePath(); g.lineWidth = lw; g.strokeStyle = st; g.lineJoin = 'round'; g.stroke(); }
-  g.fillStyle = T[2]; g.fill(); g.fillStyle = T[3]; g.font = `700 ${Math.round(q * 1.28)}px "Noto Sans TC",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(bf, x, y + .5);
+//  等風速線：7、10、13 級的範圍。用鄉鎮的風畫成格點（和地圖渲染同一套做法，StnRain.points），格點一格約 3 公里；只圍陸地和近岸，外海沒有資料不畫
+const RING = [[7, 13.9, 1.4, [6]], [10, 24.5, 2, [8]], [13, 37, 2.8, [10]]], BOX = [[21.7, 118], [26.5, 122.4]], NX = 140, NY = 168, my = la=>Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360));
+let RI = {v:-1, L:[]}, near = null;
+//  有資料的地方＝陸地往外約 6 公里：先標出鄉鎮界線經過的格子，往外擴兩格，再把裡面圍起來的補滿
+function land(m0, m1){
+  const M = new Uint8Array((NX + 2) * (NY + 2)), W = NX + 2, F = typeof TOWN_GEO === 'undefined' ? null : TOWN_GEO; if(!F || !F.features) return null;
+  const mark = (x, y)=>{ const i = Math.round((x - BOX[0][1]) / (BOX[1][1] - BOX[0][1]) * NX) + 1, j = Math.round((m1 - my(y)) / (m1 - m0) * NY) + 1; for(let b = -2; b <= 2; b++) for(let a = -2; a <= 2; a++) if(a * a + b * b < 6 && i + a > 0 && j + b > 0 && i + a <= NX && j + b <= NY) M[(j + b) * W + i + a] = 1; };
+  for(const f of F.features){ const g = f.geometry; if(g) for(const p of g.type === 'Polygon' ? [g.coordinates] : g.coordinates) for(const q of p) for(let k = 1; k < q.length; k++){ const a = q[k - 1], b = q[k], n = Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) / .03) || 1; for(let t = 0; t < n; t++) mark(a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n); } }
+  const S = [0]; M[0] = 2; while(S.length){ const c = S.pop(), x = c % W; for(const d of [x > 0 ? c - 1 : -1, x < W - 1 ? c + 1 : -1, c - W, c + W]) if(d >= 0 && d < M.length && !M[d]){ M[d] = 2; S.push(d); } }
+  const R = new Uint8Array(NX * NY); for(let j = 0; j < NY; j++) for(let i = 0; i < NX; i++) R[j * NX + i] = M[(j + 1) * W + i + 1] === 2 ? 0 : 1; return R;
 }
-//  牌子放在鄉鎮的位置（值就是那個鄉鎮的風，不內插）：畫面分成一格一格，每格只留風最大的一個，縮放之後才重挑，平移時不會跳
-let TG = null;
-function tags(g, V){
-  const N = window._wfNodes; if(!N || !N.length) return; const px = is3() ? 150 : V.w < 760 ? 88 : 82, k = Math.round(Math.log2(V.W / px)), s = 2 ** -k;
-  if(!TG || TG.k !== k || TG.v !== N._v){ const M = new Map(); for(const n of N){ if(!(n.ws >= 0)) continue; const x = lng2x(n.lng), y = lat2y(n.lat), j = Math.floor(y / s), i = Math.floor(x / s + (j & 1) / 2), q = `${i}_${j}`, o = M.get(q); if(!o || n.ws > o.ws) M.set(q, n); }
-    const L = [...M.values()].sort((a, b)=>b.ws - a.ws).map(n=>({x:lng2x(n.lng), y:lat2y(n.lat), ws:n.ws, bf:_wsToBf(n.ws), wd:n.wd})), K = []; for(const n of L) if(!K.some(m=>Math.hypot(m.x - n.x, m.y - n.y) < s * .62)) K.push(n); TG = {k, v:N._v, L:K}; }      // 相鄰兩格的靠太近時留風大的
-  for(let i = TG.L.length - 1; i >= 0; i--){ const n = TG.L[i], c = V.to(n.x, n.y); if(c && c[0] > -20 && c[1] > -20 && c[0] < V.w + 20 && c[1] < V.h + 20) tag(g, c[0], c[1], n.bf, n.wd); }
+function rings(N){
+  if(RI.v === N._v || RI.t && performance.now() - RI.t < 220 && RI.L.length) return RI.L; RI = {v:N._v, t:performance.now(), L:[]};      // 播放時一秒最多重算四、五次
+  if(!window.StnRain || !N.some(n=>n.ws >= RING[0][1])) return RI.L;
+  const P = N.filter(n=>n.ws >= 0).map(n=>[n.lng, n.lat, n.ws]), G = StnRain.points(NX, NY, BOX, P), m0 = my(BOX[0][0]), m1 = my(BOX[1][0]), lng = i=>BOX[0][1] + i / NX * (BOX[1][1] - BOX[0][1]), lat = j=>(Math.atan(Math.exp(m1 - j / NY * (m1 - m0))) * 2 - Math.PI / 2) * 180 / Math.PI;
+  if(!near) near = land(m0, m1);
+  for(let k = 0; k < 4; k++){ const o = Float32Array.from(G), d = k & 1 ? NX : 1; for(let j = 2; j < NY - 2; j++) for(let i = 2; i < NX - 2; i++){ const c = j * NX + i; G[c] = (o[c - 2 * d] + o[c - d] + o[c] + o[c + d] + o[c + 2 * d]) / 5; } }      // 抹平小於一個鄉鎮（約 10 公里）的起伏，線才不會打結
+  const val = (i, j)=>i < 0 || j < 0 || i >= NX || j >= NY || near && !near[j * NX + i] ? 0 : G[j * NX + i];
+  for(const [bf, t] of RING){ const E = new Map(), at = new Map(), id = (i, j, h)=>(j + 1) * 2 * (NX + 2) + (i + 1) * 2 + h;      // 每條格線最多一個交點，用格線編號把線段接成一整圈
+    const cut = (i, j, h)=>{ const k = id(i, j, h); if(!at.has(k)){ const u = val(i, j), v = h ? val(i + 1, j) : val(i, j + 1), f = Math.max(.02, Math.min(.98, (t - u) / (v - u))); at.set(k, [lng2x(lng(i + (h ? f : 0))), lat2y(lat(j + (h ? 0 : f)))]); } return k; }, link = (a, b)=>{ (E.get(a) || E.set(a, []).get(a)).push(b); (E.get(b) || E.set(b, []).get(b)).push(a); };
+    for(let j = -1; j < NY; j++) for(let i = -1; i < NX; i++){ const a = val(i, j) >= t, b = val(i + 1, j) >= t, c = val(i + 1, j + 1) >= t, d = val(i, j + 1) >= t, K = []; if(a !== b) K.push(cut(i, j, 1)); if(b !== c) K.push(cut(i + 1, j, 0)); if(c !== d) K.push(cut(i, j + 1, 1)); if(d !== a) K.push(cut(i, j, 0)); if(K.length === 2) link(K[0], K[1]); else if(K.length === 4){ if(a){ link(K[0], K[1]); link(K[2], K[3]); } else { link(K[0], K[3]); link(K[1], K[2]); } } }
+    const seen = new Set(); for(const k0 of E.keys()){ if(seen.has(k0)) continue; let Q = [], k = k0; while(k != null && !seen.has(k)){ seen.add(k); Q.push(at.get(k)); k = E.get(k).find(q=>!seen.has(q)); } if(Q.length < 9) continue; for(let r = 0; r < 2; r++) Q = Q.flatMap((p, i)=>{ const q = Q[(i + 1) % Q.length]; return [[p[0] * .75 + q[0] * .25, p[1] * .75 + q[1] * .25], [p[0] * .25 + q[0] * .75, p[1] * .25 + q[1] * .75]]; }); RI.L.push({bf, Q}); } }
+  return RI.L;
+}
+function ringDraw(g, V){
+  const N = window._wfNodes; if(!N || !N.length) return; const L = rings(N), T = []; g.lineJoin = 'round'; g.lineCap = 'butt';
+  for(const o of L){ const R = RING.find(r=>r[0] === o.bf), P = o.Q.map(q=>V.to(q[0], q[1])).filter(Boolean); if(P.length < 5) continue; let len = 0; for(let i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if(len < 24) continue;
+    g.beginPath(); P.forEach((p, i)=>i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.lineWidth = R[2]; for(const [st, of] of [['#ffffff', 0], [`rgb(${INK})`, R[3][0]]]){ g.strokeStyle = st; g.setLineDash([R[3][0], R[3][0]]); g.lineDashOffset = of; g.stroke(); } g.setLineDash([]); g.lineDashOffset = 0;      // 白、深色一段一段交替：在白色陸地和深色海面上都看得見，不必加粗外框
+    if(len > 90){ const I = P.filter(p=>p[0] > 30 && p[1] > (V.w < 760 ? 150 : 80) && p[0] < V.w - 30 && p[1] < V.h - 20).sort((a, b)=>a[1] - b[1]), c = I.find(p=>!T.some(q=>Math.hypot(q[0] - p[0], q[1] - p[1]) < 60)); if(c){ T.push([c[0], c[1], o.bf]); } } }
+  g.font = '700 12px "Noto Sans TC",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for(const [x, y, bf] of T){ g.lineWidth = 4; g.strokeStyle = `rgb(${INK})`; g.strokeText(`${bf} 級`, x, y); g.fillStyle = '#ffffff'; g.fillText(`${bf} 級`, x, y); }
 }
 //  各鄉鎮的風 → 0.12 度的格網（換時間才重算）。鄰站用高斯權重平均（約 50 公里），並記下鄰站風向一不一致
-let GR = null;
+let GR = null, VN = 0;
 function grid(N){
   let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for(const n of N){ a = Math.min(a, n.lng); c = Math.max(c, n.lng); b = Math.min(b, n.lat); d = Math.max(d, n.lat); } a -= 1.25; b -= 1.25; c += 1.25; d += 1.25; const s = .12, nx = Math.ceil((c - a) / s) + 1, ny = Math.ceil((d - b) / s) + 1, F = new Float32Array(nx * ny * 5);
   const E = N.map(n=>{ const r = (n.wd + 180) * Math.PI / 180; return [n.lng, n.lat, Math.sin(r) * n.ws, -Math.cos(r) * n.ws, n.ws]; });
@@ -89,7 +106,7 @@ function at(x, y){ const G = GR, X = (x2lng(x) - G.a) / G.s, Y = (y2lat(y) - G.b
 function pick(x, y, N){ const X = x2lng(x), Y = y2lat(y); let t = 0; const C = []; for(const n of N){ const d = (n.lng - X) ** 2 + (n.lat - Y) ** 2; if(d > 1.44) continue; const w = Math.exp(-d / .405); t += w; C.push([n, w]); } if(!C.length) return null; let r = Math.random() * t; for(const [n, w] of C){ r -= w; if(r <= 0) return n; } return C[C.length - 1][0]; }
 //  o：pxPerFrame(緯度, W) → 每秒 1 公尺的風每格走幾個像素、count、life、nodes…（沿用 index.html 的 WF_ 設定）
 Flow.wind = o=>{
-  const f = new Flow({id:'wf-canvas', z:650, ...o, look:()=>LINE, over:tags, hold:()=>!!window._wfManual, hide:V=>V.W > 256 * 2 ** 13.4,      // 放大到街道時不畫：資料只到鄉鎮，畫在建物上反而誤導
+  const f = new Flow({id:'wf-canvas', z:650, ...o, look:()=>LINE, over:ringDraw, hold:()=>!!window._wfManual, hide:V=>V.W > 256 * 2 ** 13.4,      // 放大到街道時不畫：資料只到鄉鎮，畫在建物上反而誤導
     vel(x, y, p, V){ const N = window._wfNodes; if(!GR || !N.length) return null; if(!p.q) p.q = pick(x, y, N); const A = at(x, y), n = p.q; if(!A || !n || A[3] > 1.2) return null; const r = (n.wd + 180) * Math.PI / 180, m = Math.hypot(A[0], A[1]), co = A[2] > 0 ? Math.min(1, m / A[2]) : 0, k = .25 + .75 * co; let u = Math.sin(r) * (1 - k), v = -Math.cos(r) * (1 - k); if(m > 1e-6){ u += A[0] / m * k; v += A[1] / m * k; } const ws = n.ws * (1 - co) + m * co, l = Math.hypot(u, v) || 1e-6, px = o.speed(ws, V); return [u / l * px, v / l * px, ws, Math.max(0, Math.min(1, (1.2 - A[3]) / .5))]; }});
   return f;
 };
@@ -102,12 +119,16 @@ Flow.contour = (val, ticks)=>{
 };
 //  換到別的時間、風向轉了很多時重新撒：舊的尾巴接著新的風向走，會折成「く」字形，看起來像風在那裡急轉彎。播放時一小步一小步變的不用
 Flow.windField = N=>{
-  const o = GR; GR = N && N.length > 2 ? grid(N) : null; if(N) N._v = (N._v || 0) + 1; let t = 0, n = 0;
+  const o = GR; GR = N && N.length > 2 ? grid(N) : null; if(N) N._v = ++VN; if(el) Flow.windKey(el); let t = 0, n = 0;
   if(o && GR && o.nx === GR.nx && o.ny === GR.ny) for(let i = 0; i < GR.F.length; i += 5 * 7){ const a = o.F, b = GR.F; if(!a[i + 4] || !b[i + 4]) continue; const l = Math.hypot(a[i], a[i + 1]) * Math.hypot(b[i], b[i + 1]); if(l < 1e-3) continue; t += Math.acos(Math.max(-1, Math.min(1, (a[i] * b[i] + a[i + 1] * b[i + 1]) / l))); n++; }
   const turn = n && t / n > .35; for(const f of all){ f.still = false; if(turn && f.id === 'wf-canvas') for(const p of f.P){ p.x = null; p.wait = 0; p.a = Math.random() * f.life; } }
 };
-//  圖例：五個級距各一個樣子
-Flow.windKey = names=>{ const r = 2, cv = (bf, q)=>{ const c = document.createElement('canvas'); c.width = 36 * r; c.height = 30 * r; const g = c.getContext('2d'); g.scale(r, r); tag(g, 14, 15, bf, 270); return c.toDataURL(); };
-  return `<div style="display:flex;align-items:center;gap:7px;white-space:nowrap"><b style="font-weight:700">風級</b>${[3, 5, 8, 11, 14].map((b, i)=>`<span style="display:inline-flex;align-items:center"><img src="${cv(b)}" alt="" style="width:36px;height:30px;margin:-3px 1px -3px 0"><span>${names[i]}</span></span>`).join('')}<span style="opacity:.75;margin-left:4px">尖端是風吹去的方向</span></div>`; };
+//  圖例：目前全臺幾級到幾級、哪裡最強；滑鼠移到（手機點到）哪裡就換成那裡的風
+const DIR = ['北', '東北', '東', '東南', '南', '西南', '西', '西北'], say = n=>{ const b = _wsToBf(n.ws); return b < 1 ? '無風' : `${DIR[Math.round((n.wd % 360) / 45) % 8]}風 <b>${b} 級</b>`; }, nm = n=>n.key.replace(/^(..[縣市])/, '$1 ');
+let HERE = null, el = null;
+Flow.windKey = e=>{ el = e; if(!e) return; const N = (window._wfNodes || []).filter(n=>n.ws >= 0); if(!N.length){ e.innerHTML = ''; return; } let a = 99, b = N[0]; for(const n of N){ a = Math.min(a, _wsToBf(n.ws)); if(n.ws > b.ws) b = n; } const m = _wsToBf(b.ws), h = HERE && N.find(n=>n.key === HERE), R = RING.filter(r=>m >= r[0]).map(r=>r[0]);
+  e.innerHTML = `<div class="wk"><span>${h ? `${nm(h)}　${say(h)}` : `風力　全臺 <b>${a === m ? m : `${a}–${m}`} 級</b>　最強 ${nm(b)}`}</span>${R.length ? `<span class="wr"><svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" stroke="currentColor" stroke-width="2" stroke-dasharray="7 4"/></svg>${R.join('、')} 級以上的範圍</span>` : ''}</div>`; };
+Flow.windHere = (x, y)=>{ if(!el || !window._wfNodes || typeof _townAtLatLng !== 'function') return; const c = view().from(x, y), t = c && _townAtLatLng(y2lat(c[1]), x2lng(c[0])), k = t ? (t.county || '') + (t.township || '') : null; if(k !== HERE){ HERE = k; Flow.windKey(el); } };
+{ let q = 0; const on = e=>{ if(!el || q) return; const r = map.getContainer().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; q = setTimeout(()=>{ q = 0; Flow.windHere(x, y); }, 70); }; const bind = ()=>{ if(typeof map === 'undefined' || !map.getContainer) return setTimeout(bind, 400); const c = map.getContainer(); c.addEventListener('pointermove', on, {passive:true}); c.addEventListener('pointerdown', on, {passive:true}); c.addEventListener('pointerleave', e=>{ if(e.pointerType === 'mouse' && HERE){ HERE = null; Flow.windKey(el); } }); }; bind(); }
 Flow.windLook = windLook;
 })();

@@ -95,7 +95,7 @@ const css = `#cwc{position:fixed;z-index:4200;left:50%;top:70px;transform:transl
 const MW = 276, MH = 348 * 1.08 | 0;                                                                       // 1.08＝緯度 23.6 度時經緯度的長寬比
 const XY = (lo, la)=>[(lo - 119.3) / 2.76 * MW, (25.34 - la) / 3.48 * MH];
 function trace(g, f){ const P = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates; for(const q of P) for(const r of q){ r.forEach((c, i)=>{ const [x, y] = XY(c[0], c[1]); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); } }
-function base(cv){ const r = Math.min(2, window.devicePixelRatio || 1) * 1.25; cv.width = MW * r; cv.height = MH * r; const g = cv.getContext('2d'); g.scale(r, r); return g; }
+function base(cv){ const r = Math.min(2, window.devicePixelRatio || 1) * 1.25; cv.width = MW * r; cv.height = MH * r; const g = cv.getContext('2d'); g.scale(r, r); g.fillStyle = '#0c2233'; g.fillRect(0, 0, MW, MH); return g; }      // 底色畫進圖裡，複製出去才和這裡看到的一樣
 const lines = g=>{ g.beginPath(); COUNTY_GEO.features.forEach(f=>trace(g, f)); g.strokeStyle = 'rgba(20,32,44,.85)'; g.lineWidth = .8; g.stroke(); };
 const rgb = c=>c ? `rgb(${c[1]},${c[2]},${c[3]})` : '#fff';
 function towns(cv, val, col){ const g = base(cv); TOWN_GEO.features.forEach(f=>{ const v = val.get(f.properties.COUNTYNAME + f.properties.TOWNNAME); g.beginPath(); trace(g, f); g.fillStyle = v == null ? '#8a98a5' : rgb(col(v)); g.fill(); g.strokeStyle = g.fillStyle; g.lineWidth = .4; g.stroke(); }); lines(g); }

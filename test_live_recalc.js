@@ -23,7 +23,9 @@ const puppeteer=require('puppeteer');
   const ok=(c,m)=>{ if(!c) fails.push(m); log.push((c?'OK  ':'!!  ')+m); };
 
   // ── 取一個有警戒值的鄉鎮（ETR2 路徑需要 alert_val）──
-  const t=TOWNSHIPS.find(x=>x.alert_val>0) || TOWNSHIPS[0];
+  //  挑兩個時段雨量差最多的鄉鎮：固定用第一個的話，那裡剛好沒下雨時兩段本來就一樣，會誤報
+  const _sum=(x,i)=>((x.qpf_blend||x.qpf_best||[]).slice(i).reduce((a,v)=>a+(v||0),0));
+  const t=TOWNSHIPS.filter(x=>x.alert_val>0).sort((a,b)=>(_sum(b,2)-_sum(b,8))-(_sum(a,2)-_sum(a,8)))[0] || TOWNSHIPS[0];
   if(!(t.alert_val>0)) return {fails:['找不到 alert_val>0 的鄉鎮，無法測 ETR2 路徑'], log};
   log.push(`（樣本 ${t.county}${t.township}　警戒值 ${t.alert_val}）`);
 

@@ -167,7 +167,8 @@ else:
 ok(all(b['t'][t['county'] + t['township']][4] == (t.get('etr2_alert') or t.get('alert_val') or None) for t in D['townships']), '警戒值要用官方目前最高單元的值（與網頁的 ETR2% 同一個分母）')
 p = os.path.join(tempfile.mkdtemp(), 'b.json')
 brief.write(D, p)
-ok(os.path.getsize(p) < 150e3, f'摘要 {os.path.getsize(p) / 1e3:.0f} KB')
+gz = len(__import__('gzip').compress(open(p, 'rb').read(), 6)) / 1e3
+ok(gz < 60, f'摘要下載量 {gz:.0f} KB（網頁與 LINE 收到的是壓縮後的）')
 idx = B.rd('ask/index.json')
 ok(len(idx) == 22 and sum(len(v[1]) for v in idx.values()) == 368 and all(os.path.exists(f'ask/{v[0]}.json') for v in idx.values()), '查詢索引涵蓋 22 縣市、368 鄉鎮市區')
 

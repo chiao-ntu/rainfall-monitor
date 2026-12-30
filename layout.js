@@ -55,7 +55,7 @@ body.ui2 #lsb>div>div:first-child{flex-wrap:nowrap!important;gap:6px}body.ui2 #l
 body.ui2 #lsb button{white-space:nowrap;font-size:11px!important;padding:1px 5px!important;background:none!important;border:1px solid var(--bd)!important;border-radius:5px!important;color:var(--ink3)!important}
 /* 地圖上的圖例 */
 body.ui2 #colorbar,body.ui2 #scalebar-wrap,body.ui2 #overlay-legend,body.ui2 #wf-legend,body.ui2 #typhoon-legend{background:var(--panel)!important;border-color:var(--line)!important;border-radius:9px!important;color:var(--ink)!important;box-shadow:0 4px 16px rgba(0,0,0,.3)!important}
-body.ui2 #colorbar *,body.ui2 #wf-legend *,body.ui2 #typhoon-legend *,body.ui2 #overlay-legend *{color:var(--ink)!important;border-color:rgba(255,255,255,.35)}body.ui2 #cb-title{font-size:12px!important;font-weight:500!important;color:var(--ink2)!important}
+body.ui2 #wf-legend .wk{display:flex;flex-wrap:wrap;gap:3px 14px;align-items:center;font-size:13px;line-height:1.5}body.ui2 #wf-legend .wk span{white-space:nowrap}body.ui2 #wf-legend .wr{display:inline-flex;align-items:center;gap:6px}body.ui2 #colorbar *,body.ui2 #wf-legend *,body.ui2 #typhoon-legend *,body.ui2 #overlay-legend *{color:var(--ink)!important;border-color:rgba(255,255,255,.35)}body.ui2 #cb-title{font-size:12px!important;font-weight:500!important;color:var(--ink2)!important}
 body.ui2 .leaflet-control-scale-line{color:var(--ink)!important;border-color:var(--ink3)!important;text-shadow:none!important}
 body.ui2 .leaflet-container{background:#05101c!important}
 body.ui2 .leaflet-bar{border:1px solid var(--line)!important;border-radius:9px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.3)}body.ui2 .leaflet-bar a{background:var(--panel);color:var(--ink);border-bottom-color:var(--line);width:32px;height:32px;line-height:32px}body.ui2 .leaflet-bar a:hover{background:#123250;color:#fff}body.ui2 .leaflet-bar a.leaflet-disabled{background:var(--panel);color:#46627a}
@@ -165,7 +165,7 @@ body.imp-near #colorbar{display:none!important}
   body.ui2 #map-panel-body,body.ui2 #bl-legends{bottom:24px!important}
   body.ui2 #map-panel-body{right:8px!important}
   body.ui2 #bl-legends{left:8px!important;max-width:58vw}
-  body.ui2 #wf-legend{display:none!important}
+  body.ui2 #wf-legend{padding:4px 8px!important}body.ui2 #wf-legend .wk{font-size:12px;gap:2px 10px}
   body.ui2 #ask{top:auto;left:0;right:0;bottom:calc(var(--N) + env(safe-area-inset-bottom));width:100%;height:calc(100dvh - var(--HD) - var(--N) - env(safe-area-inset-bottom));border-radius:0;border-width:1px 0 0}
   body.ui2 #ask-in,body.ui2 #townSearch{font-size:16px!important}
   body.ui2 #lsb span,body.ui2 #sb .sec-h{font-size:14px!important}
@@ -366,7 +366,7 @@ body.imp-near #colorbar{display:none!important}
 
   //  開場與「回到臺灣本島」：本島剛好填滿面板之間的空間。手機上方有時間列，不避開的話整個北部都被蓋住
   window._fitHome = anim=>{ const s = map.options.zoomSnap, B = [[21.85, 119.95], [25.35, 122.05]]; map.options.zoomSnap = .1;
-    if(phone){ const m = map.getContainer().getBoundingClientRect(), n = $('time-nav').getBoundingClientRect(), t = n.height ? Math.max(0, n.bottom - m.top) : 0; map.fitBounds(B, {animate:!!anim, paddingTopLeft:[6, t + (innerHeight > innerWidth ? 46 : 8)], paddingBottomRight:[6, 26 + (parseFloat(getComputedStyle(document.body).getPropertyValue('--D')) || 0)]}); }
+    if(phone){ const m = map.getContainer().getBoundingClientRect(), n = $('time-nav').getBoundingClientRect(), t = n.height ? Math.max(0, n.bottom - m.top) : 0; map.fitBounds(B, {animate:!!anim, paddingTopLeft:[6, t + (innerHeight > innerWidth ? 46 : 8)], paddingBottomRight:[6, (innerHeight > innerWidth ? 54 : 26) + (parseFloat(getComputedStyle(document.body).getPropertyValue('--D')) || 0)]}); }
     else map.fitBounds([[21.6, 119.95], B[1]], {padding:[6, 6]}); map.options.zoomSnap = s; };      // 電腦版南端多留一點給風級圖例
   const first = ()=>{ try{ _afterMapResize(); _fitHome(false); }catch(e){} }; setTimeout(first, 350);
   if(phone) matchMedia('(orientation:portrait)').addEventListener('change', ()=>setTimeout(first, 400));      // 轉向之後重新對好

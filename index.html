@@ -39,9 +39,9 @@
      若本地檔缺失，下面的 onerror 會自動退回 CDN，不會直接開天窗。 -->
 <link rel="stylesheet" href="vendor/leaflet.css"/>
 <script src="vendor/leaflet.js"></script>
-<script src="flow.js?v=20261231a"></script>
-<script src="cwa_win.js?v=20261231a"></script>
-<script src="stn_rain.js?v=20261231a"></script>
+<script src="flow.js?v=20261231b"></script>
+<script src="cwa_win.js?v=20261231b"></script>
+<script src="stn_rain.js?v=20261231b"></script>
   <script>
   // ★ 相依缺失時給出可讀的訊息，而不是一片空白。
   //   vendor/ 與本頁同源，正常部署不會缺；會缺就是部署漏了資料夾。
@@ -1438,7 +1438,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2026-12-30T20:00Z';
+const FORMOSA_BUILD = '2026-12-30T22:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -2014,8 +2014,9 @@ function _wfStop(){
   _wfFlow = null;
   const _lg = document.getElementById('wf-legend');
   if(_lg) _lg.style.display = 'none';
+  if(typeof Flow !== 'undefined') Flow.windKey(null);
 }
-//  畫法在 flow.js（2D、3D 共用）。白線看風向，圓圈裡的數字是風級，不用顏色：顏色留給雨量，兩者疊在一起才分得清楚。
+//  畫法在 flow.js（2D、3D 共用）。白線看風向，強弱看圖例與 7、10、13 級的虛線範圍，不用顏色：顏色留給雨量，兩者疊在一起才分得清楚。
 //  看水氣通量時先收起來（_wfHold）：地面風和整層水氣是兩種流動，同時畫會分不出是哪一種。
 let _wfHold = false;
 function _wfStart(){
@@ -2031,7 +2032,7 @@ function _wfStart(){
       return (0.05 + ws * WF_TIMELAPSE / 60 * W / 40075016 / 0.916) * WF_SPEED; }
   });
   const el = document.getElementById('wf-legend');
-  if(el){ el.innerHTML = Flow.windKey(BF_BANDS.map(b=>b.name)); el.style.display = 'block'; }
+  if(el){ Flow.windKey(el); el.style.display = 'block'; }
   _wfFlow.shown = v=>{ if(el) el.style.display = v ? 'block' : 'none'; };      // 放大到街道時不畫（資料只到鄉鎮），圖例跟著收起來
   _wfFlow.start();
 }
@@ -17777,6 +17778,6 @@ function toggleBlurRender(){
       id="scn-apply" onclick="scnApplyAndClose()">確定套用</button>
   </div>
 </div>
-<script src="layout.js?v=20261231a" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
+<script src="layout.js?v=20261231b" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
 </body>
 </html>
