@@ -1,1 +1,1 @@
-{"try":"2026-12-31 08","fail":2,"err":"ConnectionError HTTPSConnectionPool(host='download.geofabrik.de', port=443): Max retries exceeded with url: /asia/taiwan-latest.osm.pbf "}
+{"try":"2026-12-31 11","fail":3,"err":"ConnectionError HTTPSConnectionPool(host='download.geofabrik.de', port=443): Max retries exceeded with url: /asia/taiwan-latest.osm.pbf "}
