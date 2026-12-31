@@ -1,1 +1,1 @@
-{"try":"2026-12-31 07","fail":1,"err":"ValueError max() arg is an empty sequence"}
+{"try":"2026-12-31 08","fail":2,"err":"ConnectionError HTTPSConnectionPool(host='download.geofabrik.de', port=443): Max retries exceeded with url: /asia/taiwan-latest.osm.pbf "}
