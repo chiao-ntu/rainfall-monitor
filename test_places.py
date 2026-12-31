@@ -4,6 +4,7 @@
 import io
 import json
 import os
+import re
 import sys
 import zipfile
 
@@ -34,7 +35,8 @@ ok(cnt == {k: v for k, v in D['n'].items() if v}, '整併前後各類筆數相�
 ok(len(seen) == sum(cnt.values()), '同一筆不會出現在兩個點')
 ok(all(118 < s[1] / 1e5 < 123 and 21 < s[2] / 1e5 < 27 for s in S), '座標都在臺灣')
 ok(sum(s[3] < 0 for s in S) < 10, f"沒有鄉鎮市區的 {sum(s[3] < 0 for s in S)} 處")
-ok(all(len(s[4]) in (0, 4) for s in S), '淹水級別四碼')
+ok(all(re.fullmatch(r'([1-9A-Za-z-]{15})?', s[4]) for s in S), '淹水門檻 15 碼')
+ok(P.first(['-----6A--------', '69-----3-------', '']) == '69---6A3-------' and P.first(['', '']) == '', '好幾筆合成一處：各級取最早淹到的')
 ok(not any(any(w in s[0] for w in ('停用', '刪除', '暫停運作')) for s in S), '名冊裡已停用的不列')
 F, H = B.rd('facilities.json'), B.rd('shelters.geojson')['features']
 ok(all(F[K[r[0]]][r[1]]['n'].strip() == (r[3] if len(r) > 3 else s[0]) for s in S for r in s[6] if K[r[0]] in ('hosp', 'fire', 'police')), '指回原始資料的位置正確')
@@ -62,7 +64,6 @@ C = B.rd('capacity.json')
 ok(C.get('t') and len(C['t']) >= 360, '整備量能有全部鄉鎮市區')
 # 4. 個資：只有名稱、位置、身分，沒有人名電話
 raw = open(os.path.join(B.HERE, 'ask/places.json'), encoding='utf-8').read()
-import re
 ok(not re.search(r'09\d{2}-?\d{3}-?\d{3}|管理人|聯絡人', raw), '不含個人電話與管理人')
 # 5. 觀光署景點：新版 JSON（包一層或直接陣列都讀得到）；筆數太少不採用
 z = io.BytesIO()
@@ -91,6 +92,7 @@ if os.path.exists('archive/outlook.json') and os.path.exists('data.json'):
     o = B.rd('archive/outlook.json')
     ok(len(o['r']) >= 360 and all(len(v) == o['n'] - o['k0'] for v in o['r'].values()), '每個鄉鎮市區每一段都有雨量')
     ok(all(a <= b <= c for v in o['e'].values() for a, b, c in zip(*v)), 'ETR2% 低、中、高的順序正確')
+    ok(all(len(v) == 2 and all(len(x) == o['n'] - o['q0'] for x in v) and all(b >= a for a, b in zip(*v)) for v in o['q'].values()) and len(o['q']) >= 300 if 'q' in o else True, '逐段雨量：強降雨不小於預報中間值')
     ok(all(k in o['c'] and len(o['c'][k]) == len(v[0]) for k, v in o['f'].items()), '淹水情境都有對應的整備情境')
 print(f'{n - f}/{n} 通過')
 sys.exit(f > 0)

@@ -33,11 +33,13 @@ import sys
 
 import base_data as B
 import flood_pack as FP
+import flood_rain as FR
 
 Z, EXT = 14, 8192
 RAIN = (200, 350, 500, 650)
 REP = (0, .4, .75, 1.5, 2.5, 3.5)                                 # 各級別的代表深度（公尺）；第 5 級是 3 公尺以上，畫成 3.5
-STEP = tuple(range(200, 651, 50))
+#  統計用的雨量級距：官方情境之間每 50 毫米一級，往上到各延時的上限
+STEP = {24: (*range(200, 651, 50), 700, 800, 900, 1000, 1200, 1400, 1500, 1600, 1800, 2000), 12: (*range(200, 401, 50), 500, 600, 800, 1000, 1200, 1500), 6: (*range(150, 351, 50), 400, 500, 600, 800, 1000)}
 OUT = 'bld'
 DROP = ('water', 'offshore', 'thin_tall')
 FLOOR = 3.3
@@ -144,7 +146,8 @@ def listing(np, shapely, g):
         w = np.full(len(g['h']), -1)
         w[own[T >= 0]] = T[T >= 0]
         T[:] = w[own]
-    k = u[(lv[u, 3] > 0) | (Z1[u] >= 0) | (Z2[u] >= 0)]
+    th = g['th']
+    k = u[np.any([th[h][u, 0] < FR.NO for h in FR.HS], 0) | (Z1[u] >= 0) | (Z2[u] >= 0)]
     #  村里：在同一個鄉鎮市區裡找，界線外一點點的取最近的
     V, P = [], []
     for c, m in B.rd('villages/index.json')['counties'].items():
@@ -172,7 +175,7 @@ def listing(np, shapely, g):
         zs = zs[zs >= 0]
         ix = lambda T: np.where(T[k[K]] >= 0, np.searchsorted(zs, T[k[K]]) + 1, 0)
         hu = np.where(g['no'][own[k[K]]], 0, np.clip(np.rint(np.nan_to_num(g['h'][own[k[K]]]) * 2), 1, 1200))
-        col = [(n_, '<u2'), (np.diff(lo, prepend=0), '<i4'), (np.diff(la, prepend=0), '<i4'), (hu, '<u2'), (lv[k[K]] @ np.array([1, 6, 36, 216]), '<u2'), (ix(Z1), '<u2'), (ix(Z2), '<u2')]
+        col = [(n_, '<u2'), (np.diff(lo, prepend=0), '<i4'), (np.diff(la, prepend=0), '<i4'), (hu, '<u2'), (lv[k[K]] @ np.array([1, 6, 36, 216]), '<u2'), (ix(Z1), '<u2'), (ix(Z2), '<u2'), *((th[h][k[K], d], 'u1') for h in FR.HS for d in range(5))]
         z = gzip.compress(b''.join(np.asarray(v).astype(t).tobytes() for v, t in col), 9, mtime=0)
         J = json.dumps({'n': len(K), 'vill': names, 'zones': [g['zid'][i] for i in zs]}, ensure_ascii=False, separators=(',', ':')).encode()
         with open(os.path.join(B.HERE, OUT, 'list', f'{c}.bin'), 'wb') as f:
@@ -190,6 +193,7 @@ def main(folder):
     S = EXT * 2 ** Z
     px = np.stack([(xy[:, 0] + 180) / 360 * S, (1 - np.arcsinh(np.tan(np.radians(xy[:, 1]))) / np.pi) / 2 * S], 1)
     q = np.rint(px).astype(np.int64)
+    del xy, px
     k = np.r_[True, (r[1:] != r[:-1]) | (q[1:] != q[:-1]).any(1)]
     q, r = q[k], r[k]
     for _ in range(2):                                             # 頭尾同一點只留一個；再去掉幾乎在同一直線上的點
@@ -238,12 +242,14 @@ def main(folder):
     v = (q - c)
     v = v / np.maximum(np.hypot(*v.T), 1e-9)[:, None]
     A, B_ = ll(*(mid + N * out5).T), ll(*(q + v * out5).T)
-    lv, last = np.zeros((nb, 4), np.uint8), 0
-    for j, mm in enumerate(RAIN):
-        D = FP.Depth(os.path.join(B.HERE, 'flood', f'24h{mm}d.bin'))
-        d = np.maximum(np.maximum.reduceat(np.maximum(D.many(A), D.many(B_)), st), D.many(ll(cx, cy)))
-        last = np.maximum(last, d)
-        lv[:, j] = last
+    #  每一棟周圍「下到多少毫米，水深就到各深度」：外牆外各點與中心取最早的（flood_rain.py）；四種官方雨量的級別由它換算
+    del e, L, N, mid, c, v, nx, s, m                                 # 頂點有九百萬個，用完就放掉，8 GB 記憶體才夠
+    TH = {}
+    for hr in FR.HS:
+        D = FR.Thr(hr)
+        TH[hr] = np.minimum(np.minimum.reduceat(np.minimum(D.many(A), D.many(B_)), st, axis=0), D.many(ll(cx, cy)))
+    D = FR.Thr(24)
+    lv = np.stack([D.cls(TH[24], mm) for mm in RAIN], 1).astype(np.uint8)
     #  所在鄉鎮市區、坡地影響範圍
     F = B.rd('town_moi.geojson')['features']
     name = [f['properties']['COUNTYNAME'] + f['properties']['TOWNNAME'] for f in F]
@@ -272,7 +278,8 @@ def main(folder):
     zn[b[::-1]] = a[::-1]                                           # 同時在兩種範圍內時記土石流
     #  統計：一棟建物拆成好幾個輪廓的只算一次
     cnt = count[own] & (tw >= 0)
-    order = np.lexsort((-lv[:, 3].astype(int), own))
+    deep = TH[24].astype(int).sum(1)                                 # 同一棟的幾個輪廓取淹得最深的
+    order = np.lexsort((deep, own))
     first = np.zeros(nb, bool)
     first[order[np.r_[True, own[order][1:] != own[order][:-1]]]] = True
     u = np.flatnonzero(cnt & first)
@@ -282,13 +289,15 @@ def main(folder):
     H, NF, UK = [], [], []
     hh_, nk = np.clip(np.rint(np.nan_to_num(h[own[u]]) * 2), 1, 1200) / 2, no[own[u]]      # 和清單、圖磚存的高度取相同的精度（0.5 公尺），棟數才對得上
     top = (np.maximum(np.rint(hh_ / FLOOR), 1) - 1) * FLOOR        # 估計最高樓層的樓地板高度
-    for R_ in STEP:
-        j = max(k for k in range(4) if RAIN[k] <= R_)
-        f = 0 if j == 3 else (R_ - RAIN[j]) / (RAIN[j + 1] - RAIN[j])
-        d = rep[:, j] if j == 3 else rep[:, j] * (1 - f) + rep[:, j + 1] * f
-        H.append(np.stack([np.bincount(tw[u], cls(d) == c_, len(name)) for c_ in range(1, 6)], 1).astype(int))
-        NF.append(np.bincount(tw[u], (d >= 1) & ~nk & (top < d), len(name)).astype(int))
-        UK.append(np.bincount(tw[u], (d >= 1) & nk, len(name)).astype(int))
+    for hr in FR.HS:
+        D = FR.Thr(hr)
+        for R_ in STEP[hr]:
+            c_ = D.cls(TH[hr][u], R_)
+            H.append(np.stack([np.bincount(tw[u], c_ == q_, len(name)) for q_ in range(1, 6)], 1).astype(int))
+            if hr == 24:
+                d = D.depth(TH[hr][u], R_)
+                NF.append(np.bincount(tw[u], (d >= 1) & ~nk & (top < d), len(name)).astype(int))
+                UK.append(np.bincount(tw[u], (d >= 1) & nk, len(name)).astype(int))
     tot = np.bincount(tw[u], minlength=len(name))
     zc = np.stack([np.bincount(tw[u], zone2[u, k], len(name)) for k in (0, 1)], 1).astype(int)
 
@@ -314,8 +323,8 @@ def main(folder):
     s1, s2 = spot(rep[:, 2]), spot(zone2[u].any(1).astype(float))
     for t in range(len(name)):
         if tot[t]:
-            stat[name[t]] = [int(tot[t]), [H[j][t].tolist() for j in range(len(STEP))], s1[t], zc[t].tolist(), s2[t], [int(a[t]) for a in NF], [int(a[t]) for a in UK]]
-    listing(np, shapely, dict(u=u, tw=tw, name=name, code=code, pt=pt, lv=lv, h=h, no=no, own=own, a=za, b=zb_, isla=isla, zid=zid, nb=nb, ll=ll(cx, cy)))
+            stat[name[t]] = [int(tot[t]), [H[j][t].tolist() for j in range(len(H))], s1[t], zc[t].tolist(), s2[t], [int(a[t]) for a in NF], [int(a[t]) for a in UK]]
+    listing(np, shapely, dict(u=u, tw=tw, name=name, code=code, pt=pt, lv=lv, th=TH, h=h, no=no, own=own, a=za, b=zb_, isla=isla, zid=zid, nb=nb, ll=ll(cx, cy)))
     #  打包
     d = show[own]
     X0, Y0 = q[st, 0], q[st, 1]
@@ -378,7 +387,7 @@ def main(folder):
         if len(g_) > 1:
             k_ = tuple(sorted(zid[i] for i in g_))
             mul[k_] = mul.get(k_, 0) + 1
-    B.wr(f'{OUT}/town.json', {'src': '3D-GloBFP（Che et al. 2024）、OpenStreetMap', 'step': list(STEP), 'c': {nm: c_ for c_, nm in sorted(cn.items())}, 'z': {zid[i]: int(c_) for i, c_ in zip(*np.unique(zb, return_counts=True))}, 'm': [[*k, v] for k, v in sorted(mul.items())], 't': stat})
+    B.wr(f'{OUT}/town.json', {'src': '3D-GloBFP（Che et al. 2024）、OpenStreetMap', 'step': {str(k): list(v) for k, v in STEP.items()}, 'c': {nm: c_ for c_, nm in sorted(cn.items())}, 'z': {zid[i]: int(c_) for i, c_ in zip(*np.unique(zb, return_counts=True))}, 'm': [[*k, v] for k, v in sorted(mul.items())], 't': stat})
     slope()
     print(f'合計 {size / 1e6:.1f} MB；24 小時 500 毫米淹水 0.3 公尺以上 {int(H[6].sum()):,} 棟、影響範圍內 {int(zone2[u].any(1).sum()):,} 棟、總數 {int(tot.sum()):,} 棟')
 

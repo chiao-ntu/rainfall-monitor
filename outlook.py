@@ -8,6 +8,7 @@
   r  過去 24 小時累積雨量（強降雨時，毫米）
   f  淹水潛勢對應到哪一個模擬情境（預報中間值、強降雨），規則與 flood_pack.now 相同；[[情境序號，淹水面積由小到大], [段, 中間值第幾級, 強降雨第幾級], …]，-1＝還沒到最小的情境
   c  各級對應整備量能的哪一種情境（1–4＝24 小時 200、350、500、650 毫米），規則與 capacity.gate 相同
+  q  每 6 小時的雨量 [預報中間值, 強降雨]（毫米）：網頁依任意延時（6、12、24 小時）算累積雨量，直接查 flood/r{小時}.bin 的深度
 格式：{at, d0 第 0 段是哪一天 0 時, k0 目前是第幾段, n 到第幾段為止, r, e, f, c}；r、e 的第 0 格＝第 k0 段"""
 import json
 import os
@@ -76,12 +77,18 @@ def build(data, now, FT):
     d0 = date.fromisoformat((data.get('base_time') or data['generated_at'])[:10])
     k0 = max(0, (now.date() - d0).days * 4 + now.hour // 6)
     towns = data.get('townships') or []
-    out = {'at': now.isoformat(timespec='minutes'), 'd0': str(d0), 'k0': k0, 'n': N, 'r': {}}
+    out = {'at': now.isoformat(timespec='minutes'), 'd0': str(d0), 'k0': k0, 'n': N, 'r': {}, 'q': {}}
     for w in towns:
         f = w.get('qpf_hi') or w.get('qpf_blend') or []
         v = [round(sum(x or 0 for x in f[max(0, i - 3):i + 1])) for i in range(k0, min(N, len(f)))]
         if v:
             out['r'][w['county'] + w['township']] = v
+    for w in towns:
+        a, b = w.get('qpf_blend') or [], w.get('qpf_hi') or w.get('qpf_blend') or []
+        k = max(0, k0 - 3)                                                       # 多給前 18 小時：剛開始的幾段要往回加
+        if a:
+            out['q'][w['county'] + w['township']] = [[round(x or 0) for x in v[k:N]] for v in (a, [max(x or 0, y or 0) for x, y in zip(a, b)])]
+    out['q0'] = max(0, k0 - 3)
     out['e'] = etr(towns, k0, 6 - now.hour % 6 - now.minute / 60, (data.get('blend_lead') or {}).get('etr'))
     out['f'], out['c'] = floods(towns, k0, FT)
     return out

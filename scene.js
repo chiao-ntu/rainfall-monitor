@@ -45,7 +45,7 @@ async function roads(){
 //  有名稱的大樓、百貨、廟宇、文化與運動場館（學校、醫院、警消、車站由 places.js 標在屋頂上，這裡不重複）
 let mk = ''; const OTHER = new Set(['bld', 'gov', 'god', 'shop', 'cult', 'hotel', 'sport', 'care']);
 async function names(){
-  if(!is3()) return; const gl = View3D.gl; if(gz() < 14.7) return; const c = gl.getCenter(), b = [c.lng - .012, c.lat - .011, c.lng + .012, c.lat + .011], k = b.map(v=>v.toFixed(3)).join(); if(k === mk) return; let R = null; try{ R = await Route.call('marks', {b}); }catch(e){} mk = k; if(!R || !is3()) return;
+  if(!is3()) return; const gl = View3D.gl; if(gz() < 14.7) return; const c = gl.getCenter(), b = [c.lng - .012, c.lat - .011, c.lng + .012, c.lat + .011], k = b.map(v=>v.toFixed(3)).join(); if(k === mk) return; let R = null; try{ R = await Route.call('marks', {b}); }catch(e){} mk = k; if(!R || !is3()) return; if(window.Models) Models.set(null, R);
   const d = {type:'FeatureCollection', features:R.filter(m=>OTHER.has(m.k) && m.n.length < 16).map(m=>({type:'Feature', properties:{n:m.n, o:m.k === 'bld' ? 2 : m.k === 'god' ? 3 : 1}, geometry:{type:'Point', coordinates:m.c}}))}; if(gl.getSource('rm')) return gl.getSource('rm').setData(d);
   gl.addSource('rm', {type:'geojson', data:d}); gl.addLayer({id:'rm', type:'symbol', source:'rm', minzoom:14.7, layout:{'text-field':['get', 'n'], 'text-size':12.5, 'text-font':['Noto Sans TC'], 'text-max-width':7, 'text-padding':10, 'symbol-sort-key':['get', 'o']}, paint:{'text-color':'#6b4a12', 'text-halo-color':'#fff', 'text-halo-width':1.8}});
 }
@@ -54,8 +54,8 @@ const hill = ()=>{ const gl = View3D.gl; if(gl && gl.getLayer('rb')){ const v = 
 
 // ── 圖層開關 ───────────────────────────────
 const LY = {
-  //  預設看預測時段的強降雨；預報還沒到會淹的雨量時整張圖是空的，改看 24 小時 500 毫米的模擬
-  flood:[()=>!!_haz.flood, async v=>{ if(v === true){ await Ahead.load(); v = TOWNSHIPS.some(t=>Ahead.flood(t.county + t.township)[1] >= 0) ? 'fch' : '24h500'; } return _hazPick('flood', v || ''); }], sens:[()=>!!(window.FloodLive && FloodLive.S.on), v=>toggleFlood(v, true)], wetroad:[()=>HR === 'flood', v=>hazRoad(v ? 'flood' : HR === 'flood' ? '' : HR)],
+  //  預設看預測時段的強降雨；預報還沒到會淹的雨量時整張圖是空的，改用自訂雨量（預設 24 小時 500 毫米）
+  flood:[()=>!!_haz.flood, async v=>{ if(v === true){ await Promise.all([Ahead.load(), Rain.areas()]); v = TOWNSHIPS.some(t=>Rain.area(t.county + t.township, 0, true) > .3) ? 'fch' : Rain.key(); } return _hazPick('flood', v || ''); }], sens:[()=>!!(window.FloodLive && FloodLive.S.on), v=>toggleFlood(v, true)], wetroad:[()=>HR === 'flood', v=>hazRoad(v ? 'flood' : HR === 'flood' ? '' : HR)],
   ...Object.fromEntries(Object.keys(HAZ_POLY).map(k=>['p:' + k, [()=>!!_haz.on[k], v=>_hazSet(k, v)]])), ...Object.fromEntries(Object.keys(HAZ_SWCB).map(k=>['s:' + k, [()=>!!HAZ_SWCB[k][1](), v=>HAZ_SWCB[k][1]() !== v && _hazSwcb(k)]])),
   ...Object.fromEntries(['shelter', 'iso', 'fuel'].map(k=>['f:' + k, [()=>_facIsOn(k), v=>_facSet(k, v)]])), ...Object.fromEntries(['mon', 'seg', 'haz'].map(k=>['r:' + k, [()=>!!_rr.on[k], v=>_rrSet(k, v)]]))};
 const SC = {flood:['淹水', ['flood', 'sens', 'wetroad', 'f:shelter']], debris:['土石流', ['s:debris', 'p:df', 'p:ws', 'r:haz', 'f:shelter']], slide:['大規模崩塌', ['s:slide', 'p:la', 'p:lp', 'r:haz', 'f:shelter']], second:['二次災害', ['s:second', 'p:df', 'p:la', 'f:shelter']], road:['道路中斷', ['r:mon', 'r:seg', 'r:haz', 'f:iso']]};
@@ -77,8 +77,10 @@ const html = ()=>`<div class="sc-b" role="group" aria-label="災害情境">${Obj
 // ── 會受影響的道路（淹水 0.3 公尺以上），2D、3D 共用 ───────────────
 let HR = '', hl = null, hg = 0;
 async function hazRoad(k){ HR = k; const n = ++hg; if(!k){ if(hl){ map.removeLayer(hl); hl = null; } return; } const z = map.getZoom(); if(z < 11){ if(hl){ map.removeLayer(hl); hl = null; } return; }
-  const b = map.getBounds().pad(.15), sc = {200:1, 350:2, 500:3, 650:4}[(/^24h(\d+)/.exec(_haz.flood) || [])[1]] || 3; let R; try{ R = await Route.call('hazroads', {b:[b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], max:z >= 14 ? 9 : z >= 12.5 ? 4 : 2, f:z >= 13 ? 'road' : 'main', sc}); }catch(e){ return; } if(n !== hg || !HR) return; if(hl) map.removeLayer(hl); if(!R || !R.length) return hl = null;
+  const b = map.getBounds().pad(.15), f = z >= 13 ? 'road' : 'main', T = new Map(), lim = {}; for(const t of Rain.fc() ? _townsIn(b) : ['']){ const q = Rain.town(t); T.set(t, q); for(const x of q) lim[x.h] = Math.max(lim[x.h] || 0, x.l); } let R; try{ R = await Route.call('hazroads', {b:[b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], max:z >= 14 ? 9 : z >= 12.5 ? 4 : 2, f, lim}); }catch(e){ return; } if(R && Rain.fc()) R = R.filter(([P, c])=>{ const m = P[P.length >> 1], t = _townAtLatLng(m[1], m[0]), q = t && T.get(t.county + t.township); return q && q.some(x=>c[FR.HS.indexOf(x.h)] <= x.l); }); if(R) R = R.map(q=>q[0]); if(n !== hg || !HR) return; if(hl) map.removeLayer(hl); if(!R || !R.length) return hl = null;
   if(!map.getPane('hrPane')){ const p = map.createPane('hrPane'); p.style.zIndex = 604; p.style.pointerEvents = 'none'; } const rd = hazRoad.r || (hazRoad.r = L.canvas({pane:'hrPane', padding:.2})), ll = R.map(P=>P.map(p=>[p[1], p[0]])), w = z >= 15 ? 6 : z >= 13 ? 4 : 2.5; hl = L.layerGroup([L.polyline(ll, {renderer:rd, pane:'hrPane', interactive:false, color:'#fff', weight:w + 2.5, opacity:.8}), L.polyline(ll, {renderer:rd, pane:'hrPane', interactive:false, color:'#e07b00', weight:w, opacity:.95})]).addTo(map); _renderOverlayLegend(); }
+const _townsIn = b=>TOWN_GEO.features.filter(f=>{ if(!f._b){ let a = 999, c = 99, d = -999, e = -99; for(const p of f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) for(const q of p[0]){ a = Math.min(a, q[0]); d = Math.max(d, q[0]); c = Math.min(c, q[1]); e = Math.max(e, q[1]); } f._b = [a, c, d, e]; } return f._b[0] < b.getEast() && f._b[2] > b.getWest() && f._b[1] < b.getNorth() && f._b[3] > b.getSouth(); }).map(f=>f.properties.COUNTYNAME + f.properties.TOWNNAME);
+if(window.Rain) Rain.on(()=>{ if(HR) hazRoad(HR); });
 map.on('layeradd', e=>{ if(e.layer && e.layer.options && e.layer.options.pane === 'hazPane' && e.layer.setOpacity) dim(); });
 map.on('moveend', ()=>{ if(HR){ clearTimeout(hazRoad.t); hazRoad.t = setTimeout(()=>hazRoad(HR), 220); } });
 

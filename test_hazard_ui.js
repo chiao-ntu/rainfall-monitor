@@ -12,10 +12,12 @@ ok(/'0'/.test(fn('_riskScore')) && /haz-risk/.test(s) && /if\(_haz\.risk \|\| _h
 ok(/_haz\.geo/.test(fn('renderDebrisLayer')) && /G\.la/.test(fn('renderLandslideLayer')) && /G\.lp/.test(fn('renderLandslideLayer')), '警戒圖層的影響範圍改讀 impact_geo.json');
 ok(!/_debrisGeo\.affect\b(?!\s*\|\|\s*\{\};\s*\/\/舊)/.test(fn('renderDebrisLayer')), '不再使用縮成一點的舊多邊形');
 // 選單標籤 ↔ 圖層。預測時段（ahead.js）另有 test_ahead.js，這裡用替身
-const AH = global.Ahead = {S:{d:{f:{}}}, label:()=>'未來 72 小時', html:()=>'<i>預測時段</i>', key:()=>'', flood:k=>AH.S.d.f[k] || [-1, -1], cap:()=>-1}; global.TMAP = {};
-const mk = haz=>new Function('_haz', 'showDebris', 'showLandslide', 'showDisaster', s.match(/const HAZ_POLY = [\s\S]*?const RISK_PAL[^\n]*\n/)[0] + s.match(/const HAZ_SWCB = [^\n]*\n/)[0] + s.match(/const FLOOD_NAME = [^\n]*\n/)[0] + fn('_floodLegend') + 'const _flood = {}, window = {};' + fn('_hazSwatch') + fn('_hazMenuHtml') + fn('_hazLegendHtml') + '; const _hazAny = ()=>true; return [_hazMenuHtml(), _hazLegendHtml(), HAZ_POLY, HAZ_TILE, RISK_PAL];')(haz, true, false, false);
+const AH = global.Ahead = {S:{d:{f:{}}}, label:()=>'未來 72 小時', html:()=>'<i>預測時段</i>', key:()=>'', flood:k=>AH.S.d.f[k] || [-1, -1], cap:()=>-1, mm:k=>AH.S.d && AH.S.d.q && AH.S.d.q[k] || null}; global.TMAP = {}; global._loadJsonOnce = async f=>JSON.parse(fs.readFileSync(f, 'utf8')); const FRC = global.FR = require('./rain-core.js');
+// 雨量情境（rain.js）的替身：只用情境與面積，畫面另由 test_rain_ui.js 檢查
+const mkRain = v=>{ const c = /^(\d+)h(\d+)$/.exec(v || ''), T = {t:{甲:{24:[[1], [1], [1]]}}}; return {fc:()=>/^f/.test(v || ''), custom:()=>!!c, cur:()=>c ? {h:+c[1], mm:+c[2]} : {h:24, mm:500}, name:(h, m)=>`${h} 小時 ${m.toLocaleString()} 毫米`, kind:(h, m)=>m > FRC.OFF[h] ? '依地形推估' : '水利署模擬', TR:T, area:k=>{ const q = AH.mm(k); return q && q[24][1] >= 200 ? 2 : 0; }, site:w=>FRC.cls(FRC.codes(w, 24), FRC.lvl(24, c ? +c[2] : 500))}; };
+const mk = haz=>{ global.Rain = mkRain(haz.flood); return new Function('_haz', 'showDebris', 'showLandslide', 'showDisaster', s.match(/const HAZ_POLY = [\s\S]*?const RISK_PAL[^\n]*\n/)[0] + s.match(/const HAZ_SWCB = [^\n]*\n/)[0] + s.match(/const SL_LV = [^\n]*\n/)[0] + fn('_floodLegend') + 'const window = {}, map = {getZoom:()=>8};' + fn('_hazSwatch') + fn('_hazMenuHtml') + fn('_hazLegendHtml') + '; const _hazAny = ()=>true; return [_hazMenuHtml(), _hazLegendHtml(), HAZ_POLY, HAZ_TILE, RISK_PAL, SL_LV];')(haz, true, false, false); };
 const m = mk({on:{df:true, sens:true}, flood:'24h500', risk:''}), m2 = mk({on:{}, flood:'', risk:'a', geo:{df:{}, ws:{}}});
-['土石流警戒', '大規模崩塌警戒', '二次災害高風險區', '土石流影響範圍', '大規模崩塌影響範圍', '山崩與地滑地質敏感區', '順向坡', '預測時段', '依預測時段的雨量', '依預測時段的強降雨', '依預測時段'].forEach(t=>ok(m[0].includes(t), '選單缺「' + t + '」'));
+['土石流警戒', '大規模崩塌警戒', '二次災害高風險區', '土石流影響範圍', '大規模崩塌影響範圍', '山崩與地滑地質敏感區', '順向坡', '預測時段', '自訂雨量', '依預報', '依預測時段'].forEach(t=>ok(m[0].includes(t), '選單缺「' + t + '」'));
 const sec = m[0].slice(m[0].indexOf('水保署'), m[0].indexOf('坡地地質潛勢'));
 ok(['土石流警戒', '大規模崩塌警戒', '二次災害高風險區', '土石流影響範圍'].every(t=>sec.includes(t)), '警戒、二次災害與影響範圍都在「水保署」分類下');
 ok(['bDebris', 'bLandslide', 'bDisaster'].every(b=>new RegExp('id="' + b + '"[^>]*display:none').test(s)), '原本三顆按鈕已收進選單');
@@ -25,20 +27,19 @@ ok((m2[0].match(/（圖資建立中）/g) || []).length === 2 && (mk({on:{}, flo
 { const Z = m[2], hue = h=>{ const [r, g, b] = [1, 3, 5].map(i=>parseInt(h.slice(i, i + 2), 16) / 255), M = Math.max(r, g, b), d = M - Math.min(r, g, b); return 60 * (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4); }, gap = Math.abs(hue(Z.df[1]) - hue(Z.la[1]));
   ok(Math.min(gap, 360 - gap) > 90 && Z.df[1] === Z.ws[1] && Z.la[1] === Z.lp[1], '同一種災害同色相，兩種災害色相差 90 度以上');
   ok(['df', 'la'].every(k=>Z[k][2] >= .8 && !Z[k][4]) && ['ws', 'lp'].every(k=>Z[k][2] <= .12 && Z[k][4]), '影響範圍填滿、來源區只畫虛線外框'); }
+{ const L = m[5], lum = h=>[1, 3, 5].reduce((a, i, n)=>a + parseInt(h.slice(i, i + 2), 16) * [.2126, .7152, .0722][n], 0); ok(L.length === 4 && ['df', 'la'].every(k=>L.every((x, i)=>!i || lum(x[2][k]) < lum(L[i - 1][2][k]) - 15)), '影響範圍的顏色：占警戒值愈多愈深'); ok(L.every(x=>{ const [a, b] = ['df', 'la'].map(k=>[1, 3, 5].map(i=>parseInt(x[2][k].slice(i, i + 2), 16))); return a[0] > a[2] && b[2] > b[1]; }), '每一級都分得出土石流（橘）和大規模崩塌（紫）'); }
 ok(m[1].includes('stroke-dasharray') === false && mk({on:{ws:true}, flood:'', risk:''})[1].includes('stroke-dasharray'), '圖例的樣本與地圖畫法相同');
 // 淹水：藍色五級、由淺到深、右下角色條，地圖上不留文字
 const FP = new Function(s.match(/const FLOOD_PAL = [^\n]*/)[0] + '\nreturn FLOOD_PAL;')(), blue = h=>{ const [r, g, b] = [1, 3, 5].map(i=>parseInt(h.slice(i, i + 2), 16)); return b > g && g > r; };
 ok(FP.length === 5 && FP.every(x=>blue(x[1])) && /淹水深度（公尺）/.test(fn('renderLegend')) && /FLOOD_PAL/.test(fn('renderLegend')), '淹水深度改用藍色色條');
-// 淹水潛勢：十種情境都能選、用自己的圖資（不再向水利署的圖磚服務取圖，也沒有去文字的濾鏡），顏色 ↔ 級別對得回來
-{ const F = fs.readdirSync('flood').filter(f=>/\.bin$/.test(f)).map(f=>f.slice(0, -4)), sc = [...m[0].matchAll(/Scene\.user\('flood', '(\d+h\d+)'\)/g)].map(x=>x[1]);
-  ok(sc.length === 10 && sc.every(v=>F.includes(v) && F.includes(v + 'd')) && F.length === 20, '選單的每一種情境都有圖資');
-  ok(!/FLOOD_WMS|floodBlue|maps\.wra\.gov\.tw/.test(s), '不再依賴水利署的圖磚服務與濾鏡');
-  ok(/checked[^>]*Scene\.user\('flood', '24h500'\)/.test(m[0]) && !/undefined/.test(m[0] + m[1]), '選取狀態');
+// 淹水潛勢：任意雨量都用自己的圖資（flood/r*.bin），顏色 ↔ 級別對得回來
+{ ok([24, 12, 6].every(h=>fs.existsSync(`flood/r${h}.bin`)) && !/HAZ_FLOOD|FLOOD_NAME|_floodPack/.test(s), '三種延時都有圖資，固定四種情境的舊選單已移除');
+  ok(!/FLOOD_WMS|floodBlue|maps\.wra\.gov\.tw/.test(s), '不再依賴水利署的圖磚服務與濾鏡'); ok(/aria-pressed="true" onclick="Rain\.mode\('c'\)"/.test(m[0]) && !/undefined/.test(m[0] + m[1]), '選取狀態');
   const pal = fs.readFileSync('flood_pack.py', 'utf8').match(/PAL = \[([^\]]+)\]/)[1].match(/[0-9a-f]{6}/g); ok(pal.join() === FP.map(x=>x[1].slice(1)).join(), '圖磚顏色與色條、判讀深度用的顏色相同');
-  const d = new Function('FLOOD_PAL', `${s.match(/const _depthTxt = [^\n]+/)[0]}\n${s.match(/const _flTxt = [^\n]+/)[0]}; return [_depthTxt, _flTxt];`)(FP);
-  ok(d[0](5) === '3 公尺以上' && d[0](1) === '0.3–0.5 公尺' && d[1]('0123') === '24 小時 350 毫米淹 0.3–0.5 公尺、500 毫米淹 0.5–1 公尺、650 毫米淹 1–2 公尺' && d[1]('') === '', d[1]('0123')); }
-{ const mk2 = F=>{ AH.S.d = F && {f:F}; const r = new Function('window', '_flood', fn('_floodLegend') + '; return _floodLegend(true);')({}, {town:{}}); AH.S.d = {f:{}}; return r; };
-  ok(/1 個鄉鎮市區/.test(mk2({甲:[-1, 3]})) && /還沒到最小的模擬情境/.test(mk2({})) && /更新後/.test(mk2(null)), '依預報顯示：有達到、都沒達到、還沒有資料'); }
+  const d = v=>{ global.Rain = mkRain(v); return new Function('FLOOD_PAL', '_haz', `${s.match(/const _depthTxt = [^\n]+/)[0]}\n${s.match(/const _flTxt = [^\n]+/)[0]}; return [_depthTxt, _flTxt];`)(FP, {flood:v}); }, w = '69CG-----------';
+  ok(d('24h800')[0](5) === '3 公尺以上' && d('24h800')[0](1) === '0.3–0.5 公尺' && d('24h800')[1](w) === '24 小時下 350 毫米開始淹 0.3 公尺；24 小時 800 毫米會淹 1–2 公尺' && d('24h300')[1](w) === '24 小時下 350 毫米開始淹 0.3 公尺' && d('')[1](w) === '24 小時下 350 毫米開始淹 0.3 公尺' && d('24h800')[1]('') === '', d('24h800')[1](w)); }
+{ const mk2 = (q, v = 'fch')=>{ global.Rain = mkRain(v); AH.S.d = q && {f:{}, q}; const r = new Function('window', '_haz', fn('_floodLegend') + '; return _floodLegend();')({}, {flood:v}); AH.S.d = {f:{}}; return r; };
+  ok(/1 個鄉鎮市區/.test(mk2({甲:{24:[100, 380]}})) && /還不到會淹水的雨量/.test(mk2({甲:{24:[20, 60]}})) && /更新後/.test(mk2(null)) && /24 小時 1,200 毫米（依地形推估）/.test(mk2({}, '24h1200')), '依預報顯示：有達到、都沒達到、還沒有資料；自訂雨量寫清楚是模擬還是推估'); }
 // 道路預警：級別、可能達到的級別
 { const R = new Function('window', '_tpeMs', 'Date', `const RR_LV = ['', '預警', '警戒', '行動'];${s.match(/const _roadNow = [^\n]+/)[0]}\n${fn('_rrMon')};return _rrMon;`);
   const at = '2026-09-01T06:00', ms = Date.UTC(2026, 7, 31, 22), N = {road:{at, mon:{'臺7線|一級監控路段':{lv:1, p:[120, 80, 40], f:[[120, 130, 150, 0, 0], [80, 95, 110, null, 5], [40, 50, 60, null, null]]}}}};
@@ -59,7 +60,7 @@ ok(m[4].every((c, i)=>!i || lum(c) < lum(m[4][i - 1]) - 15), '風險色階由淺
   ok(!/很容易|要留意落石|RS_LV/.test(s) && !/很容易/.test(fs.readFileSync('ask.js', 'utf8')), '不再使用容易、很容易的說法'); }
 // 整備量能：顏色代表哪一項、實心空心代表狀態；沒有資料要標問號；文字寫實際結果
 { const from = s.indexOf('const CP_IT = {'), to = s.indexOf('async function _cpLoad(){'), D = JSON.parse(fs.readFileSync('capacity.json', 'utf8'));
-  const M = (NOW, sc)=>new Function('window', 'D', 'sc', s.slice(from, to) + '; _cp.data = D; _cp.sc = sc; return {IT:CP_IT, K:CP_K, st:_cpSt, tx:_cpTxt, bd:_cpBadge, ix:_cpIdx};')({FORMOSA_NOW:NOW}, D, sc);
+  const M = (NOW, sc)=>new Function('window', 'D', 'Rain', 'Drill', s.slice(from, to) + '; _cp.data = D; return {IT:CP_IT, K:CP_K, st:_cpSt, tx:_cpTxt, bd:_cpBadge, ix:_cpIdx};')({FORMOSA_NOW:NOW, Drill:sc !== 'f'}, D, {custom:()=>sc !== 'f', cur:()=>({h:24, mm:500}), name:(h, x)=>`${h} 小時 ${x} 毫米`}, {idx:()=>sc});
   const a = M(null, 3), k = '新北市烏來區';
   ok(new Set(a.K.map(x=>a.IT[x][1])).size === 5 && new Set(a.K.map(x=>a.IT[x][2])).size === 5 && !a.K.some(x=>/^#(0|1|2)[0-9a-f](7|8|9|a|b)[0-9a-f]4/.test(a.IT[x][1])), '五項各有自己的顏色與圖示，不用綠色');
   ok(a.bd('life', 2).includes('fill="#2b7fd9" stroke="#fff"') && a.bd('life', 1).includes('fill="#fff" stroke="#2b7fd9"') && a.bd('life', 9).includes('>?</text>') && !a.bd('life', 0).includes('#2b7fd9'), '實心低於標準、空心要確認、問號沒有資料、達標灰色');

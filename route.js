@@ -5,7 +5,7 @@
 'use strict';
 const km = (a, b)=>Math.hypot((a[0] - b[0]) * 111.32 * Math.cos((a[1] + b[1]) * Math.PI / 360), (a[1] - b[1]) * 110.57);
 let W = null, no = 0; const wait = new Map();
-const call = (job, arg)=>new Promise((ok, bad)=>{ try{ if(!W){ W = new Worker('route-worker.js?v=20261231d'); W.onmessage = e=>{ const p = wait.get(e.data.id); if(!p) return; wait.delete(e.data.id); e.data.e ? p[1](new Error(e.data.e)) : p[0](e.data.r); }; W.onerror = e=>{ for(const p of wait.values()) p[1](new Error('路線計算無法啟動')); wait.clear(); W = null; }; } const id = ++no; wait.set(id, [ok, bad]); W.postMessage({id, job, arg}); }catch(e){ bad(e); } });
+const call = (job, arg)=>new Promise((ok, bad)=>{ try{ if(!W){ W = new Worker('route-worker.js?v=20270101a'); W.onmessage = e=>{ const p = wait.get(e.data.id); if(!p) return; wait.delete(e.data.id); e.data.e ? p[1](new Error(e.data.e)) : p[0](e.data.r); }; W.onerror = e=>{ for(const p of wait.values()) p[1](new Error('路線計算無法啟動')); wait.clear(); W = null; }; } const id = ++no; wait.set(id, [ok, bad]); W.postMessage({id, job, arg}); }catch(e){ bad(e); } });
 
 // ── 時間 ────────────────────────────────
 const MODE = {walk:'步行', moto:'騎車', car:'開車'}, KEYS = ['walk', 'moto', 'car'], EST = {walk:4.3, moto:24, car:24};
@@ -24,9 +24,10 @@ async function wet(){ if(Date.now() - wetAt < 3e5) return WET; wetAt = Date.now(
 const close = (L, a, b, k)=>L.filter(p=>km(p, a) + km(p, b) < km(a, b) + k * 2);
 
 // ── 計算 ────────────────────────────────
-let SC = 3;      // 淹水以 24 小時多少毫米計：1–4＝200、350、500、650
-async function times(c, to){ const E = to.map(p=>est(km(c, p))); if(!to.length) return E; try{ const far = Math.max(...to.map(p=>km(c, p))), w = close(await wet(), c, c, far + 1), R = await call('many', {c, to, modes:KEYS, sc:SC, wet:w}); if(!R) return E; return E.map((e, i)=>({walk:km(c, to[i]) < .15 ? Math.min(R[i].walk ?? e.walk, e.walk * 1.3) : R[i].walk ?? e.walk, moto:R[i].moto ?? e.moto, car:R[i].car ?? e.car, est:R[i].car == null})); }catch(e){ console.warn('路線', e.message); return E; } }
-async function path(a, b, mode){ return call('path', {a, b, mode, sc:SC, wet:close(await wet(), a, b, 3)}); }
+//  淹水以哪一種雨量計：地圖上的雨量情境（rain.js）→ {24:級數, 12:…, 6:…}
+const lim = (a, b)=>window.Rain ? Rain.way(a, b || a) : {24:FR.lvl(24, 500)};
+async function times(c, to){ const E = to.map(p=>est(km(c, p))); if(!to.length) return E; try{ const far = Math.max(...to.map(p=>km(c, p))), w = close(await wet(), c, c, far + 1), R = await call('many', {c, to, modes:KEYS, sc:lim(c), wet:w}); if(!R) return E; return E.map((e, i)=>({walk:km(c, to[i]) < .15 ? Math.min(R[i].walk ?? e.walk, e.walk * 1.3) : R[i].walk ?? e.walk, moto:R[i].moto ?? e.moto, car:R[i].car ?? e.car, est:R[i].car == null})); }catch(e){ console.warn('路線', e.message); return E; } }
+async function path(a, b, mode){ return call('path', {a, b, mode, sc:lim(a, b), wet:close(await wet(), a, b, 3)}); }
 
 // ── 畫在地圖上（2D、3D 共用 Leaflet 圖形）────────────────────
 let G = null, tok = 0;
@@ -45,5 +46,5 @@ const bad = r=>{ const O = [], m = v=>v < 1000 ? `${Math.max(10, Math.round(v / 
 const via = r=>{ const O = []; for(const [n, l] of r.names){ const q = O.find(x=>x[0] === n); q ? q[1] += l : O.push([n, l]); } const big = [...O].sort((a, b)=>b[1] - a[1]).slice(0, 4).filter(x=>x[1] >= Math.max(60, r.len * .06)); return O.filter(x=>big.includes(x)).map(x=>x[0].replace(/^(台\S+線|國道\S+號) (.+)$/, '$1（$2）')).join(' → '); };
 const st = document.createElement('style'); st.textContent = `.rt-i{fill:none;stroke:currentColor;stroke-width:1.900;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-3px}.rt-t{display:inline-flex;flex-wrap:wrap;gap:1px 11px;font-variant-numeric:tabular-nums}.rt-t>span{white-space:nowrap}.rt-t i{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rt-t .rt-i{margin-right:2px;opacity:.8}
 .rt-e b{display:block;width:24px;height:24px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.5);box-sizing:border-box;font:700 12px/20px "Noto Sans TC",sans-serif;color:#fff;text-align:center}.rt-e i{display:block;font-style:normal;transform:rotate(45deg)}.rt-e{margin-top:-24px!important}`; document.head.appendChild(st);
-window.Route = {call, times, path, draw, clear, dur, est, line, say, icon, bad, via, km, MODE, KEYS, wet, get sc(){ return SC; }, set sc(v){ SC = v; }, where:c=>call('where', {c}).catch(()=>null), get G(){ return G; }};
+window.Route = {call, times, path, draw, clear, dur, est, line, say, icon, bad, via, km, MODE, KEYS, wet, lim, where:c=>call('where', {c}).catch(()=>null), get G(){ return G; }};
 })();

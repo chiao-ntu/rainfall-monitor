@@ -3,6 +3,8 @@
    · 避開災害：影響範圍內、會淹 0.3 公尺以上的路段成本加重，不是完全禁止；真的繞不開時仍會給路線，並標出是哪一段（Pregnolato et al. 2017）
    · 最短路徑：Dijkstra 1959；起點與終點各接到附近幾條路，離路的距離用步行算 */
 'use strict';
+//  淹水：每一段路存三種延時「下到第幾級雨量會淹 0.3 公尺」（代碼同 rain-core.js；255＝不會）。舊檔只有 24 小時四種情境，換算成代碼
+const HS = [24, 12, 6], OLD = [255, 3, 6, 9, 12];
 const Q = 1e5, ONE = 1, TUN = 2, BRI = 4, LINK = 8, NOCAR = 16, NOMOTO = 32, NOFOOT = 64, SLOPE = 128;
 const SPD = {walk:[0, 4.3, 4.3, 4.3, 4.3, 4.3, 4.3, 4.3, 4.3, 4.3, 4.3, 4.3, 2.6], moto:[0, 55, 48, 43, 37, 31, 24, 15, 13, 13, 0, 0, 0], car:[92, 70, 56, 48, 40, 33, 24, 15, 13, 13, 0, 0, 0]}, STOP = {walk:0, moto:1.8, car:2.5}, BAN = {walk:NOFOOT, moto:NOMOTO, car:NOCAR};
 const lng2x = (l, z)=>(l + 180) / 360 * 2 ** z, lat2y = (l, z)=>(1 - Math.asinh(Math.tan(l * Math.PI / 180)) / Math.PI) / 2 * 2 ** z;
@@ -18,10 +20,12 @@ async function tile(f, k){ const b0 = bust; try{ return await tile1(f, k); }catc
 async function tile1(f, k){
   const id = f + k; if(TC.has(id)) return TC.get(id); const p = (async()=>{ const I = await index(f), t = I.h.t[k]; if(!t) return null; const b = await inflate(await range(I.u, I.o + t[0], I.o + t[0] + t[1] - 1)); if(f === 'mark') return JSON.parse(new TextDecoder().decode(b));
     const v = new DataView(b), n = v.getUint32(0, true), m = v.getUint32(4, true), q = v.getUint32(8, true), [x, y] = k.split('/').map(Number), [ox, oy] = origin(x, y, I.h.z); let o = 12; const u16 = c=>{ const a = new Uint16Array(b, o, c); o += c * 2; return a; }, i16 = c=>{ const a = new Int16Array(b, o, c); o += c * 2; return a; }, u8 = c=>{ const a = new Uint8Array(b, o, c); o += c; return a; };
-    const L = u16(n), nm = u16(n), sx = i16(n), sy = i16(n), dx = i16(m), dy = i16(m), c = u8(n), fg = u8(n), fv = u8(n), np = u8(n), names = JSON.parse(new TextDecoder().decode(new Uint8Array(b, o, q)));
+    const L = u16(n), nm = u16(n), sx = i16(n), sy = i16(n), dx = i16(m), dy = i16(m), c = u8(n), fg = u8(n), fv = u8(n), np = u8(n), v2 = I.h.v >= 2, w = {24:v2 ? u8(n) : fv.map(x=>OLD[x & 7]), 12:v2 ? u8(n) : null, 6:v2 ? u8(n) : null}, names = JSON.parse(new TextDecoder().decode(new Uint8Array(b, o, q)));
     const at = new Uint32Array(n + 1), P = new Int32Array((n + m) * 2); let j = 0, d = 0; for(let i = 0; i < n; i++){ at[i] = j; let X = ox + sx[i], Y = oy + sy[i]; P[2 * j] = X; P[2 * j + 1] = Y; j++; for(let h = 1; h < np[i]; h++){ X += dx[d]; Y += dy[d]; d++; P[2 * j] = X; P[2 * j + 1] = Y; j++; } } at[n] = j;
-    return {k, x, y, z:I.h.z, n, L, nm, c, f:fg, fl:fv, at, P, names}; })().catch(e=>{ TC.delete(id); throw e; }); TC.set(id, p); if(TC.size > 90) TC.delete(TC.keys().next().value); return p;
+    return {k, x, y, z:I.h.z, n, L, nm, c, f:fg, w, at, P, names}; })().catch(e=>{ TC.delete(id); throw e; }); TC.set(id, p); if(TC.size > 90) TC.delete(TC.keys().next().value); return p;
 }
+//  這一段在目前的雨量下會不會淹；sc＝{延時:級數}。舊檔沒有 6、12 小時的資料時，不當成不會淹：用 24 小時同樣嚴重的那一級
+const floods = (T, e, sc)=>{ for(const h of HS){ const l = sc && sc[h]; if(!l) continue; const w = T.w[h]; if(w ? w[e] <= l : T.w[24][e] <= l + (h === 12 ? 3 : 4)) return true; } return false; };
 const cover = (b, z)=>{ const O = [], x0 = Math.floor(lng2x(b[0], z)), x1 = Math.floor(lng2x(b[2], z)), y0 = Math.floor(lat2y(b[3], z)), y1 = Math.floor(lat2y(b[1], z)); for(let x = x0; x <= x1; x++) for(let y = y0; y <= y1; y++) O.push(`${x}/${y}`); return O; };
 const pad = (b, k)=>{ const a = k / 101.5, c = k / 110.6; return [b[0] - a, b[1] - c, b[2] + a, b[3] + c]; };
 
@@ -37,8 +41,8 @@ async function graph(R, M){      const full = (await index('road')).h.full;
 }
 //  每一段：秒數、是否危險（1 影響範圍、2 會淹、4 感測器量到積水）
 function weigh(g, mode, sc, wet){
-  const id = `${mode}|${sc}|${wet ? wet.map(p=>p.join()).join(';') : ''}`; g.w = g.w || {}; if(g.w[id]) return g.w[id]; const S = SPD[mode], s = STOP[mode], ban = BAN[mode], t = new Float32Array(g.m), hz = new Uint8Array(g.m), W = (wet || []).map(p=>[p[0] * Q, p[1] * Q]);
-  for(let i = 0; i < g.m; i++){ const T = g.T[g.et[i]], e = g.ei[i], f = T.f[e], c = T.c[e], k = f & LINK ? Math.min(S[c], mode === 'walk' ? 9 : 40) : S[c]; if(f & ban || !k){ t[i] = Infinity; continue; } t[i] = T.L[e] / 2 / (k / 3.6) * (mode !== 'walk' && c > 1 && !g.full ? 1 + .5 * Math.min(1, T.n / (T.z === 13 ? 250 : 9000)) : 1) + (g.deg[g.v[i]] > 2 ? s : 0); const fl = T.fl[e] & 7; hz[i] = (f & SLOPE ? 1 : 0) | (fl && fl <= sc ? 2 : 0);
+  const id = `${mode}|${JSON.stringify(sc)}|${wet ? wet.map(p=>p.join()).join(';') : ''}`; g.w = g.w || {}; if(g.w[id]) return g.w[id]; const S = SPD[mode], s = STOP[mode], ban = BAN[mode], t = new Float32Array(g.m), hz = new Uint8Array(g.m), W = (wet || []).map(p=>[p[0] * Q, p[1] * Q]);
+  for(let i = 0; i < g.m; i++){ const T = g.T[g.et[i]], e = g.ei[i], f = T.f[e], c = T.c[e], k = f & LINK ? Math.min(S[c], mode === 'walk' ? 9 : 40) : S[c]; if(f & ban || !k){ t[i] = Infinity; continue; } t[i] = T.L[e] / 2 / (k / 3.6) * (mode !== 'walk' && c > 1 && !g.full ? 1 + .5 * Math.min(1, T.n / (T.z === 13 ? 250 : 9000)) : 1) + (g.deg[g.v[i]] > 2 ? s : 0); hz[i] = (f & SLOPE ? 1 : 0) | (floods(T, e, sc) ? 2 : 0);
     if(W.length) for(const p of W){ let hit = false; for(let j = T.at[e]; j < T.at[e + 1] && !hit; j++) hit = Math.abs(T.P[2 * j] - p[0]) < 110 && Math.abs(T.P[2 * j + 1] - p[1]) < 100; if(hit){ hz[i] |= 4; break; } } }
   //  連得出去的才算：同一塊路網總長不到最大一塊的 15%，是圖資裡沒接上的小段，不從那裡出發
   const p = new Int32Array(g.N).map((_, i)=>i), root = i=>{ while(p[i] !== i) i = p[i] = p[p[i]]; return i; }, sum = new Float64Array(g.N); let top = 0; for(let i = 0; i < g.m; i++) if(t[i] < Infinity){ const a = root(g.u[i]), b = root(g.v[i]); if(a !== b) p[a] = b; } const len = i=>g.T[g.et[i]].L[g.ei[i]]; for(let i = 0; i < g.m; i++) if(t[i] < Infinity){ const a = root(g.u[i]); sum[a] += len(i); if(sum[a] > top) top = sum[a]; } const ok = new Uint8Array(g.m); for(let i = 0; i < g.m; i++) ok[i] = t[i] < Infinity && sum[root(g.u[i])] >= top * .15 ? 1 : 0;
@@ -92,14 +96,14 @@ const JOB = {
     const O = to.map(()=>({})); for(const mode of modes){ const w = weigh(g, mode, sc, wet); w.foot = mode === 'walk'; const A = snap(g, w, c); if(!A.length) continue; const E = to.map(p=>snap(g, w, p)), st = new Set(E.flatMap(e=>[...ends(g, w, e)])), D = run(g, w, A, true, st); E.forEach((e, i)=>{ const r = e.length && arrive(g, w, D, e, true); if(r) O[i][mode] = Math.round(r.t); }); } return O;
   },
   //  這一點在哪條路旁邊
-  async where({c}){ await index('road'); const g = await graph(cover(pad([...c, ...c], .3), 13), []); if(!g) return null; const w = weigh(g, 'car', 0, null), S = snap(g, w, c, 250); for(const s of S){ const T = g.T[g.et[s.i]], n = T.names[T.nm[g.ei[s.i]] - 1]; if(n) return {n, d:Math.round(s.d)}; } return null; },
+  async where({c}){ await index('road'); const g = await graph(cover(pad([...c, ...c], .3), 13), []); if(!g) return null; const w = weigh(g, 'car', null, null), S = snap(g, w, c, 250); for(const s of S){ const T = g.T[g.et[s.i]], n = T.names[T.nm[g.ei[s.i]] - 1]; if(n) return {n, d:Math.round(s.d)}; } return null; },
   //  一個範圍內的道路（3D 底圖用）：[等級, 旗標, 名稱, 座標]；和上次同一批圖磚就不重傳
-  async roads({b, max, f = 'road', sig, bad}){ const I = await index(f), Z = I.h.z, K = cover(b, Z).filter(k=>I.h.t[k]), id = `${f}${max}|${K.join()}`; if(sig === id) return {same:1}; if(K.length > (f === 'road' ? 30 : 70)) return null; const T = (await Promise.all(K.map(k=>tile(f, k)))).filter(Boolean), has = new Set(K), O = []; for(const t of T) for(let i = 0; i < t.n; i++){ if(t.c[i] > max || bad && !bad(t, i)) continue; const p = t.at[i], kx = Math.floor(lng2x(t.P[2 * p] / Q, Z)), ky = Math.floor(lat2y(t.P[2 * p + 1] / Q, Z)); if((kx !== t.x || ky !== t.y) && has.has(`${kx}/${ky}`)) continue; const P = []; for(let j = p; j < t.at[i + 1]; j++) P.push([t.P[2 * j] / Q, t.P[2 * j + 1] / Q]); O.push([t.c[i], t.f[i], t.names[t.nm[i] - 1] || '', P]); } return {sig:id, r:O}; },
+  async roads({b, max, f = 'road', sig, bad}){ const I = await index(f), Z = I.h.z, K = cover(b, Z).filter(k=>I.h.t[k]), id = `${f}${max}|${K.join()}`; if(sig === id) return {same:1}; if(K.length > (f === 'road' ? 30 : 70)) return null; const T = (await Promise.all(K.map(k=>tile(f, k)))).filter(Boolean), has = new Set(K), O = []; for(const t of T) for(let i = 0; i < t.n; i++){ if(t.c[i] > max || bad && !bad(t, i)) continue; const p = t.at[i], kx = Math.floor(lng2x(t.P[2 * p] / Q, Z)), ky = Math.floor(lat2y(t.P[2 * p + 1] / Q, Z)); if((kx !== t.x || ky !== t.y) && has.has(`${kx}/${ky}`)) continue; const P = []; for(let j = p; j < t.at[i + 1]; j++) P.push([t.P[2 * j] / Q, t.P[2 * j + 1] / Q]); O.push([t.c[i], t.f[i], t.names[t.nm[i] - 1] || '', P, ...(bad ? [HS.map(h=>t.w[h] ? t.w[h][i] : 255)] : [])]); } return {sig:id, r:O}; },
   //  會淹 0.3 公尺以上的路
-  async hazroads({b, max, f, sc}){ const R = await JOB.roads({b, max, f, bad:(t, i)=>(t.fl[i] & 7) && (t.fl[i] & 7) <= sc}); return R && R.r.map(q=>q[3]); },
+  async hazroads({b, max, f, lim}){ const R = await JOB.roads({b, max, f, bad:(t, i)=>floods(t, i, lim)}); return R && R.r.map(q=>[q[3], q[4]]); },
   //  有名稱的建物與院區
   async marks({b}){ let I; try{ I = await index('mark'); }catch(e){ return null; } const K = cover(b, I.h.z); if(K.length > 30) return null; const O = []; for(const t of (await Promise.all(K.map(k=>tile('mark', k)))).filter(Boolean)) for(const [k, n, cx, cy, d] of t){ const P = []; let x = cx, y = cy; for(let i = 0; i < d.length; i += 2){ x += d[i]; y += d[i + 1]; P.push([x / Q, y / Q]); } O.push({k, n, c:[cx / Q, cy / Q], p:P}); } return O; },
   async info(){ return (await index('road')).h; },
 };
 if(typeof self !== 'undefined' && self.postMessage) self.onmessage = async e=>{ const {id, job, arg} = e.data; try{ self.postMessage({id, r:await JOB[job](arg)}); }catch(x){ self.postMessage({id, e:x.message}); } };
-if(typeof module !== 'undefined') module.exports = {JOB, graph, tile, index, cover, snap, weigh};
+if(typeof module !== 'undefined') module.exports = {JOB, floods, graph, tile, index, cover, snap, weigh};

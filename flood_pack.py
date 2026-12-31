@@ -25,7 +25,7 @@ import zipfile
 SC = {6: (150, 250, 350), 12: (200, 300, 400), 24: (200, 350, 500, 650)}
 Z, ZMIN, TS = 14, 7, 256
 OUT = 'flood'
-TAGV = '.2'                                                    # 設施標註的算法有改時換號，排程會自動重標
+TAGV = '.3'                                                    # 設施標註的算法有改時換號，排程會自動重標
 PAL = ['b9dbf8', '7cb9ee', '3d8bd6', '1a57ab', '0a2a66']        # 與網頁色條相同
 ALPHA = (242, 160, 95)
 
@@ -248,30 +248,47 @@ def curve(data, t):
     return out
 
 
+def near(D, P):
+    """每個位置周圍約 25 公尺內最早淹到的雨量 → (點數, 3 種延時, 5 個深度) 的代碼（flood_rain.py）"""
+    import numpy as np
+    d, P = 360 / (TS * 2 ** Z), np.asarray(P, float)
+    R = [(i * d, j * d) for i in range(-3, 4) for j in range(-3, 4) if i * i + j * j <= 9]
+    Q = (P[:, None] + np.array(R)[None]).reshape(-1, 2)
+    return np.stack([D[h].many(Q).reshape(len(P), len(R), 5).min(1) for h in D], 1)
+
+
+def four(D, c):
+    """24 小時的五個代碼 → 200、350、500、650 毫米時的級別（四碼）；都不會淹的回 None"""
+    v = ''.join(str(int(D.cls(c, m))) for m in SC[24])
+    return None if v == '0000' else v
+
+
 def tag():
-    """收容所與重要設施加上 fl＝24 小時 200、350、500、650 毫米時所在位置的淹水級別（四碼，0–5；取周圍約 25 公尺內最深，模擬把建築物挖掉的地方看的是門口道路），並寫 ask/flood.json 供對話使用"""
+    """收容所與重要設施加上 w＝下到多少毫米會淹到各深度（flood_rain.text：24、12、6 小時各五碼）、fl＝24 小時 200、350、500、650 毫米時的級別（四碼，0–5），並寫 ask/flood.json 供對話使用
+    取周圍約 25 公尺內最早淹到的，模擬把建築物挖掉的地方看的是門口道路"""
     import base_data as B
     S, F = B.rd('shelters.geojson'), B.rd('facilities.json')
     ver = B.rd(f'{OUT}/town.json')['ver'] + TAGV
     if S.get('flv') == ver and F.get('flv') == ver and os.path.exists(os.path.join(B.HERE, 'ask', 'flood.json')):
         return False
-    D = [Depth(os.path.join(B.HERE, OUT, h + 'd.bin')) for h in H24]
-    d = 360 / (TS * 2 ** Z)
+    import flood_rain as FR
+    D = {h: FR.Thr(h) for h in FR.HS}
 
     def at(c):
-        v, m = '', 0
-        for q in D:                                                 # 原圖各情境分開模擬，少數位置雨量小的會淹、雨量大的反而不淹；較小雨量會淹，較大雨量就一定算會淹
-            m = max(m, max(q.at(c[0] + i * d, c[1] + j * d) for i in range(-3, 4, 1) for j in range(-3, 4, 1) if i * i + j * j <= 9))
-            v += str(m)
-        return v if v != '0000' else None
+        """→ (15 字的門檻 w, 四碼 fl)；都不會淹的回 (None, None)"""
+        v = near(D, [c])[0]
+        return FR.text(v), four(D[24], v[0])
     A = {}
 
     def put(p, c, tw, kind, name):
-        v = at(c)
+        w, v = at(c)
         p.pop('fl', None)
-        if v:
-            p['fl'] = v
-            A.setdefault(tw, {}).setdefault(kind, []).append([name, v])
+        p.pop('w', None)
+        if w:
+            p['w'] = w
+            if v:
+                p['fl'] = v
+            A.setdefault(tw, {}).setdefault(kind, []).append([name, v or '0000', w[:5]])
     for f in S['features']:
         p = f['properties']
         put(p, f['geometry']['coordinates'], p.get('cty', '') + p.get('twn', ''), 'shelter', p.get('name', ''))
@@ -284,7 +301,8 @@ def tag():
     B.wr('facilities.json', F)
     G = B.rd(f'{OUT}/town.json')
     ix = [G['sc'].index(h) for h in H24]
-    B.wr('ask/flood.json', {'sc': SC, 'names': G['sc'], 't': {k: {'km': v[0], 'a': [v[1][i] for i in ix], **({'s': A[k]} if k in A else {})} for k, v in {**{k: [0, [[0, 0, 0]] * len(G['sc'])] for k in A}, **G['t']}.items()}})      # 緊鄰鄉鎮界的設施，自己的鄉鎮不一定有淹水面積
+    RT = B.rd(f'{OUT}/town_r.json')
+    B.wr('ask/flood.json', {'sc': SC, 'names': G['sc'], 'mm': RT['mm']['24'], 't': {k: {'km': v[0], 'a': [v[1][i] for i in ix], **({'s': A[k]} if k in A else {}), **({'r': RT['t'][k]['24'][0]} if k in RT['t'] else {})} for k, v in {**{k: [0, [[0, 0, 0]] * len(G['sc'])] for k in A}, **G['t']}.items()}})      # 緊鄰鄉鎮界的設施，自己的鄉鎮不一定有淹水面積
     print('  淹水潛勢：', {k: sum(len(v.get(k, ())) for v in A.values()) for k in ('shelter', *KIND)})
     return True
 

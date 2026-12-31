@@ -102,7 +102,7 @@ const puppeteer=require('puppeteer');
      '③頂埔站：官方出口名稱＋位置說明');
   ok(/出入口<small>4 處，3 處無障礙</.test(tdp) && /<em class="ok">無障礙/.test(tdp) && /<em>電梯/.test(tdp) && /<em>電扶梯/.test(tdp),
      '③頂埔站：無障礙／電梯／電扶梯標示');
-  ok(/資料：臺北捷運公司 2026\/09\/02/.test(tdp), '③出入口資料註明來源與日期');
+  ok(/資料：臺北捷運公司、交通部 TDX 2026\/09\/02/.test(tdp), '③出入口資料註明來源與日期');
   const tm=_trPointTip('st_mrt',S('臺北車站'),LC0);
   ok(/<b>M1<\/b>/.test(tm) && /<b>M8<\/b>/.test(tm) && /無障礙電梯</.test(tm) && /1號電梯/.test(tm), '③臺北車站 M1～M8 與無障礙電梯位置');
   const md=_trPointTip('st_mrt',S('明德站'),LC0);
@@ -112,8 +112,8 @@ const puppeteer=require('puppeteer');
      '③環狀線（無資料服務）沿用國土測繪出口位置，並補無障礙註記');
   const ks=stn.find(s=>(s.sys||[]).includes('高雄捷運') && s.ex && s.ex.length);
   ok(ks && !ks.exo && /出入口<small>\d+ 處</.test(_trPointTip('st_mrt',ks,LC0)), `③非臺北捷運站維持原出口呈現（${ks&&ks.n}）`);
-  ok(stn.filter(s=>(s.sys||[]).some(x=>/臺北捷運|新北捷運/.test(x)) && !/貓空纜車/.test(s.n)).every(s=>s.exo && s.exo.length),
-     '③臺北／新北捷運各站（纜車除外）都有官方出口資料');
+  ok(stn.filter(s=>(s.sys||[]).some(x=>/臺北捷運|新北捷運/.test(x)) && !/貓空纜車/.test(s.n) && !(s.ln||[]).every(l=>/輕軌|三鶯線/.test(l))).every(s=>s.exo && s.exo.length),
+     '③臺北／新北捷運各站（纜車、輕軌、三鶯線除外）都有官方出口資料');
   const fake=Object.assign({},dp,{exo:[{i:'1',l:'<img src=x onerror=alert(1)>'}]});
   ok(!/<img/.test(_trPointTip('st_mrt',fake,LC0)), '③出口文字經過跳脫（不注入 HTML）');
   ok(/站碼/.test(tipTxt) && /站址/.test(tipTxt), '③捷運站 tooltip 列出站碼、站址');

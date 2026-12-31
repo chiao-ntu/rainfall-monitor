@@ -330,6 +330,7 @@ def relocate(feats, zones=None):
             p['mv'], f['geometry']['coordinates'] = round(km(c, k[0]), 1), [round(k[0][0], 6), round(k[0][1], 6)]
             p.pop('z', None)
             p.pop('fl', None)
+            p.pop('w', None)
             z = zones.at(*k[0]) if zones else []
             if z:
                 p['z'] = z

@@ -11,6 +11,7 @@ from datetime import datetime
 
 import numpy as np
 
+import flood_rain as FR
 import street_data as S
 
 n = bad = 0
@@ -62,9 +63,9 @@ def make(path):
     ways.append(([nd(*c) for c in q + q[:1]], {'amenity': 'school', 'name': '測試國民小學'}))
     q = [(121.5082, 25.0002), (121.5086, 25.0002), (121.5086, 25.0006), (121.5082, 25.0006)]
     ways.append(([nd(*c) for c in q + q[:1]], {'building': 'yes', 'name': '測試大樓'}))
-    pt = nd(121.5061, 25.0081)
+    pt, ex = nd(121.5061, 25.0081), nd(121.5063, 25.0083)
     for (x, y), k in sorted(P.items(), key=lambda v: v[1]):
-        w.add_node(Node(id=k, location=(x, y), tags={'amenity': 'fire_station', 'name': '測試消防分隊'} if k == pt else {}, version=1))
+        w.add_node(Node(id=k, location=(x, y), tags={'amenity': 'fire_station', 'name': '測試消防分隊'} if k == pt else {'railway': 'subway_entrance', 'ref': 'M8'} if k == ex else {}, version=1))
     for j, (ns, t) in enumerate(ways):
         w.add_way(Way(id=j + 1, nodes=ns, tags=t, version=1))
     w.close()
@@ -77,12 +78,12 @@ def unpack(path):
     return h, {k: zlib.decompress(d[a:a + l]) for k, (a, l) in h['t'].items()}
 
 
-class Flat:                                                       # 假的淹水圖：東經 121.51 以東、北緯 25.006 以北會淹
-    def __init__(self, lv):
-        self.lv = lv
+class Flat:                                                       # 假的淹水圖：東經 121.51 以東、北緯 25.007 以北，下到第 c 級雨量會淹 0.3 公尺
+    def __init__(self, c):
+        self.c = c
 
     def many(self, P):
-        return np.where((P[:, 0] > 121.51) & (P[:, 1] > 25.007), self.lv, 0).astype(np.uint8)
+        return np.where(((P[:, 0] > 121.51) & (P[:, 1] > 25.007))[:, None], self.c, FR.NO).astype(np.uint8).repeat(5, 1)
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -91,12 +92,13 @@ with tempfile.TemporaryDirectory() as tmp:
     R = S.parse(p)
     ok(len(R[0]) == 16, f'道路 16 條、車道不收（{len(R[0])}）')
     ok({(m[0], m[1]) for m in R[3]} == {('sch', '測試國民小學'), ('bld', '測試大樓'), ('fire', '測試消防分隊')}, f'有名稱的院區、建物、消防隊（{[(m[0], m[1]) for m in R[3]]}）')
+    ok(R[4] == [[121.5063, 25.0083, 'M8']], f'車站出入口的位置與編號（{R[4]}）')
     S.OUT, out0 = os.path.join(tmp, 'net'), S.OUT
     S.OUT = os.path.relpath(os.path.join(tmp, 'net'), S.B.HERE)
     Z = [('宜縣DF999', (121.5005, 25.0005, 121.5035, 25.0035), [[(121.5005, 25.0005), (121.5035, 25.0005), (121.5035, 25.0035), (121.5005, 25.0035), (121.5005, 25.0005)]])]
-    E = S.build(R, 1, datetime(2026, 12, 31), Z, [Flat(0), Flat(0), Flat(2), Flat(3)])
+    E = S.build(R, 1, datetime(2026, 12, 31), Z, {24: Flat(9), 12: Flat(6), 6: Flat(FR.NO)})
     h, T = unpack(os.path.join(tmp, 'net', 'road.bin'))
-    ok(h['full'] == 1 and h['z'] == 13 and h['at'] == '2026-12-31', '檔頭寫明是不是完整路網、日期、圖磚層級')
+    ok(h['full'] == 1 and h['z'] == 13 and h['v'] == 2 and h['at'] == '2026-12-31', '檔頭寫明是不是完整路網、日期、圖磚層級')
     tot = {}
     for k, b in T.items():
         ne, nd, ln = struct.unpack('<III', b[:12])
@@ -107,9 +109,9 @@ with tempfile.TemporaryDirectory() as tmp:
         o += 4 * ne
         dx, dy = np.frombuffer(b, '<i2', nd, o), np.frombuffer(b, '<i2', nd, o + 2 * nd)
         o += 4 * nd
-        c, f, v, m = (np.frombuffer(b, np.uint8, ne, o + ne * q) for q in range(4))
-        names = json.loads(b[o + 4 * ne:o + 4 * ne + ln])
-        ok(o + 4 * ne + ln == len(b) and int(m.sum()) - ne == nd, f'圖磚 {k} 的長度與點數對得起來')
+        c, f, _, m, w1, w2, w3 = (np.frombuffer(b, np.uint8, ne, o + ne * q) for q in range(7))
+        names = json.loads(b[o + 7 * ne:o + 7 * ne + ln])
+        ok(o + 7 * ne + ln == len(b) and int(m.sum()) - ne == nd, f'圖磚 {k} 的長度與點數對得起來')
         x, y = (int(q) for q in k.split('/'))
         ox, oy = S.origin(x, y, 13)
         j = 0
@@ -118,13 +120,13 @@ with tempfile.TemporaryDirectory() as tmp:
             for _ in range(m[i] - 1):
                 q.append((q[-1][0] + int(dx[j]), q[-1][1] + int(dy[j])))
                 j += 1
-            tot[(q[0], q[-1])] = (names[nm[i] - 1], int(c[i]), int(f[i]), int(v[i]) & 7, int(v[i]) >> 3, float(L[i]))
+            tot[(q[0], q[-1])] = (names[nm[i] - 1], int(c[i]), int(f[i]), int(w1[i]), (int(w2[i]), int(w3[i])), float(L[i]))
     ends = {p for k in tot for p in k}
     ok((12150000, 2500000) in ends and (12151600, 2501200) in ends, '路口座標還原正確')
     by = lambda nm: [v for v in tot.values() if v[0] == nm]
-    ok(all(v[2] & S.BRI and v[3] == 0 for v in by('東西3路')), '橋面不算淹水')
+    ok(all(v[2] & S.BRI and v[3] == FR.NO for v in by('東西3路')), '橋面不算淹水')
     ok(all(v[2] & S.ONE for v in by('東西5路')), '單行')
-    ok(any(v[3] == 3 and v[4] == 3 for v in by('東西6路')) and any(v[3] == 0 for v in by('東西6路')), '同一條路依會不會淹切開；從 500 毫米開始會淹 0.3 公尺')
+    ok(any(v[3] == 9 and v[4] == (6, FR.NO) for v in by('東西6路')) and any(v[3] == FR.NO for v in by('東西6路')), '同一條路依會不會淹切開；三種延時各存開始淹 0.3 公尺的雨量')
     ok(any(v[2] & S.SLOPE for v in by('南北1街')) and any(not v[2] & S.SLOPE for v in by('南北1街')) and not any(v[2] & S.SLOPE for v in by('南北5街')), '進出影響範圍的地方切開，只標範圍內的那一段')
     ok(abs(sum(v[5] for v in by('東西0路')) - 1615) < 15, f'路長正確（{sum(v[5] for v in by("東西0路")):.0f} 公尺）')
     ok(all(abs(a[0] - b[0]) + abs(a[1] - b[1]) <= 210 for (a, b), v in tot.items()), '每個路口都切開')

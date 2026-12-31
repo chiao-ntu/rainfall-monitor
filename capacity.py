@@ -9,7 +9,7 @@
 級別：0 達到標準、1 有條件（要確認）、2 低於標準、9 沒有資料（沒有資料不等於沒問題，一定要標出來）。
   1. 避難收容量能：能用的室內收容所（適用水災或土石流、不淹水、不在土石流或大規模崩塌影響範圍）收得下多少人
      需求＝撤離人數 × 會去收容所的比例。比例用 NCDR 2019（衛福部 2011–2018 年 37 場事件）：土石流三到五成、水災六到七成；高低兩端都算
-     撤離人數＝土石流保全住戶＋淹水 1 公尺以上範圍的人口（用道路長度加權推估，Reibel & Bufalino 2005；1 公尺取自臺中市收容所設置要點規劃收容所的淹水深度）
+     撤離人數＝土石流保全住戶＋住在周圍淹 1 公尺以上建物的人口（人口依建物分配，Maantay & Maroko 2009, Applied Geography 29, 111；建物不到 100 棟的地方用道路長度加權，Reibel & Bufalino 2005；1 公尺取自臺中市收容所設置要點規劃收容所的淹水深度）
      收得下高端 → 0；連低端都收不下 → 2；中間 → 1；收容所沒寫適用災害、算進去就夠的 → 9（資料不全，不能說不足）
   2. 脆弱族群後送：會淹水或在影響範圍內的護理、長照、身障機構，以及有病患的易成孤島地區，有沒有安全的路到醫院
      安全＝不經過影響範圍，也不經過淹水 0.3 公尺以上的路（Pregnolato 等 2017）；有路 → 1（要提早安排），沒有路 → 2（雨下大之前就要走）
@@ -17,7 +17,7 @@
      日數＝衛福部要點（112-11-23，易成孤島地區 10 日）與縣市自訂標準取嚴；存量由 opendata/stock_qty.csv 補登，沒有補登的一律標 9
   4. 對外交通：易成孤島地區有沒有路可以避開影響範圍（roads_net.py 的 out）；有 → 1，沒有 → 2
   5. 基礎維生設施：供水到這裡的淨水場、當地的變電所會不會淹水或在影響範圍內；會 → 1，不會 → 0，沒有設施資料 → 9
-每個鄉鎮市區有五種情境：0 只有坡地災害（沒有淹水），1–4 是 24 小時 200、350、500、650 毫米。依預報顯示時，由 gate() 決定每個鄉鎮市區用哪一種。
+每個鄉鎮市區的情境：0 只有坡地災害（沒有淹水），1 起是 24 小時 200、350、500、650、800、1000、1200、1500、2000 毫米。依預報顯示時，由 gate() 決定每個鄉鎮市區用哪一種。
 """
 import csv
 import hashlib
@@ -27,9 +27,10 @@ import re
 import sys
 
 import base_data as B
+import flood_rain as FR
 
-VER = 4                                                            # 算法或格式有改時換號，路線會自動重算
-RAIN = (200, 350, 500, 650)                                      # 24 小時雨量（毫米），對應設施 fl 的四碼
+VER = 6                                                            # 算法或格式有改時換號，路線會自動重算
+RAIN = (200, 350, 500, 650, 800, 1000, 1200, 1500, 2000)       # 24 小時雨量（毫米）；650 以內是水利署的模擬，以上是 flood_rain.py 依地形推估
 IND = ('shelter', 'care', 'stock', 'road', 'life')
 DEB, FLD = (.3, .5), (.6, .7)                                      # 撤離後會去收容所的比例（土石流、水災）
 DAY0 = 10                                                          # 衛福部：離島與易成孤島地區
@@ -44,48 +45,48 @@ def days(tw):
 
 
 def lv(x, i):
-    """第 i 種情境（0 只有坡地災害、1–4 四種雨量）會不會受影響：影響範圍內，或淹水 0.3 公尺以上"""
-    return bool(x.get('z')) or i > 0 and (x.get('fl') or '0000')[i - 1] != '0'
+    """第 i 種情境（0 只有坡地災害、1 起是 RAIN 各級雨量）會不會受影響：影響範圍內，或淹水 0.3 公尺以上（w 的第一碼＝24 小時下到第幾級會淹 0.3 公尺）"""
+    w = (x.get('w') or '-')[0]
+    return bool(x.get('z')) or i > 0 and w != '-' and FR.MM[24][FR.CH.index(w) - 1] <= RAIN[i - 1]
 
 
 def exposed(F):
-    """需要後送的對象：四種雨量中至少一種會受影響的機構，以及有病患的易成孤島地區"""
+    """需要後送的對象：各級雨量中至少一種會受影響的機構，以及有病患的易成孤島地區"""
     out = []
     for k in ('nurse', 'care', 'disab'):
-        out += [(x['tw'], x['n'], x['c'], k, x) for x in F.get(k) or [] if x.get('c') and (x.get('z') or x.get('fl'))]
+        out += [(x['tw'], x['n'], x['c'], k, x) for x in F.get(k) or [] if x.get('c') and (x.get('z') or (x.get('w') or '-')[0] != '-')]
     out += [(x['tw'], x['n'], x['c'], 'iso', x) for x in F.get('iso') or [] if x.get('c') and x.get('sick')]
     return out
 
 
 def sign(F):
     h = hashlib.md5()
-    for x in [(t, n, c) for t, n, c, _, _ in exposed(F)] + [(x['n'], x['c'], x.get('fl'), bool(x.get('z'))) for x in F.get('hosp') or [] if x.get('c')]:
+    for x in [(t, n, c) for t, n, c, _, _ in exposed(F)] + [(x['n'], x['c'], (x.get('w') or '')[:1], bool(x.get('z'))) for x in F.get('hosp') or [] if x.get('c')]:
         h.update(repr(x).encode())
     I = B.rd('impact_geo.json')
     return f"{VER} {F.get('flv')} {I.get('asof')} {h.hexdigest()[:12]}"
 
 
 def network(F):
-    """路網與淹水、影響範圍疊合：每個鄉鎮市區道路淹水的比例、每個後送對象到醫院的路程（公里；None＝沒有路）：[平時, 只避開影響範圍, 四種雨量]"""
+    """路網與淹水、影響範圍疊合：每個鄉鎮市區道路淹水的比例、每個後送對象到醫院的路程（公里；None＝沒有路）：[平時, 只避開影響範圍, 各級雨量]"""
     import numpy as np
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra
     from scipy.spatial import cKDTree
 
-    import flood_pack as FP
     import infra_data as I
     import roads_net as N
     G = N.Net(N.local_ways())
     _, pen = G.hits(B.Zones().z)
     xy, m = G.xy, (G.xy[G.u] + G.xy[G.v]) / 2
     br = np.array([bool(p['b'] or p['t']) for _, p in G.W])[G.w]
-    dep = []
+    D, dep = FR.Thr(24), []
+    a, b = D.many(xy), D.many(m)
+    q = np.stack([a[G.u], a[G.v], b])                              # 路段兩端與中間
+    c = q.min(0)                                                   # 能不能走：取最早淹到的
+    c[br] = FR.NO
     for mm in RAIN:
-        D = FP.Depth(os.path.join(B.HERE, 'flood', f'24h{mm}d.bin'))
-        a, b = D.many(xy), D.many(m)
-        d = np.maximum(np.maximum(a[G.u], a[G.v]), b)
-        d[br] = 0
-        dep.append(np.maximum(d, dep[-1]) if dep else d)           # 較小雨量會淹的地方，較大雨量也算會淹（原圖各情境分開模擬，少數位置不一致）
+        dep.append(D.cls(c, mm))
     T = I.Towns()
     tw = np.full(len(m), -1)
     names = [k for k, _, _ in T.T]
@@ -98,7 +99,7 @@ def network(F):
             tw[q[z]] = i
     ok = tw >= 0
     tot = np.bincount(tw[ok], G.len[ok], len(names))
-    sh = np.array([np.bincount(tw[ok], G.len[ok] * (d[ok] >= 3), len(names)) / np.maximum(tot, 1) for d in dep])       # 3＝淹水 1 公尺以上
+    sh = np.array([np.bincount(tw[ok], G.len[ok] * sum(D.cls(v, mm)[ok] >= 3 for v in q) / 3, len(names)) / np.maximum(tot, 1) for mm in RAIN])       # 3＝淹水 1 公尺以上
     street = {k: [round(float(v), 4) for v in sh[:, i]] for i, k in enumerate(names) if tot[i] > 0}
     n, f = len(xy), np.array([.9157, 1.])
     X = exposed(F)
@@ -179,7 +180,7 @@ def last(food, water, pop):
 
 def way(net, x, i):
     """後送對象 x 在情境 i 到醫院的安全路程（公里）；0＝沒有安全的路，-1＝離道路太遠，算不出來。易成孤島地區再參考完整路網的結果（out）"""
-    r = net['route'].get(f'{x[0]}|{x[1]}') or [None] * 6
+    r = net['route'].get(f'{x[0]}|{x[1]}') or [None] * (len(RAIN) + 2)
     if x[3] == 'iso' and x[4].get('out') is not None and x[4]['out'] > 0:
         return 0
     return -1 if r[0] is None else 0 if r[i + 1] is None else max(r[i + 1], .1)
@@ -188,7 +189,7 @@ def way(net, x, i):
 def gate(data, flood, FT):
     """未來 3 天要看哪一種情境（強降雨時）→ {鄉鎮市區: 0–4}；沒有列的表示預報到不了
     坡地災害：72 小時內有效累積雨量達到警戒值；淹水：把 6、12 小時的模擬情境換成淹水面積相當的 24 小時情境"""
-    out, ix = {}, [FT['sc'].index(f'24h{m}') for m in RAIN]
+    out, ix = {}, [FT['sc'].index(f'24h{m}') for m in RAIN[:4]]
     for w in data.get('townships') or []:
         k, r = w['county'] + w['township'], (w.get('etr_rng') or {}).get('72h')
         if r and len(r) > 2 and r[2] is not None and r[2] >= 100:
@@ -214,6 +215,9 @@ def build(net=None):
     by = lambda L, key: {k: [x for x in L if key(x) == k] for k in {key(x) for x in L}}
     sh, rv, iso = by(S, lambda x: x['cty'] + x['twn']), by(R, lambda x: x['c'] + x['t']), by(F.get('iso') or [], lambda x: x['tw'])
     ex, pw = by(exposed(F), lambda x: x[0]), by([x for x in F.get('power') or [] if '變電所' in x['n'] or x.get('lv') == '變電所'], lambda x: x['tw'])
+    BT = B.rd('bld/town.json')
+    HM, st24 = {k: v for k, v in BT['t'].items() if v[0] >= 100}, list(BT['step']['24'])
+    homes = lambda t, mm: sum(HM[t][1][st24.index(mm)][2:]) / HM[t][0]       # 周圍淹 1 公尺以上的建物占多少
     wt, Q, out = served(F.get('water') or [], names), stock(), {}
     for t in names:
         deb = sum(x['hh'] * x['n'] / max(x['h'], 1) for x in rv.get(t, ()))
@@ -223,7 +227,7 @@ def build(net=None):
         ip, no = sum(x['pop'] or 0 for x in L), sum(x['pop'] or 0 for x in L if x.get('out') != 0)
         need, cap, E, U = [], [], [], []
         for i in range(len(RAIN) + 1):
-            w = pop.get(t, 0) * net['street'].get(t, [0] * 4)[i - 1] if i else 0
+            w = pop.get(t, 0) * (homes(t, RAIN[i - 1]) if t in HM else net['street'].get(t, [0] * len(RAIN))[i - 1]) if i else 0
             lo, hi = DEB[0] * deb + FLD[0] * w, DEB[1] * deb + FLD[1] * w
             c = sum(x['cap'] for x in H if not lv(x, i))
             need.append([round(lo), round(hi)])
@@ -239,7 +243,7 @@ def build(net=None):
             e['s'].append([a, g, 9, 2 if no else 1 if L else 0, 1 if f else 0 if wt.get(t) or pw.get(t) else 9])
         if max(h for _, h in need):
             e['need'], e['cap'] = need, cap
-        E = [[x[1], x[3], [int(x[3] == 'iso' or lv(x[4], i)) for i in range(5)], [way(net, x, i) for i in range(5)], (net['route'].get(f'{x[0]}|{x[1]}') or [None])[0], x[4].get('sick') or 0] for x in ex.get(t, ())]
+        E = [[x[1], x[3], [int(x[3] == 'iso' or lv(x[4], i)) for i in range(len(RAIN) + 1)], [way(net, x, i) for i in range(len(RAIN) + 1)], (net['route'].get(f'{x[0]}|{x[1]}') or [None])[0], x[4].get('sick') or 0] for x in ex.get(t, ())]
         if E:
             e['ex'] = E
         if L:

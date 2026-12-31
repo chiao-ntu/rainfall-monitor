@@ -24,8 +24,10 @@ const curve = k=>{ const v = S.d && S.d.r[k], [a, b] = win(); return v ? {t0:Dat
 const rank = k=>{ const f = S.d && S.d.f[k]; if(!f) return [-1, -1]; let [a, b] = win(), m = -1, h = -1; if(S.m !== 'c') b--; for(let i = 1; i < f.length; i++) if(f[i][0] >= a && f[i][0] <= b){ m = Math.max(m, f[i][1]); h = Math.max(h, f[i][2]); } return [m, h]; };
 //  → [預報中間值的淹水情境, 強降雨的]，-1＝還沒到最小的情境
 const flood = k=>{ const r = rank(k); return r.map(i=>i < 0 ? -1 : S.d.f[k][0][i]); };
-//  整備量能要看哪一種情境：-1 不需要撤離、0 只有坡地災害、1–4 是 24 小時 200、350、500、650 毫米（規則同 capacity.gate）
-function cap(k, t){ if(!S.d) return -1; const e = etr(t), r = rank(k)[1]; return r >= 0 ? S.d.c[k][r] : e && e[2] >= 100 ? 0 : -1; }
+//  時段內 6、12、24 小時累積雨量的最大值 → {24:[預報中間值, 強降雨], 12:…, 6:…}（毫米）；固定長度的時段，最後一格是時段結束後那一段，不算
+function mm(k){ const q = S.d && S.d.q && S.d.q[k]; if(!q) return null; const o = S.d.q0, [a, b0] = win(), b = S.m === 'c' ? b0 : b0 - 1, O = {}; for(const [h, n] of [[24, 4], [12, 2], [6, 1]]) O[h] = q.map(v=>{ let m = 0; for(let e = a; e <= b; e++){ let t = 0; for(let i = Math.max(o, e - n + 1); i <= e; i++) t += v[i - o] || 0; if(t > m) m = t; } return m; }); return O; }
+//  整備量能要看哪一種情境：-1 不需要撤離、0 只有坡地災害、1 起是 capacity.json 的各級雨量（淹水面積相當的 24 小時雨量，取不低於它的那一級）
+function cap(k, t, R){ if(!S.d) return -1; const e = etr(t), m = window.Rain ? Rain.eq24(k, true) : 0, L = R || [200, 350, 500, 650]; if(m >= 100 && Rain.area(k, 0, true) > .05){ const i = L.findIndex(v=>v >= m); return i < 0 ? L.length : i + 1; } return e && e[2] >= 100 ? 0 : -1; }
 //  時段內最早什麼時候達到警戒值（強降雨時）、最早什麼時候開始可能淹水 → 每 6 小時一段的起始時間
 function first(t){
   if(!t || !S.d) return {}; const k = t.county + t.township, [a, b] = win(), e = S.d.e[k], O = {}; if(e) for(let s = Math.max(a, S.d.k0); s <= b; s++) if((e[2] || [])[s - S.d.k0] >= 100){ O.etr = at(s); break; }
@@ -47,5 +49,5 @@ function drag(q, v, el){ S[q] = v; if(S.a > S.b){ if(q === 'a') S.b = S.a; else 
 const step = (q, d)=>{ const n = (S.d ? S.d.n : 40) - nowSeg() - 1; drag(q, Math.max(0, Math.min(n, S[q] + d))); };
 const st = document.createElement('style'); st.textContent = `.ah{font-size:12px;margin:2px 0 6px}.ah label{display:inline-flex;align-items:center;gap:6px}.ah select{font-size:12px;padding:4px 6px;background:#061220;color:#e3eef8;border:1px solid #2a5a7a;border-radius:6px}.ah-r{display:flex;align-items:center;gap:7px;margin-top:6px}.ah-r input{flex:1;min-width:70px;height:6px;accent-color:#3a9adf}.ah-r button{width:26px;height:26px;padding:0;border:1px solid #2a5a7a;background:#0d2035;color:#cfe4f5;border-radius:6px;cursor:pointer;flex:none}.ah-r b{font-weight:600;min-width:6.4em;text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:1000px){.ah{font-size:15px}.ah-r button{width:42px;height:42px;font-size:18px}.ah-r input{height:10px}}`; document.head.appendChild(st);
-window.Ahead = {S, PRE, load, win, label, etr, first, rain, curve, flood, cap, top, key, html, paint, set, drag, step, at, on:f=>hooks.push(f)};
+window.Ahead = {S, PRE, load, win, label, etr, first, rain, curve, flood, mm, cap, top, key, html, paint, set, drag, step, at, on:f=>hooks.push(f)};
 })();

@@ -6,7 +6,8 @@
   road.bin  全部道路（國道到巷弄、步道），依 z13 圖磚分塊，網頁只抓用得到的那幾塊（HTTP Range）
   main.bin  國道到鄉道，依 z10 分塊，長距離時中間段用這一份
   mark.bin  有名稱的建物、校園、院區外框，讓地標對到正確的那一棟
-每一段路標好：等級、單行、橋、隧道、能不能走路／騎車／開車、是否在土石流或大規模崩塌影響範圍、24 小時下多少毫米時會淹 0.3 公尺以上。
+  exit.json 車站出入口（OpenStreetMap 的 railway=subway_entrance）：臺北捷運以外的系統用它標出入口位置
+每一段路標好：等級、單行、橋、隧道、能不能走路／騎車／開車、是否在土石流或大規模崩塌影響範圍、24、12、6 小時各下多少毫米時會淹 0.3 公尺以上（flood_rain.py 的代碼）。
   0.3 公尺：車輛無法安全通行的水深（Pregnolato et al. 2017, Transportation Research Part D 55, 67）。
   橋面不算淹水；隧道不算坡地災害；600 公尺以下的地下道照樣算淹水。
 路網來源：OpenStreetMap（ODbL）。都市地區的完整度接近全部（Barrington-Leigh & Millard-Ball 2017, PLoS ONE 12, e0180698）。
@@ -24,8 +25,9 @@ from datetime import datetime
 
 import base_data as B
 import flood_pack as FP
+import flood_rain as FR
 
-VER = 1
+VER = 2
 OUT, STATE, DAYS = 'net', os.path.join('archive', 'base', 'street.json'), 60
 CLS = ('motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service', 'track', 'pedestrian', 'footway', 'steps')
 ALIAS = {'road': 'unclassified', 'path': 'footway', 'cycleway': 'footway', 'bridleway': 'footway'}
@@ -71,6 +73,8 @@ KIND = (('sch', 'amenity', ('school', 'university', 'college', 'kindergarten')),
 
 
 def kind(t):
+    if t.get('location') == 'underground' or (t.get('layer') or '').startswith('-'):      # 地下車站、地下街不是看得到的建物
+        return ''
     for k, a, v in KIND:
         if t.get(a) in v:
             return k
@@ -78,10 +82,10 @@ def kind(t):
 
 
 def parse(path):
-    """→ (道路屬性 [(等級, 旗標, 名稱)], 每條的點數, 座標一維陣列, 地標 [(類別, 名稱, [[經度, 緯度]…]）])"""
+    """→ (道路屬性 [(等級, 旗標, 名稱)], 每條的點數, 座標一維陣列, 地標 [(類別, 名稱, [[經度, 緯度]…], 外形)], 車站出入口 [[經度, 緯度, 編號]…])"""
     import osmium
-    W, n, xy, M = [], array.array('i'), array.array('d'), []
-    for o in osmium.FileProcessor(path).with_locations().with_areas(osmium.filter.KeyFilter('name')).with_filter(osmium.filter.KeyFilter('highway', 'name')):
+    W, n, xy, M, X = [], array.array('i'), array.array('d'), [], []
+    for o in osmium.FileProcessor(path).with_locations().with_areas(osmium.filter.KeyFilter('name')).with_filter(osmium.filter.KeyFilter('highway', 'name', 'railway')):
         t = o.tags
         if o.is_way():
             a = attrs(t) if 'highway' in t else None
@@ -99,11 +103,14 @@ def parse(path):
             if k and (nm := B.n_(t.get('name:zh') or t.get('name'))):
                 R = [[(q.lon, q.lat) for q in r] for r in o.outer_rings()]
                 M.append((k, nm, max(R, key=lambda r: abs(FP.ring_km2(r)))))
+        elif o.is_node() and t.get('railway') in ('subway_entrance', 'train_station_entrance'):
+            r = re.search(r'[A-Z]?\d{1,2}[A-Z]?', t.get('ref') or t.get('name') or '')
+            X.append([round(o.location.lon, 6), round(o.location.lat, 6), r[0] if r else ''])
         elif o.is_node() and 'name' in t:
             k = kind(t)
             if k and k != 'bld':
                 M.append((k, B.n_(t.get('name:zh') or t.get('name')), [(o.location.lon, o.location.lat)]))
-    return W, n, xy, M
+    return W, n, xy, M, X
 
 
 def local():
@@ -126,8 +133,8 @@ def local():
 
 
 def flood_first(np, ax, ay, bx, by, L, skip, D):
-    """每一小段：24 小時 200、350、500、650 毫米中，從哪一個開始會淹 0.3 公尺以上（1–4，0＝都不會）；以及 650 毫米時的級別"""
-    first, lv = np.zeros(len(ax), np.uint8), np.zeros(len(ax), np.uint8)
+    """每一小段沿線（每 12 公尺一點）最早淹到 0.3 公尺的雨量代碼 → (段數, 3)，依 24、12、6 小時；255＝到上限都不會"""
+    out = np.full((len(ax), 3), FR.NO, np.uint8)
     k = np.flatnonzero(~skip)
     for s in range(0, len(k), 1500000):
         j = k[s:s + 1500000]
@@ -135,16 +142,11 @@ def flood_first(np, ax, ay, bx, by, L, skip, D):
         i = np.repeat(np.arange(len(j)), m)
         t = (np.arange(len(i)) - np.repeat(np.cumsum(m) - m, m) + .5) / m[i]
         P = np.column_stack([ax[j][i] + (bx[j] - ax[j])[i] * t, ay[j][i] + (by[j] - ay[j])[i] * t])
-        top = np.zeros(len(j), np.uint8)
-        for q, d in enumerate(D):                          # 雨量小的會淹，雨量大的就一定算會淹
-            v = np.zeros(len(j), np.uint8)
-            np.maximum.at(v, i, d.many(P))
-            top = np.maximum(top, v)
-            f = first[j]
-            f[(f == 0) & (top >= 2)] = q + 1
-            first[j] = f
-        lv[j] = top
-    return first, lv
+        for q, h in enumerate(FR.HS):
+            v = np.full(len(j), FR.NO, np.uint8)
+            np.minimum.at(v, i, D[h].many(P)[:, 0])
+            out[j, q] = v
+    return out
 
 
 def edges(W, n, xy, zones, D):
@@ -166,13 +168,15 @@ def edges(W, n, xy, zones, D):
     deg = np.bincount(inv, minlength=len(K))
     fg = F[w]
     if D:
-        fl, lv = flood_first(np, a[:, 0] / Q, a[:, 1] / Q, b[:, 0] / Q, b[:, 1] / Q, L, (fg & BRI) > 0, D)
+        th = flood_first(np, a[:, 0] / Q, a[:, 1] / Q, b[:, 0] / Q, b[:, 1] / Q, L, (fg & BRI) > 0, D)
         long_tun = (fg & TUN) > 0
         if long_tun.any():                                 # 長隧道不算淹水，600 公尺以下的地下道照算
             wl = np.bincount(w, L, len(n))
-            fl[long_tun & (wl[w] > 600)] = 0
+            th[long_tun & (wl[w] > 600)] = FR.NO
     else:
-        fl = lv = np.zeros(len(a), np.uint8)
+        th = np.full((len(a), 3), FR.NO, np.uint8)
+    #  在淹水程度明顯不同的地方切開（不會、1000 毫米以上、650、500、350、200 毫米以內）；段內取最早淹到的
+    fl = 6 - np.searchsorted(np.array([FR.MM[24].index(m) + 1 for m in (200, 350, 500, 650, 1000)] + [254]), th[:, 0], side='left').astype(np.uint8)
     #  影響範圍：沿用聯外道路分析的判斷（roads_net.Net.hits）
     N = RN.Net.__new__(RN.Net)
     N.np, N.xy, N.u, N.v, N.w = np, np.column_stack([K // 10000000, K % 10000000]) / Q, u, v, w
@@ -190,7 +194,7 @@ def edges(W, n, xy, zones, D):
     e = np.cumsum(cut) - 1
     at = np.flatnonzero(cut)
     ne = len(at)
-    E = {'c': C[w[at]], 'f': F[w[at]] | (sl[at] * SLOPE).astype(np.uint8), 'fl': fl[at], 'lv': np.maximum.reduceat(np.where(fl > 0, lv, 0), at) if len(at) else lv, 'L': np.bincount(e, L, ne), 'w': w[at]}
+    E = {'c': C[w[at]], 'f': F[w[at]] | (sl[at] * SLOPE).astype(np.uint8), 'th': np.minimum.reduceat(th, at, axis=0) if len(at) else th, 'L': np.bincount(e, L, ne), 'w': w[at]}
     #  線形：每一段的點＝起點＋各小段的終點；拿掉偏離不到 1.2 公尺的中間點
     m = np.bincount(e, minlength=ne) + 1
     st = np.cumsum(m) - m
@@ -262,7 +266,7 @@ def pack(E, W, z, pick):
         u8 = lambda v: np.asarray(v).astype(np.uint8).tobytes()
         t = json.dumps(names, ensure_ascii=False, separators=(',', ':')).encode()
         raw = struct.pack('<III', len(j), int(keep.sum()), len(t)) + np.clip(np.round(E['L'][j] * 2), 1, 65535).astype('<u2').tobytes() + np.array(ix, '<u2').tobytes() + i16(start[:, 0]) + i16(start[:, 1]) + i16(d[keep, 0]) + i16(d[keep, 1]) \
-            + u8(E['c'][j]) + u8(E['f'][j]) + u8(E['fl'][j] | E['lv'][j] << 3) + u8(m) + t
+            + u8(E['c'][j]) + u8(E['f'][j]) + u8(np.zeros(len(j))) + u8(m) + u8(E['th'][j, 0]) + u8(E['th'][j, 1]) + u8(E['th'][j, 2]) + t
         T[f'{x}/{y}'] = zlib.compress(raw, 9)
     return T
 
@@ -328,11 +332,11 @@ def sig():
 
 
 def build(R, full, now, zones=None, D=None):
-    W, n, xy, M = R
+    W, n, xy, M = R[:4]
     if zones is None:
         zones = B.Zones().z
     if D is None:
-        D = [FP.Depth(os.path.join(B.HERE, FP.OUT, h + 'd.bin')) for h in FP.H24]
+        D = {h: FR.Thr(h) for h in FR.HS}
     E = edges(W, n, xy, zones, D)
     meta = {'v': VER, 'at': now.strftime('%Y-%m-%d'), 'full': int(full), 'src': 'OpenStreetMap'}
     T = pack(E, W, 13, E['c'] >= 0)
@@ -341,8 +345,10 @@ def build(R, full, now, zones=None, D=None):
     a, b = write('road.bin', T, {**meta, 'z': 13}), write('main.bin', pack(E, W, 10, E['c'] <= 4), {**meta, 'z': 10})
     if M is not None:
         write('mark.bin', marks(M), {**meta, 'z': 13})
+        if len(R[4]) >= 200:
+            B.wr(os.path.join(OUT, 'exit.json'), {'at': meta['at'], 'src': 'OpenStreetMap', 'e': R[4]})
     km = lambda q: round(float(E['L'][q].sum()) / 1000)
-    print(f"街道路網：{len(E['c']):,} 段、{km(E['c'] >= 0):,} 公里；在影響範圍內 {km((E['f'] & SLOPE) > 0):,} 公里、24 小時 500 毫米會淹 0.3 公尺以上 {km((E['fl'] > 0) & (E['fl'] <= 3)):,} 公里；檔案 {(a + b) / 1e6:.1f} MB" + (f'；有名稱的建物與院區 {len(M):,} 處' if M is not None else ''))
+    print(f"街道路網：{len(E['c']):,} 段、{km(E['c'] >= 0):,} 公里；在影響範圍內 {km((E['f'] & SLOPE) > 0):,} 公里、24 小時 500 毫米會淹 0.3 公尺以上 {km(E['th'][:, 0] <= FR.MM[24].index(500) + 1):,} 公里、1000 毫米 {km(E['th'][:, 0] <= FR.MM[24].index(1000) + 1):,} 公里；檔案 {(a + b) / 1e6:.1f} MB" + (f'；有名稱的建物與院區 {len(M):,} 處' if M is not None else ''))
     return E
 
 
@@ -365,14 +371,8 @@ def main(argv=()):
     p = next((a for a in argv if a.endswith('.pbf')), '/tmp/taiwan.osm.pbf')
     try:
         if not os.path.exists(p):
-            import requests
-
             import infra_data as I
-            with requests.get(I.PBF, stream=True, timeout=300) as r:
-                r.raise_for_status()
-                with open(p, 'wb') as f:
-                    for c in r.iter_content(1 << 20):
-                        f.write(c)
+            I.osm_file(p)
         R = parse(p)
         if len(R[0]) < (0 if p != '/tmp/taiwan.osm.pbf' else 200000):
             raise RuntimeError(f'道路只有 {len(R[0])} 條')

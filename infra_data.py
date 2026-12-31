@@ -41,6 +41,7 @@ import base_data as B
 HERE = B.HERE
 STATE = os.path.join('archive', 'base', 'infra.json')
 PBF = 'https://download.geofabrik.de/asia/taiwan-latest.osm.pbf'
+PBFS = (PBF, 'https://geo2day.com/asia/taiwan.pbf')                 # 兩個站台每天都從 OpenStreetMap 切一份臺灣；第一個連不上就用第二個
 RAW = os.path.join(HERE, 'opendata', 'raw', 'datagov')
 DAYS = {'osm': 30, 'curve': 30, 'rseg': 30}                                  # 其餘來源每 7 天
 CPC = 'https://vipmbr.cpc.com.tw/openData/getStationInfo'
@@ -51,6 +52,35 @@ def norm(s):
 
 
 # ── 取得與解析 ────────────────────────────────────────
+def osm_file(path, urls=PBFS, tries=2):
+    """下載 OpenStreetMap 臺灣圖資。站台擋掉或連不上時換下一個；檔案不完整的不採用"""
+    import time
+
+    import requests
+    err = None
+    for u in urls:
+        for k in range(tries):
+            try:
+                with requests.get(u, stream=True, timeout=(20, 300), headers={'User-Agent': 'FORMOSA-rainfall-monitor/1.0 (+https://chiao-ntu.github.io/rainfall-monitor/)'}) as r:
+                    r.raise_for_status()
+                    n = 0
+                    with open(path + '.part', 'wb') as f:
+                        for c in r.iter_content(1 << 20):
+                            n += f.write(c)
+                    want = int(r.headers.get('Content-Length') or 0)
+                with open(path + '.part', 'rb') as f:
+                    if b'OSMHeader' not in f.read(64) or n < 5e7 or want and n != want:
+                        raise RuntimeError(f'檔案不完整（{n / 1e6:.0f} MB）')
+                os.replace(path + '.part', path)
+                print(f'  OSM 圖資 {n / 1e6:.0f} MB：{u.split("/")[2]}')
+                return path
+            except (requests.RequestException, RuntimeError, OSError) as e:
+                err = e
+                print(f'  OSM 圖資 {u.split("/")[2]} 第 {k + 1} 次：{type(e).__name__} {str(e)[:120]}')
+                time.sleep(8 * (k + 1))
+    raise RuntimeError(f'OSM 圖資都抓不到：{type(err).__name__} {str(err)[:90]}')
+
+
 def fetch(url, tries=2):
     import requests
     err = ''
@@ -771,12 +801,8 @@ def main(force=(), get=fetch, pbf=None, now=None):
             p = pbf
             if not p:
                 p = '/tmp/taiwan.osm.pbf'
-                import requests
-                with requests.get(PBF, stream=True, timeout=300) as r:
-                    r.raise_for_status()
-                    with open(p, 'wb') as fh:
-                        for c in r.iter_content(1 << 20):
-                            fh.write(c)
+                if not os.path.exists(p):
+                    osm_file(p)
             import subprocess
             subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-c', os.path.join(HERE, 'requirements.txt'), 'osmium', 'numpy', 'scipy'], check=True)
             ways, P = osm_parse(p)

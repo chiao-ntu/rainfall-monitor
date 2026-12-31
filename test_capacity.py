@@ -24,7 +24,7 @@ D = B.rd('capacity.json')
 T, names = D['t'], set(B.rd('town_polys.json'))
 F = B.rd('facilities.json')
 # 1. 格式與涵蓋
-ok(set(T) == names and all(len(e['s']) == 5 and all(re.fullmatch('[0129]{5}', s) for s in e['s']) for e in T.values()), f'{len(T)} 個鄉鎮市區、五種情境、五項級別')
+ok(set(T) == names and all(all(re.fullmatch('[0129]{5}', s) for s in e['s']) and len(e['s']) == len(C.RAIN) + 1 for e in T.values()), f'{len(T)} 個鄉鎮市區、{len(C.RAIN) + 1} 種情境、五項級別')
 ok(B.rd('ask/capacity.json') == D and C.build() == D, '網頁與對話用同一份，而且和目前的設施資料一致')
 ok(B.rd(C.NETF)['sig'] == C.sign(F), '安全路線和目前的設施、圖資同一版')
 # 2. 收容：收得下高端才算達標、連低端都收不下才算不足、適用災害沒寫的不能說不足
@@ -43,7 +43,7 @@ ok(all(s[1] == ('0' if not [x for x in e.get('ex', []) if x[2][i]] else '2' if a
 net = B.rd(C.NETF)
 ok(C.way(net, ('x', 'y', None, 'care', {}), 1) == -1 and C.way({'route': {'a|b': [3, 3, None, 5, None, None]}}, ('a', 'b', None, 'care', {}), 1) == 0 and C.way({'route': {'a|b': [3, 3, 3, 5, None, None]}}, ('a', 'b', None, 'iso', {'out': 2}), 1) == 0, '算不出來回 -1、沒有路回 0、易成孤島地區以完整路網為準')
 near = [r for r in net['route'].values() if r[0] is not None]
-ok(all(r[j] is None or r[j] >= r[0] - .11 for r in near for j in range(1, 6)), '避開災害的路不會比平常的路短')
+ok(all(r[j] is None or r[j] >= r[0] - .11 for r in near for j in range(1, len(r))), '避開災害的路不會比平常的路短')
 # 4. 物資：取先用完的那一樣；沒有資料一律標 9；日數取比較嚴的
 ok(C.last(900, 1e9, 10)[0] == 30 and C.last(900, 1e9, 30)[0] == 10 and C.last(900, 1500, 100) == (2, '水'), '900 人份給 10 人撐 30 天、30 人撐 10 天；水先用完就看水')
 Q = C.stock()
@@ -69,5 +69,6 @@ ok(set(s) >= {'嘉義縣大林鎮', '嘉義縣溪口鄉', '臺南市新營區'} 
 FT = B.rd('flood/town.json')
 g = C.gate({'townships': [{'county': '嘉義縣', 'township': '東石鄉', 'etr_rng': {'72h': [10, 20, 30]}}, {'county': '南投縣', 'township': '信義鄉', 'etr_rng': {'72h': [50, 80, 120]}}, {'county': '嘉義縣', 'township': '民雄鄉'}]}, {'嘉義縣東石鄉': [-1, FT['sc'].index('24h350')]}, FT)
 ok(g == {'嘉義縣東石鄉': 2, '南投縣信義鄉': 0}, f'預報到不了的不列；只有坡地災害是 0 {g}')
+ok(D['rain'] == list(C.RAIN) and all(a >= b for e in T.values() if 'cap' in e for a, b in zip(e['cap'][3:], e['cap'][4:])), '650 毫米以上到 2,000 毫米也有算')
 print(f'{n - f}/{n} 通過')
 raise SystemExit(f > 0)

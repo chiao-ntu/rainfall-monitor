@@ -10,7 +10,7 @@ const N = require('./ncdr_obs.js');
 let f = 0; const ok = (c, m)=>{ console.log((c ? 'OK  ' : '!!  ') + m); if(!c) f++; };
 const body = (day, n = 700)=>`${day} 00:00 - ${N.add(day, 1)} 00:00\n` + Array.from({length: n}, (_, i)=>`S${String(i).padStart(4, '0')},${(120.5 + i / 1000).toFixed(4)},${(23 + i / 1000).toFixed(4)},${(i % 60) + .5},24,測站${i},台中市,和平區,66,66000290`).join('\n') + '\nBAD1,120.9,23.9,-998,24,壞站,台中市,和平區,66,1\nBAD2,120.9,23.9,,0,缺站,台中市,和平區,66,1\n';
 const PAGE = `<!DOCTYPE html><meta charset=utf-8><button>全部</button><input type=checkbox><div><input type=text value=2012-01-01><input type=text value=00:00><input type=text value=2012-01-02><input type=text value=00:00>
-<button onclick="go()">繪 圖</button></div><h4 id=t></h4><a href="#" onclick="window.open('/txt?d='+D);return false">雨量站資料</a><script>let D='';const T=(a,b)=>document.getElementById('t').textContent=a+' 00:00 - '+b+' 00:00 ( 24 Hours )';T('2026-12-24','2026-12-25');
+<button onclick="go()">繪 圖</button></div><h4 id=t></h4><a href="#" onclick="window.open('/txt?d='+D);return false">雨量站資料</a><script>let D='';const T=(a,b)=>document.getElementById('t').textContent=a+' 00:00 - '+b+' 00:00 ( 24 Hours )';T('2012-01-01','2012-01-02');
 async function go(){const v=[...document.querySelectorAll('input[type=text]')].map(e=>e.value);const r=await fetch('/draw?a='+v.join('|'));if(!r.ok)return;await new Promise(r=>setTimeout(r,300));D=v[0];T(v[0],v[2])}</script>`;
 let mode = 'ok', log = [], busy = 0, peak = 0;
 const srv = http.createServer(async (q, r)=>{

@@ -81,7 +81,7 @@ const L = (c, t)=>({c, t});
       r = await Q5('等一下會下雨嗎', rd(), '2026-09-01T09:30'); ok(/資料停在 08:00/.test(r.text), '雷達資料太舊時不硬答');
       r = await Q5('等一下會下雨嗎', null); ok(/還沒有/.test(r.text), '還沒有即時資料時講清楚');
       r = await Q5('水氣通量多少'); ok(/1240 kg/.test(r.text) && /算強/.test(r.text), r.text);
-      r = await Q5('民雄鄉3D'); ok(r.topic === 'd3' && /500 毫米：1,040 棟/.test(r.text), r.text); ok((await Q5('嘉義縣有幾棟會淹')).topic === 'd3', '問幾棟');
+      r = await Q5('民雄鄉3D'); ok(r.topic === 'd3' && /500 毫米：1,121 棟/.test(r.text), r.text); ok((await Q5('嘉義縣有幾棟會淹')).topic === 'd3', '問幾棟');
       for(const [q, t] of [['未來三天會下雨嗎', 'rain'], ['明天民雄會下雨嗎', 'rain'], ['民雄會淹水嗎', 'flood']]) ok((await Q5(q)).topic === t, `${q} 仍是 ${t}`); }
     r = await Q3('台20線落石'); ok(r.topic === 'road' && r.text.includes('臺東縣：9/1 一成以下、9/2 七成以上、9/3 四到七成') && r.text.includes('第 1　臺20線 155–160 公里（臺東縣海端鄉）') && r.text.includes('臺20線 155–160 公里（臺東縣海端鄉）：40 天') && !r.text.includes('臺8線'), r.text);
     r = await Q3('台8線'); ok(r.text.includes('臺中市省道傳出較嚴重落石坍方的機率都在一成以下') && !r.text.includes('路段順序'), r.text);
@@ -99,6 +99,11 @@ const L = (c, t)=>({c, t});
     r = await Q4('大同鄉會淹水嗎'); ok(r.topic === 'flood' && ['200 毫米：不到 0.1 平方公里', '350 毫米：約 2.0 平方公里（全區 2%），其中 0.5 平方公里會超過 1 公尺', '大約是 24 小時 200 毫米的情境，強降雨的話會到 24 小時 350 毫米', '收容所 1 處（甲國小）', '醫院 1 處（丙醫院）'].every(x=>r.text.includes(x)), r.text);
     N.flood = {}; r = await Q4('大同鄉積水'); ok(r.text.includes('還沒到模擬裡最小的情境'), r.text); delete N.flood; r = await Q4('大同鄉積水'); ok(!r.text.includes('未來 3 天'), r.text);
     r = await Q4('南澳鄉淹水'); ok(r.text.includes('水深都不到 0.3 公尺'), r.text); N.flood = {'宜蘭縣大同鄉':[-1, 7]}; r = await Q4('哪裡會淹水'); ok(r.topic === 'flood' && r.text.includes('1 個鄉鎮市區：宜蘭縣大同鄉（24 小時 350 毫米）'), r.text);
+    //  任意雨量：650 毫米以內是水利署模擬的內插，以上講明是推估；門檻字串決定列哪些設施
+    D.mm = [200, 350, 500, 650, 800, 1000, 1500, 2000]; D.t['宜蘭縣大同鄉'].r = [.05, 2, 4, 8, 9, 11, 14, 16]; D.t['宜蘭縣大同鄉'].s = {shelter:[['甲國小', '0123', '3568A----------'], ['乙國小', '0000', 'GKM------------']]}; N.flood = {};
+    r = await Q4('大同鄉下800毫米會怎樣'); ok(r.topic === 'flood' && /如果 24 小時下 800 毫米，會淹 0\.3 公尺以上的範圍約 9\.0 平方公里/.test(r.text) && /依地形往上推估/.test(r.text) && /收容所 1 處（甲國小）/.test(r.text), r.text);
+    r = await Q4('大同鄉賀伯等級的雨會怎樣'); ok(r.topic === 'flood' && /1,750 毫米/.test(r.text) && /收容所 2 處/.test(r.text), r.text);
+    r = await Q4('大同鄉雨量500毫米會怎樣'); ok(/500 毫米/.test(r.text) && !/推估/.test(r.text), r.text);
     for(const [q, t] of [['大同鄉適用水災的收容所', 'shelter'], ['大同鄉哪條路會淹水', 'road'], ['大同鄉明天雨量', 'rain']]) ok((await Q4(q)).topic === t, `${q} 仍要回答 ${t}`); }
   ok((await Q2('南澳土石流警戒')).topic === 'alert' && (await Q2('南澳今天會下多少雨')).topic === 'rain', '原本的問法不受影響');
   r = await Q2('南澳風大嗎'); ok(r.text.includes('12/29（二）　最大 7 級'), r.text);

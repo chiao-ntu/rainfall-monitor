@@ -22,7 +22,7 @@ import unicodedata
 
 import base_data as B
 
-VER, OUT = 3, 'ask/places.json'
+VER, OUT = 4, 'ask/places.json'
 SPOT, SPOT_URL = 'ask/spots.json', 'https://media.taiwan.net.tw/XMLReleaseAll_public/v2.0/Zh_tw/Attraction-json.zip'
 SRC = ('facilities.json', 'schools.json', 'shelters.geojson', 'supply.json', 'transport.json')
 #  合併後用哪一個身分當主名稱、主圖示（數字小的優先）
@@ -76,17 +76,17 @@ def load():
     ok = set(tws)
     fix = lambda t: str(t or '').replace('台', '臺')
 
-    def add(k, i, n, c, tw, a='', fl='', z=None, x=0, p=None):
+    def add(k, i, n, c, tw, a='', fl='', z=None, x=0, p=None):      # fl＝15 字的淹水門檻（flood_pack.py tag 的 w）
         if c and n and not re.search('停用|刪除|暫停運作', n):                    # 名冊裡留著已停用的（海嘯警報臺）
             R.append({'k': k, 'i': i, 'n': str(n).strip(), 'c': c, 'tw': fix(tw) if fix(tw) in ok else '', 'a': a, 'fl': fl or '', 'z': z or [], 'x': x, 'p': p})
     for k in ('eoc', 'hosp', 'fire', 'police', 'nurse', 'care', 'disab', 'water', 'power', 'heli', 'siren', 'camp', 'tribe', 'gw', 'lsw', 'lsst', 'bm'):
         for i, f in enumerate(F.get(k) or []):
-            add(k, i, f.get('n'), f.get('c'), f.get('tw'), f.get('a'), f.get('fl'), f.get('z'), {'醫學中心': 1, '區域醫院': 2}.get(f.get('lv'), 3) if k == 'hosp' else 0)
+            add(k, i, f.get('n'), f.get('c'), f.get('tw'), f.get('a'), f.get('w'), f.get('z'), {'醫學中心': 1, '區域醫院': 2}.get(f.get('lv'), 3) if k == 'hosp' else 0)
     for i, f in enumerate(S['feats']):
         add('school', i, f.get('nm') or f['n'], f['c'], f.get('tw'), f.get('a'), p=f.get('p'))
     for i, f in enumerate(H['features']):
         p = f['properties']
-        add('shelter', i, p.get('name'), f['geometry']['coordinates'], (p.get('cty') or '') + (p.get('twn') or ''), p.get('addr'), p.get('fl'), p.get('z'),
+        add('shelter', i, p.get('name'), f['geometry']['coordinates'], (p.get('cty') or '') + (p.get('twn') or ''), p.get('addr'), p.get('w'), p.get('z'),
             [sum(HAZ.get(q, 0) for q in p.get('haz') or []), p.get('cap') or 0, (p.get('ind') == '是') + 2 * (p.get('out') == '是')] + ([p['dz']] if p.get('dz') else []))
     tn = U['tw']
     for i, r in enumerate(U.get('stock') or []):
@@ -163,34 +163,31 @@ def group(R):
 
 
 def flood(R):
-    """每一筆的淹水四碼（24 小時 200、350、500、650 毫米；0–5 級）。學校取校地裡一成以上面積會到的級別，其他取周圍約 25 公尺內最深"""
+    """每一筆的淹水門檻（下到多少毫米會淹到各深度，15 字；flood_rain.text）。學校取校地裡一成面積淹到時的雨量，其他取周圍約 25 公尺內最早的"""
     import numpy as np
     import flood_pack as FP
-    D = [FP.Depth(os.path.join(B.HERE, FP.OUT, h + 'd.bin')) for h in FP.H24]
-    st = 360 / (FP.TS * 2 ** FP.Z)
-    ring = [(a * st, b * st) for a in range(-3, 4) for b in range(-3, 4) if a * a + b * b <= 9]
-    P, own = [], []
-    for n, r in enumerate(R):
-        if r['fl'] or r['k'] in ('shelter', 'hosp', 'fire', 'police', 'eoc', 'nurse', 'care', 'disab', 'water', 'power'):      # flood_pack.py tag 已經標過
-            continue
+    import flood_rain as FR
+    D = {h: FR.Thr(h) for h in FR.HS}
+    K = [r for r in R if not r['fl'] and r['k'] not in ('shelter', 'hosp', 'fire', 'police', 'eoc', 'nurse', 'care', 'disab', 'water', 'power')]      # 這幾類 flood_pack.py tag 已經標過
+    A = [r for r in K if not r['p']]
+    if A:
+        for r, v in zip(A, FP.near(D, [r['c'] for r in A])):
+            r['fl'] = FR.text(v) or ''
+    for r in K:
         if r['p']:
+            P = []
             for q in r['p']:
                 x0, y0, x1, y1 = B.bbox([q[0]])
                 e = max((x1 - x0), (y1 - y0)) / 14 or 1e-4
                 L = [(x0 + (i + .5) * e, y0 + (j + .5) * e) for i in range(int((x1 - x0) / e) + 1) for j in range(int((y1 - y0) / e) + 1)]
-                L = [c for c in L if B.inside(*c, q[0])] or [r['c']]
-                P += L
-                own += [n] * len(L)
-        else:
-            P += [(r['c'][0] + a, r['c'][1] + b) for a, b in ring]
-            own += [n] * len(ring)
-    own, A = np.array(own), np.array([d.many(P) for d in D])
-    A = np.maximum.accumulate(A, 0)                                 # 較小雨量會淹，較大雨量就一定算會淹
-    o = np.argsort(own, kind='stable')
-    for idx in np.split(o, np.flatnonzero(np.diff(own[o])) + 1):
-        r, V = R[own[idx[0]]], A[:, idx]
-        v = ''.join(str(int(np.sort(q)[::-1][max(0, int(len(q) * .1) - 1)] if r['p'] else q.max())) for q in V)
-        r['fl'] = '' if v == '0000' else v
+                P += [c for c in L if B.inside(*c, q[0])] or [r['c']]
+            r['fl'] = FR.text([np.sort(D[h].many(P), 0)[max(0, int(len(P) * .1) - 1)] for h in D]) or ''
+
+
+def first(L):
+    """好幾筆合成一處：各級取最早淹到的"""
+    L = [x for x in L if x]
+    return ''.join(min((x[i] for x in L), key=lambda c: (c == '-', c)) for i in range(15)) if L else ''
 
 
 def town(c, T):
@@ -259,7 +256,7 @@ def build():
     for v in M.values():
         L = sorted((R[i] for i in v), key=lambda r: (kn[r['k']], r['i']))
         a = L[0]
-        fl = ''.join(max((r['fl'] or '0000')[i] for r in L) for i in range(4))
+        fl = first([r['fl'] for r in L])
         z = sorted({q for r in L for q in r['z']})
         ro = []
         for r in L:
@@ -270,7 +267,7 @@ def build():
             if nm:
                 e.append(nm)
             ro.append(e)
-        S.append([a['n'], round(a['c'][0] * 1e5), round(a['c'][1] * 1e5), tn.get(next((r['tw'] for r in L if r['tw']), ''), -1), '' if fl == '0000' else fl, z or 0, ro])
+        S.append([a['n'], round(a['c'][0] * 1e5), round(a['c'][1] * 1e5), tn.get(next((r['tw'] for r in L if r['tw']), ''), -1), fl, z or 0, ro])
     S.sort(key=lambda s: (s[3], s[6][0][0], s[0]))
     n = {k: sum(r['k'] == k for r in R) for k in KIND}
     return {'ver': VER, 'k': list(KIND), 'tw': tws, 'n': n, 's': S}, why
@@ -278,7 +275,7 @@ def build():
 
 def sign():
     h = hashlib.md5(str(VER).encode())
-    for f in (*SRC, 'impact_geo.json', 'places.py'):
+    for f in (*SRC, 'impact_geo.json', 'places.py', 'flood/r24.bin'):
         with open(os.path.join(B.HERE, f), 'rb') as g:
             h.update(g.read())
     return h.hexdigest()[:12]

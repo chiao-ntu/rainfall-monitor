@@ -37,7 +37,7 @@ const K = {
   power:['發電廠與變電所', '#a16207', BOLT, 'q'], psvc:['台電服務據點', '#a16207', BOLT, 'o'], water:['淨水場', '#0369a1', TAP, 'q'], wsvc:['自來水服務據點', '#0369a1', TAP, 'o'], gsvc:['天然氣公司、瓦斯行', '#c2410c', FLAME, 'o'], tsvc:['電信門市', '#4f46c8', '<circle cx="12" cy="8" r="2.200" fill="#fff"/>' + S('M12 10.500v10.500M8.500 21h7M8 4.300a5.200 5.200 0 0 0 0 7.400M16 4.300a5.200 5.200 0 0 1 0 7.400', 1.900), 'o'],
   fuel:['加油站', '#3f4b59', W('M4.500 21.300V4.500A1.700 1.700 0 0 1 6.200 2.800h6.600a1.700 1.700 0 0 1 1.700 1.700v16.800z') + B('M6.700 5.200h5.600v4.300H6.700z') + S('M16.500 7.200l2.700 2.800v7.500a1.600 1.600 0 0 1-3.200 0v-4h-1.500', 1.800), 'q'], school:['學校', '#ffffff', null, 'q', 2], camp:['露營場', '#2f7d32', W('M12 3.500 1.800 20.500h20.400z') + B('M12 11.500 7.200 20.500h9.600z'), 'q'],
   gw:['地下水觀測井', '#0e7490', DROP, 'o'], lsw:['地層下陷監測井', '#7e22ce', DROP, 'o'], lsst:['地層下陷監測站', '#a21caf', DROP, 'o'], bm:['深層水準樁', '#475569', DROP, 'o'],
-  st_tra:['臺鐵車站', '#0a1f7a', TRAIN, 'o'], st_hsr:['高鐵車站', '#c35617', TRAIN, 'o'], st_mrt:['捷運車站', '#c4122f', T('M', 15), 'o'], airport:['機場', '#222a33', W('M12 1.800c1 0 1.700 1.100 1.700 2.700V9l8 4.700v2.200l-8-2.400v4.700l2.400 1.800v1.700L12 20.700l-4.100 1V20l2.400-1.800v-4.700l-8 2.400v-2.200l8-4.700V4.500c0-1.600.7-2.700 1.700-2.700z'), 'o'], port:['港口', '#075985', '<circle cx="12" cy="4.500" r="2.200" fill="none" stroke="#fff" stroke-width="1.900"/>' + S('M12 7v14M7.500 10.500h9M3.800 13.500c.3 4.300 3.700 7 8.200 7s7.900-2.700 8.200-7', 2), 'o'],
+  st_tra:['臺鐵車站', '#0a1f7a', TRAIN, 'o'], st_hsr:['高鐵車站', '#c35617', TRAIN, 'o'], st_mrt:['捷運、輕軌車站', '#c4122f', T('M', 15), 'o'], airport:['機場', '#222a33', W('M12 1.800c1 0 1.700 1.100 1.700 2.700V9l8 4.700v2.200l-8-2.400v4.700l2.400 1.800v1.700L12 20.700l-4.100 1V20l2.400-1.800v-4.700l-8 2.400v-2.200l8-4.700V4.500c0-1.600.7-2.700 1.700-2.700z'), 'o'], port:['港口', '#075985', '<circle cx="12" cy="4.500" r="2.200" fill="none" stroke="#fff" stroke-width="1.900"/>' + S('M12 7v14M7.500 10.500h9M3.800 13.500c.3 4.300 3.700 7 8.200 7s7.900-2.700 8.200-7', 2), 'o'],
 };
 const HZ = [[1, '水', '#0b78bd'], [4, '土', '#8a5a1f'], [2, '震', '#c62828'], [8, '海', '#123b8f']];
 const lvl = n=>/國中小|中小學/.test(n) ? '小中' : /幼/.test(n) ? '幼' : /國小|小學|實小/.test(n) ? '小' : /國中/.test(n) ? '中' : /大學|學院|專科|專校/.test(n) ? '大' : /高|家商|商工|工商|工農|農工|中學|實中|海事/.test(n) ? '高' : '校';
@@ -52,7 +52,7 @@ function glyph(k, d, s, r){
 const SHOP = ['super', 'cvs', 'hw', 'market', 'gsvc', 'tsvc', 'fuel', 'iso'], TRK = ['st_tra', 'st_hsr', 'st_mrt', 'airport', 'port'];
 let P = null, PP = null, KI = {}; const by = {}, shop = {}; let bad = false;
 function load(){ return PP || (PP = J('ask/places.json', '據點').then(d=>{ P = {tw:d.tw, k:d.k, s:d.s.map((s, i)=>({i, n:s[0], c:[s[1] / 1e5, s[2] / 1e5], tw:s[3] < 0 ? '' : d.tw[s[3]], fl:s[4], z:s[5] || null, r:s[6].map(r=>({k:d.k[r[0]], i:r[1], x:r[2] || 0, n:r[3] || ''}))}))}; for(const s of P.s) for(const k of new Set(s.r.map(r=>r.k))) (by[k] = by[k] || []).push(s); return P; }).catch(e=>{ PP = null; throw e; })); }
-const list = k=>SHOP.includes(k) ? shop[k] || (_fac.data && _fac.data[k] ? shop[k] = _fac.data[k].map((f, i)=>({i:`${k}${i}`, n:f.n, c:f.c, tw:f.tw || '', fl:f.fl || '', z:f.z || null, c2:0, r:[{k, i, x:0, n:''}], ...(k === 'iso' ? {c:f.c, col:ISO_COL(f.out)} : {})})) : []) : by[k] || [];
+const list = k=>SHOP.includes(k) ? shop[k] || (_fac.data && _fac.data[k] ? shop[k] = _fac.data[k].map((f, i)=>({i:`${k}${i}`, n:f.n, c:f.c, tw:f.tw || '', fl:f.w || '', z:f.z || null, c2:0, r:[{k, i, x:0, n:''}], ...(k === 'iso' ? {c:f.c, col:ISO_COL(f.out)} : {})})) : []) : by[k] || [];
 const isOn = k=>k === 'shelter' ? _shelterOn && !(map.getZoom() < 11.5 && window.Scene && Scene.own.has('f:shelter')) : TRK.includes(k) ? !!_tr.on[k] : !!_fac.on[k];
 //  3D 放大到街道時，主要地標一律標出來，不必先去選單打開
 const AUTO = new Set(['hosp', 'school', 'fire', 'police', 'eoc', 'st_tra', 'st_hsr', 'st_mrt', 'airport', 'shelter', 'stock']), auto = k=>AUTO.has(k) && !!(window.View3D && View3D.V.on) && map.getZoom() >= 15 && !document.body.classList.contains('imp-on');
@@ -64,7 +64,7 @@ async function raw(s, r){
 }
 
 // ── 畫在地圖上 ─────────────────────────────
-map.createPane('plPane').style.zIndex = 621;      // 據點、定位、選取框共用
+map.createPane('plBld'); map.getPane('plBld').style.zIndex = 611; map.createPane('plPane').style.zIndex = 621;      // 據點、定位、選取框共用
 const M = new Map(); let G = null, box = null, _q = 0, open_ = null, names = false;
 const main = (s, on)=>s.r.find(r=>on.has(r.k)) || s.r[0];
 function html(s, on, d){
@@ -105,8 +105,8 @@ function spread(a){
 
 // ── 卡片：桌機固定在右側，手機從下方拉起；都要按 × 或再點一次才關 ───────
 const px = k=>parseFloat(getComputedStyle(document.body).getPropertyValue(k)) || 0;
-const body = document.body; let sheet = null, ring = null, cardKey = '', nearG = null, offs = [];
-function closeCard(){ cardKey = ''; pick(null); if(sheet) sheet.classList.remove('on'); body.classList.remove('pc-on'); mark(null); dots(null); if(window.Route) Route.clear(); map.getContainer().classList.remove('has-pin'); }
+const body = document.body; let re_ = null, sheet = null, ring = null, cardKey = '', nearG = null, offs = [];
+function closeCard(){ cardKey = ''; re_ = null; pick(null); if(window.Exits) Exits.clear(); if(sheet) sheet.classList.remove('on'); body.classList.remove('pc-on'); mark(null); dots(null); if(window.Route) Route.clear(); map.getContainer().classList.remove('has-pin'); }
 //  桌機的卡片蓋在右側清單上，地圖中間整片留給地圖；清單收起、或「FORMOSA 說」開著時，移到旁邊
 function place_(){ if(sheet) sheet.classList.toggle('away', px('--R') < 200 || !!($('ask') && $('ask').classList.contains('on'))); }
 //  畫面上沒被面板和卡片蓋住的範圍
@@ -138,7 +138,8 @@ function plainText(el){
 async function copy(b, el){ const t = plainText(el); let ok = true; try{ await navigator.clipboard.writeText(t); }catch(e){ const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); ok = document.execCommand('copy'); a.remove(); } const o = b.textContent; b.textContent = ok ? '已複製' : '請長按選取'; setTimeout(()=>{ b.textContent = o; }, 1500); }
 const LL = c=>`${c[1].toFixed(6)},${c[0].toFixed(6)}`;
 const row = (a, b)=>_kv(a, b);
-const DEEP = l=>_depthTxt(+l), flood = fl=>{ if(!fl || fl === '0000') return ''; const i = [...fl].findIndex(c=>c !== '0'); return `24 小時下 ${[200, 350, 500, 650][i]} 毫米，周圍會淹 ${DEEP(fl[i])}${fl[3] !== fl[i] ? `；650 毫米時 ${DEEP(fl[3])}` : ''}`; };
+//  w＝淹水門檻（flood_rain.text）：幾毫米開始淹，以及現在看的情境會淹多深
+const flood = (w, tw)=>{ if(!w) return ''; const c = Rain.cur(), h = Rain.fc() ? 24 : c.h, a = FR.start(w, h); if(a === Infinity) return ''; const v = Rain.site(w, tw); if(v && !Rain.fc() && a === c.mm) return `${h} 小時下 ${a.toLocaleString()} 毫米，周圍會淹 ${_depthTxt(v)}`; return `${h} 小時下 ${a.toLocaleString()} 毫米，周圍開始淹 0.3 公尺以上${v ? `；${Rain.fc() ? Ahead.label() : `${c.mm.toLocaleString()} 毫米時`}淹 ${_depthTxt(v)}` : ''}`; };
 function shelterRows(p){
   const h = Array.isArray(p.haz) ? p.haz : [], io = [p.ind === '是' && '室內', p.out === '是' && '室外'].filter(Boolean).join('、');
   return row('適用災害', h.join('、')) + row('可收容', p.cap != null ? `<b>${p.cap.toLocaleString()}</b> 人` : '') + row('空間', io) + row('避難弱者', p.weak === '是' ? '適合' : p.weak === '否' ? '不適合' : '') + row('服務村里', p.cvil) + row('地址', p.addr) + row('名冊', p.chk ? '縣市政府名單裡沒有這處' : '') + `<div class="src">資料：${p.src ? `${esc(p.cty)}政府名單` : '內政部消防署'}</div>`;
@@ -156,17 +157,17 @@ function show(o, tab, tog){
     + `<div class="pc-tabs" role="tablist">${T.map(k=>`<button role="tab" data-t="${k}">${TAB[k]}</button>`).join('')}</div>${T.map(k=>`<div class="pc-p" data-p="${k}" role="tabpanel" hidden></div>`).join('')}`
     + `<div class="pc-a">${SV_KEY ? '<button data-a="sv">街景</button>' : `<a href="${SV(o.c)}" target="_blank" rel="noopener noreferrer">街景</a>`}<button data-a="3d">${is3() ? '放大看' : '看 3D'}</button><button data-a="ask">FORMOSA 說</button><button data-a="copy">複製</button></div>`, [o.c[1], o.c[0]], null, o.key); if(!el) return null;
   const P = k=>el.querySelector(`[data-p="${k}"]`), done = {}, go = k=>{ T.forEach(x=>{ P(x).hidden = x !== k; const b = el.querySelector(`[data-t="${x}"]`); b.setAttribute('aria-selected', x === k); }); if(k !== 'way' && window.Route) Route.clear(); if(k !== 'near') dots(null); else if(o.near) dots(o.near); if(k === 'way'){ wayTab(P(k), o, el); return; } if(done[k]) return; done[k] = 1; k === 'info' ? o.info(P(k)) : nearTab(P(k), o, el, go); };
-  o.go = go; el.querySelectorAll('[data-t]').forEach(b=>b.onclick = ()=>go(b.dataset.t)); const on = (k, f)=>{ const b = el.querySelector(`[data-a="${k}"]`); if(b) b.onclick = f; };
+  o.go = go; re_ = k=>{ done.near = 0; o.safe = null; if(k !== 'info') go(k); }; el.querySelectorAll('[data-t]').forEach(b=>b.onclick = ()=>go(b.dataset.t)); const on = (k, f)=>{ const b = el.querySelector(`[data-a="${k}"]`); if(b) b.onclick = f; };
   on('sv', ()=>street(o.c, o.t)); on('copy', e=>copy(e.target, el)); on('3d', ()=>{ if(is3()) return View3D.gl.flyTo({center:o.c, zoom:Math.max(17, View3D.gl.getZoom()), pitch:62, duration:900}); map.setView([o.c[1], o.c[0]], Math.max(17, map.getZoom()), {animate:false}); toggle3d(true); });
   on('ask', ()=>{ if(PHONE()) closeCard(); if(!$('ask').classList.contains('on')) askToggle(); o.me ? askSend('我這裡安全嗎') : askSend(`${/^選取|^地圖上/.test(o.t) ? '這裡' : o.t}安全嗎`, {i:o.s ? o.s.i : null, c:o.c, n:o.t}); });
   if(!o.me && here && window.Route && km(here.c, o.c) > .06) Route.times(here.c, [o.c]).then(t=>{ const e = el.querySelector('.pc-eta'); if(e && t[0] && t[0].car < 5 * 3600){ e.innerHTML = `從我的位置　${Route.line(t[0])}`; e.hidden = false; } });
   go(tab); return el;
 }
 function open(s, tog, tab){
-  const ks = [...new Set(s.r.map(r=>r.k))], fl = flood(s.fl), dz = s.r.find(r=>r.k === 'shelter' && r.x && r.x[3]), el = show({key:'s' + s.i, c:s.c, s, t:s.n, sub:`${esc(s.tw)}　${ks.map(k=>K[k][0]).join('、')}`, ic:glyph(s.r[0].k, 34, {n:s.n, c:s.col}, s.r[0]),
+  const ks = [...new Set(s.r.map(r=>r.k))], fl = flood(s.fl, s.tw), dz = s.r.find(r=>r.k === 'shelter' && r.x && r.x[3]), el = show({key:'s' + s.i, c:s.c, s, t:s.n, sub:`${esc(s.tw)}　${ks.map(k=>K[k][0]).join('、')}`, ic:glyph(s.r[0].k, 34, {n:s.n, c:s.col}, s.r[0]),
     warn:(s.z ? `<div class="pc-w slope">${_zoneTxt(s.z)}${ks.includes('shelter') ? '，坡地災害時不要用這裡' : ''}</div>` : '') + (fl ? `<div class="pc-w wet">${fl}</div>` : '') + (dz ? '<div class="pc-w">位置待確認</div>' : ''),
     info:box=>{ box.innerHTML = s.r.map((r, i)=>`<div class="pc-s" data-r="${i}">${s.r.length > 1 ? `<div class="pc-h">${glyph(r.k, 18, {n:r.n || s.n}, r)}${K[r.k][0]}${r.n && r.n !== s.n ? `<small>${esc(r.n)}</small>` : ''}</div>` : ''}<div class="pc-d"></div></div>`).join('');
-      s.r.forEach(async(r, i)=>{ const d = box.querySelector(`[data-r="${i}"] .pc-d`); try{ if(r.k === 'iso' || r.k === 'tribe') await Promise.all([_rrLoad(), _loadDebrisGeo(), _loadLsGeo()]).catch(()=>0); const f = await raw(s, r); d.innerHTML = !f ? '名冊已更新，找不到這一筆' : r.k === 'shelter' ? shelterRows(f) : TRK.includes(r.k) ? strip(_trPointTip(r.k, f, (_tr.data && _tr.data.line_color) || {}), s.tw) : strip(_facTip(r.k, f), s.tw); links(d, [s.c[1], s.c[0]]); }catch(e){ d.textContent = '這一段讀不到，稍後再點一次'; console.warn('據點', e.message); } }); }}, tab, tog); if(!el) return;
+      s.r.forEach(async(r, i)=>{ const d = box.querySelector(`[data-r="${i}"] .pc-d`); try{ if(r.k === 'iso' || r.k === 'tribe') await Promise.all([_rrLoad(), _loadDebrisGeo(), _loadLsGeo()]).catch(()=>0); const f = await raw(s, r); if(r.k === 'st_mrt' && f && window.Exits && d.isConnected) setTimeout(()=>Exits.select(f, d), 0); d.innerHTML = !f ? '名冊已更新，找不到這一筆' : r.k === 'shelter' ? shelterRows(f) : TRK.includes(r.k) ? strip(_trPointTip(r.k, f, (_tr.data && _tr.data.line_color) || {}), s.tw) : strip(_facTip(r.k, f), s.tw); links(d, [s.c[1], s.c[0]]); }catch(e){ d.textContent = '這一段讀不到，稍後再點一次'; console.warn('據點', e.message); } }); }}, tab, tog); if(!el) return;
   open_ = s; if(ring){ ring._v3h = s.h || 0; if(![...M.values()].some(m=>m.s.length === 1 && m.s[0] === s)) ring.setIcon(L.divIcon({className:'pl-ring pl-ri', iconSize:[46, 46], html:glyph(s.r[0].k, 28, {n:s.n, c:s.col}, s.r[0])})); }      /* 那一類沒有打開時，也看得出是什麼 */
 }
 //  地圖上任意一點
@@ -189,13 +190,15 @@ function match(s, MK){
   if(!MK.length) return null; const N = [...new Set([s.n, ...s.r.map(r=>r.n).filter(Boolean)].flatMap(n=>{ const w = plain(n).replace(/^.{2}[縣市]政府/, ''); return [w, w.replace(/^.{2}[縣市]/, '')]; }))].filter(w=>w.length > 1), ks = new Set(s.r.map(r=>MKK[r.k]).filter(Boolean)); let best = null;
   for(const m of MK){ const d = km(s.c, m.c) * 1000, inn = m.p.length > 3 && inR(s.c[0], s.c[1], m.p); if(d > 600 && !inn) continue; let v = N.includes(m.w) ? 3 : m.w.length > 2 && N.some(w=>w.length > 2 && (w.includes(m.w) || m.w.includes(w))) && (ks.has(m.k) || m.k === 'bld' || inn) ? 2 : ks.has(m.k) && (inn || d < 40) ? 1 : 0; if(!v || v < 3 && d > 300 && !inn) continue; v += (inn ? .6 : 0) + (m.p.length > 3 ? .3 : 0) - Math.min(.5, d / 1200); if(!best || v > best.v) best = {v, m}; } return best && best.m;
 }
+const isS = s=>+s.r.some(r=>r.k === 'school');      // 校地範圍很大，會蓋到旁邊的醫院、公所：其他設施先認領自己的那一棟，剩下的才算學校
 async function houses(){
   const n = ++_hn, off = !G || map.getZoom() < 15.5 || document.body.classList.contains('imp-on'); if(off){ if(HB.length || hl){ HB = []; paintH(); } return; }
-  try{ await _lib('impact.js'); await Impact.base(); }catch(e){ return; } const S0 = [...M.values()].flatMap(m=>m.s).filter(s=>!s.r.every(r=>['iso', 'tribe', 'camp', 'gw', 'heli', 'port'].includes(r.k))).slice(0, 220), O = [], used = new Set(); if(n !== _hn) return;
+  try{ await _lib('impact.js'); await Impact.base(); }catch(e){ return; } const S0 = [...M.values()].flatMap(m=>m.s).filter(s=>!s.r.every(r=>['iso', 'tribe', 'camp', 'gw', 'heli', 'port'].includes(r.k))).slice(0, 220).sort((p, q)=>isS(p) - isS(q)), O = [], used = new Set(); if(n !== _hn) return;
   if(S0.some(s=>s.r.some(r=>r.k === 'school')) && !_fac.school) try{ _fac.school = await J('schools.json', '學校圖資'); }catch(e){}
   const vb = map.getBounds().pad(.1), MK = await marksIn([vb.getWest(), vb.getSouth(), vb.getEast(), vb.getNorth()]); if(n !== _hn) return; const on = new Set(kinds()); for(const s of S0){ const [x, y] = tileOf(s.c), sc = s.r.find(r=>r.k === 'school'), F = sc && _fac.school && _fac.school.feats[sc.i], m = main(s, on), col = m.k === 'school' ? '#2f5fd0' : m.k === 'shelter' ? shc(m.x) : m.k === 'eoc' ? '#e0b400' : s.col || K[m.k][1];
     const T = [[x, y]]; if(F) for(const p of F.p) for(const q of [p[0][0], p[0][p[0].length >> 1]]){ const t = tileOf(q); if(!T.some(u=>u[0] === t[0] && u[1] === t[1])) T.push(t); }
-    const mk = F ? null : match(s, MK); if(mk && mk.p.length > 3) for(const q of [[mk.b[0], mk.b[1]], [mk.b[2], mk.b[3]], mk.c]){ const t = tileOf(q); if(!T.some(u=>u[0] === t[0] && u[1] === t[1])) T.push(t); }
+    const mk = F ? null : match(s, MK); if(s.r.every(r=>r.k === 'st_mrt') && !(mk && mk.p.length > 3)) continue;      // 捷運多半在地下，旁邊的大樓不是車站：圖資上有站體外框的才標，其他只標出入口
+    if(mk && mk.p.length > 3) for(const q of [[mk.b[0], mk.b[1]], [mk.b[2], mk.b[3]], mk.c]){ const t = tileOf(q); if(!T.some(u=>u[0] === t[0] && u[1] === t[1])) T.push(t); }
     const big = !s.r.every(r=>['cvs', 'super', 'hw', 'market', 'gsvc', 'tsvc', 'psvc', 'fuel'].includes(r.k)); let best = null, main_ = null; const take = (b, id)=>{ if(used.has(id)) return; used.add(id); O.push({s, col, ...b}); if(!main_ || b.a > main_.a) main_ = b; };
     for(const [tx, ty] of T) for(const D of await tile(tx, ty)) for(const [i, b] of polys(D, tx, ty).entries()){ const id = `${tx}/${ty}/${i}/${D.n}`, c = b.c;
       if(F){ if(F.p.some(p=>inR(c[0], c[1], p[0]))) take(b, id); continue; }
@@ -206,7 +209,7 @@ async function houses(){
   HB = O; paintH(); M.forEach(m=>{ const s = m.s.length === 1 && m.s[0]; if(s && s.hc && (m._latlng.lat !== s.hc[1] || m._latlng.lng !== s.hc[0])) m.setLatLng([s.hc[1], s.hc[0]]); }); if(window.View3D && View3D.V.on) M.forEach(m=>{ m._v3h = m.s.length === 1 ? m.s[0].h || 0 : 0; if(m._v3p) m._v3p.t = -1e9; }); tidy();
 }
 function paintH(){
-  if(hl){ map.removeLayer(hl); hl = null; } if(window.View3D && View3D.named) View3D.named(HB); if(!HB.length) return; if(!map.getPane('plBld')){ map.createPane('plBld'); map.getPane('plBld').style.zIndex = 611; } const rd = L.svg({pane:'plBld', padding:.2}); hl = L.layerGroup();
+  if(hl){ map.removeLayer(hl); hl = null; } if(window.View3D && View3D.named) View3D.named(HB); if(!HB.length) return; const rd = L.svg({pane:'plBld', padding:.2}); hl = L.layerGroup();
   for(const b of HB) L.polygon(b.r.map(p=>[p[1], p[0]]), {renderer:rd, pane:'plBld', color:b.col, weight:2.2, fillColor:b.col, fillOpacity:.42, no3d:true}).on('click', e=>{ L.DomEvent.stop(e); Places.at = Date.now(); open(b.s, true); }).addTo(hl); hl.addTo(map);
 }
 //  3D 點到建物：有名字的開據點卡片，沒有名字的寫高度與會不會淹
@@ -217,18 +220,13 @@ async function house(ll){
 }
 
 // ── 我的位置與附近 ───────────────────────────
-//  原圖只取需要的那一塊（HTTP Range）；伺服器不支援時整份載入
-const idx = {}; async function depth4(c){
-  const V = ['24h200', '24h350', '24h500', '24h650'], S = 256 * 2 ** 14, X = Math.floor(lng2x(c[0]) * S), Y = Math.floor(lat2y(c[1]) * S), k = `14/${X >> 8}/${Y >> 8}`; let o = '', top = 0;
-  for(const v of V){ const u = `flood/${v}d.bin`, H = idx[v] || (idx[v] = (async()=>{ let r = await fetch(u, {headers:{Range:'bytes=0-131071'}}); if(!r.ok) throw new Error('HTTP ' + r.status); let b = await r.arrayBuffer(); const full = r.status === 200, n = new DataView(b).getUint32(0, true); if(!full && n + 4 > b.byteLength) b = await (await fetch(u, {headers:{Range:`bytes=0-${n + 3}`}})).arrayBuffer(); return {t:JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))).t, o:n + 4, b:full ? b : null}; })().catch(e=>{ delete idx[v]; throw e; })), h = await H, q = h.t[k]; let m = 0;
-    if(q){ const a = h.o + q[0], bin = h.b ? new Uint8Array(h.b, a, q[1]) : new Uint8Array(await (await fetch(u, {headers:{Range:`bytes=${a}-${a + q[1] - 1}`}})).arrayBuffer()), im = await createImageBitmap(new Blob([bin], {type:'image/webp'})), cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d', {willReadFrequently:true}); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, 256, 256).data; for(let j = -3; j < 4; j++) for(let i = -3; i < 4; i++){ const x = (X & 255) + i, y = (Y & 255) + j; if(x < 0 || y < 0 || x > 255 || y > 255 || i * i + j * j > 9) continue; const p = (y * 256 + x) * 4; if(d[p + 3]) m = Math.max(m, d[p] > 154 ? 1 : d[p] > 92 ? 2 : d[p] > 43 ? 3 : d[p] > 18 ? 4 : 5); } }
-    top = Math.max(top, m); o += top; } return o;
-}
+//  一個位置的淹水門檻（周圍約 25 公尺內最早淹到的）
+const depth4 = async c=>FR.text(await FR.site(c));
 const VL = {}; async function village(c, t){ const I = (await J('villages/index.json', '村里')).counties[t.county]; if(!I) return ''; const V = await J('villages/' + I.file, '村里'), f = V.feats.find(f=>f.t === t.township && f.p.some(p=>inR(c[0], c[1], p[0]))); return f ? f.v : ''; }
 const DIR8 = ['北', '東北', '東', '東南', '南', '西南', '西', '西北'], dir = (a, b)=>DIR8[(Math.round(Math.atan2((b[0] - a[0]) * Math.cos(a[1] * Math.PI / 180), b[1] - a[1]) / Math.PI * 4) + 8) % 8], dist = d=>d < 1 ? `${Math.round(d * 100) * 10 || 10} 公尺` : `${d.toFixed(1)} 公里`;
 //  直線最近的 n 處；收容所只算適用水災或土石流、位置確定的
 function near(c, k, n, ok){ return list(k).map(s=>[km(c, s.c), s]).filter(x=>x[0] < 40 && x[0] > .004 && (!ok || ok(x[1]))).sort((a, b)=>a[0] - b[0]).slice(0, n).map(([d, s])=>({d, s, k, dir:dir(c, s.c), t:window.Route ? Route.est(d) : null})); }
-const rainShelter = s=>s.r.some(r=>r.k === 'shelter' && r.x && r.x[0] & 5 && r.x[2] & 1 && !r.x[3]), dry = s=>!s.z && (!s.fl || s.fl[2] === '0');
+const rainShelter = s=>s.r.some(r=>r.k === 'shelter' && r.x && r.x[0] & 5 && r.x[2] & 1 && !r.x[3]), dry = s=>!s.z && !Rain.site(s.fl, s.tw);
 async function around(c){      // c＝[經度, 緯度] → 這個位置的在地資訊（卡片與 FORMOSA 說共用）
   await load(); const t = _townAtLatLng(c[1], c[0]); if(!t) return null; const [v, fl, geo] = await Promise.all([village(c, t).catch(()=>''), depth4(c).catch(()=>null), J('impact_geo.json', '影響範圍').catch(()=>null)]), z = []; if(geo) for(const q of ['df', 'la']) for(const [k, R] of Object.entries(geo[q])) if(R.some(r=>inR(c[0], c[1], r))) z.push(k);
   const A = near(c, 'shelter', 40, rainShelter); return {c, t, v, fl, z, safe:A.filter(x=>dry(x.s)).slice(0, 3), any:A.slice(0, 1), hosp:near(c, 'hosp', 1)[0], fire:near(c, 'fire', 1)[0], police:near(c, 'police', 1)[0]};
@@ -244,8 +242,8 @@ async function nearTab(box, o, el, go){
   box.innerHTML = '<div class="pc-n">查附近的資料…</div>'; const c = o.c, gp = goods(c), [a] = await Promise.all([around(c).catch(e=>(console.warn('附近', e.message), null)), window.Ahead && Ahead.load()]); if(!box.isConnected) return; if(!a){ box.innerHTML = '<div class="pc-n">附近的資料暫時讀不到，稍後再點一次。</div>'; return; }
   const nm = a.t.county + a.t.township, e = window.Ahead && Ahead.etr(a.t), r = window.Ahead && Ahead.rain(nm), w1 = window.Ahead ? Ahead.first(a.t) : {}; if(!o.s) el.querySelector('.pc-t small').textContent = nm + a.v + (o.acc ? `　誤差約 ${o.acc < 1000 ? Math.round(o.acc) + ' 公尺' : (o.acc / 1000).toFixed(1) + ' 公里'}` : '');
   let g = null, A = []; const list_ = ()=>A = [...a.safe, ...(g || []), a.hosp, a.fire, a.police].filter(Boolean), sec = (t, L)=>L.length ? `<div class="pc-h">${t}</div>${L.map(x=>item(x, A.indexOf(x))).join('')}` : '';
-  const paint = ()=>{ box.innerHTML = (o.s ? '' : (a.z.length ? `<div class="pc-w slope">${_zoneTxt(a.z)}</div>` : '') + (a.fl && a.fl !== '0000' ? `<div class="pc-w wet">${flood(a.fl)}</div>` : '') + (!a.z.length && a.fl === '0000' ? '<div class="pc-w good">不在坡地災害影響範圍，也不會淹水</div>' : ''))
-      + (window.Ahead ? `<div class="pc-d">${row(Ahead.label(), `24 小時雨量最多約 ${r == null ? '—' : r < 10 ? '不到 10' : Math.round(r / 5) * 5} 毫米${e ? `，ETR2% 最高 ${Math.round(e[0])}–${Math.round(e[2])}%` : ''}`)}${row('最快達警戒', w1.etr)}${row('最快淹水', a.fl && a.fl !== '0000' ? w1.flood : '')}</div>` : '')
+  const paint = ()=>{ box.innerHTML = (o.s ? '' : (a.z.length ? `<div class="pc-w slope">${_zoneTxt(a.z)}</div>` : '') + (a.fl ? `<div class="pc-w wet">${flood(a.fl, nm)}</div>` : '') + (!a.z.length && a.fl === '' ? '<div class="pc-w good">不在坡地災害影響範圍，24 小時下到 2,000 毫米也不會淹水</div>' : ''))
+      + (window.Ahead ? `<div class="pc-d">${row(Ahead.label(), `24 小時雨量最多約 ${r == null ? '—' : r < 10 ? '不到 10' : Math.round(r / 5) * 5} 毫米${e ? `，ETR2% 最高 ${Math.round(e[0])}–${Math.round(e[2])}%` : ''}`)}${row('最快達警戒', w1.etr)}${row('最快淹水', a.fl ? w1.flood : '')}</div>` : '')
       + (a.safe.length ? sec('收容所', [...a.safe].sort((p, q)=>p.t.walk - q.t.walk)) : '<div class="pc-h">收容所</div><div class="pc-n">40 公里內沒有適合的</div>') + (g ? sec('物資', g) : '<div class="pc-h">物資</div><div class="pc-n">讀取中…</div>') + sec('救護與治安', [a.hosp, a.fire, a.police].filter(Boolean));
     box.querySelectorAll('[data-i]').forEach(b=>b.onclick = ()=>{ const s = A[+b.dataset.i].s; if(map.getZoom() < 16) map.setView([s.c[1], s.c[0]], 17); open(s); }); box.querySelectorAll('[data-go]').forEach(b=>b.onclick = ()=>{ const s = A[+b.dataset.go].s; o.way = {a:{c:o.c, n:o.t}, b:{c:s.c, n:s.n}, mode:(o.way && o.way.mode) || 'walk'}; go('way'); }); };
   //  收容所與救護單位先出來；物資的圖資比較大，讀到再補上，不讓人空等
@@ -264,11 +262,13 @@ async function wayTab(box, o, el){
   for(const k of ['a', 'b']) box.querySelector(`[data-w="${k}"]`).onclick = ()=>{ const O = [['我的位置', async()=>{ const p = here || await pos(); W[k] = {c:p.c, n:'我的位置'}; }], ['在地圖上點', ()=>new Promise((ok, no)=>pick(c=>{ W[k] = {c, n:'地圖上的位置'}; ok(); }, no, k === 'a' ? '點一下出發的位置' : '點一下要去的位置'))], ...(k === 'b' ? [['最近的收容所', ()=>{ W.b = null; }]] : [])];
     if(!ch.hidden && ch.dataset.k === k){ ch.hidden = true; return; } ch.dataset.k = k; ch.hidden = false; ch.innerHTML = O.map(([n], i)=>`<button data-c="${i}">${n}</button>`).join(''); ch.querySelectorAll('button').forEach((b, i)=>b.onclick = async()=>{ try{ await O[i][1](); again(); }catch(e){ if(typeof e === 'string') ch.innerHTML = `<span>${e}</span>`; } }); };
   if(!W.a || !W.b){ if(!W.a) box.querySelector('[data-w="a"]').onclick(); return; }
+  //  車站的起點、終點對到最近的出口，不是車站中心
+  if(o.s && window.Exits && !W.gate){ const r = o.s.r.find(r=>r.k === 'st_mrt'), f = r && await raw(o.s, r).catch(()=>null), k = W.a.c === o.c ? 'a' : W.b.c === o.c ? 'b' : ''; W.gate = 1; const g = f && k && await Exits.gate(f, W[k === 'a' ? 'b' : 'a'].c); if(!live()) return; if(g){ W[k] = g; box.querySelector(`[data-w="${k}"] span`).textContent = g.n; } }
   const R = {}, out = box.querySelector('.rt-r'); box.querySelectorAll('[data-m]').forEach(b=>b.onclick = ()=>{ W.mode = b.dataset.m; W.fit = 1; box.querySelectorAll('[data-m]').forEach(q=>q.setAttribute('aria-pressed', q === b)); res(); });
   const res = ()=>{ if(!live()) return; const q = R[W.mode]; if(q === undefined) return; if(!q){ Route.clear(); out.innerHTML = `<div class="pc-n">${W.mode === 'walk' ? '走路到不了' : `${Route.MODE[W.mode]}到不了`}，或這附近還沒有路網資料。</div><div class="pc-a in"><a href="${gdir(W)}" target="_blank" rel="noopener noreferrer">用 Google 地圖查</a></div>`; return; }
     const D = m=>m < 1000 ? `${Math.round(m / 10) * 10} 公尺` : `${(m / 1000).toFixed(1)} 公里`, P = W.pick === 'fast' && !q.same ? 'fast' : 'safe', opt = (k, t)=>{ const m = q[k], b = Route.bad(m); return `<button class="rt-o" data-o="${k}" aria-pressed="${k === P}"><span><b>${t}</b><small class="${b.length ? 'bad' : 'ok'}">${b.length ? `${k === 'safe' ? '繞不開：' : '經過'}${b.join('、')}` : '沒有經過災害範圍'}</small></span><span class="n"><b>${Route.dur(m.t)}</b><small>${D(m.len)}</small></span></button>`; };
-    q.safe = q.safe || q.fast; out.innerHTML = (q.same ? opt('safe', Route.bad(q.safe).length ? '最快' : '最快，也避開災害') : opt('safe', '避開災害') + opt('fast', '最快')) + (Route.via(q[P]) ? `<div class="pc-d">${row('經過', Route.via(q[P]))}</div>` : '') + `<div class="rt-f">淹水以 24 小時下 <select aria-label="淹水情境">${[200, 350, 500, 650].map((v, i)=>`<option value="${i + 1}"${Route.sc === i + 1 ? ' selected' : ''}>${v}</option>`).join('')}</select> 毫米計</div><div class="pc-a in"><a href="${gdir(W, q, P)}" target="_blank" rel="noopener noreferrer">Google 導航</a></div>`;
-    out.querySelectorAll('[data-o]').forEach(b=>b.onclick = ()=>{ W.pick = b.dataset.o; res(); }); out.querySelector('select').onchange = e=>{ Route.sc = +e.target.value; again(); }; Route.draw(q, P, W.fitted === W.mode + W.a.c + W.b.c ? null : fit); W.fitted = W.mode + W.a.c + W.b.c; };
+    q.safe = q.safe || q.fast; out.innerHTML = (q.same ? opt('safe', Route.bad(q.safe).length ? '最快' : '最快，也避開災害') : opt('safe', '避開災害') + opt('fast', '最快')) + (Route.via(q[P]) ? `<div class="pc-d">${row('經過', Route.via(q[P]))}</div>` : '') + `<div class="rt-f">${Rain.fc() ? `淹水以${Ahead.label()}的預報雨量計` : `淹水以 ${Rain.cur().h} 小時下 <select aria-label="淹水情境">${FR.MM[Rain.cur().h].map(v=>`<option${v === Rain.cur().mm ? ' selected' : ''}>${v}</option>`).join('')}</select> 毫米計`}</div><div class="pc-a in"><a href="${gdir(W, q, P)}" target="_blank" rel="noopener noreferrer">Google 導航</a></div>`;
+    out.querySelectorAll('[data-o]').forEach(b=>b.onclick = ()=>{ W.pick = b.dataset.o; res(); }); const sl = out.querySelector('select'); if(sl) sl.onchange = e=>{ const h = Rain.cur().h, v = +e.target.value; Rain.custom() ? Rain.set(h, v) : (Rain.S.base = {h, mm:v}, again()); }; Route.draw(q, P, W.fitted === W.mode + W.a.c + W.b.c ? null : fit); W.fitted = W.mode + W.a.c + W.b.c; };
   const d = km(W.a.c, W.b.c); await Promise.all([W.mode, ...Route.KEYS.filter(k=>k !== W.mode)].map(async k=>{ try{ R[k] = k === 'walk' && d > 25 ? null : await Route.path(W.a.c, W.b.c, k); }catch(e){ console.warn('路線', e.message); R[k] = null; } if(!live()) return; const b = box.querySelector(`[data-m="${k}"] b`), q = R[k]; b.textContent = q ? Route.dur((q.safe || q.fast).t) : '—'; if(k === W.mode) res(); }));
 }
 //  交給 Google 導航時，帶上中途點，讓它走避開災害的那一條
@@ -361,9 +361,11 @@ const st = document.createElement('style'); st.textContent = `
 .leaflet-popup-content-wrapper{max-width:calc(100vw - 24px)}#overlay-legend{max-width:310px;white-space:normal!important}@media (max-width:1000px){#overlay-legend{max-height:30dvh;overflow-y:auto;pointer-events:auto!important}}`; document.head.appendChild(st);
 
 // ── 接到地圖 ───────────────────────────────
-const sync = ()=>{ clearTimeout(_q); _q = setTimeout(render, 30); };
+const sync = ()=>{ clearTimeout(_q); _q = setTimeout(()=>{ render(); if(window.Exits) Exits.render(); }, 30); };
 map.on('moveend zoomend', ()=>{ if(!kinds().length){ if(G) clear(); return; } const z = Math.round(map.getZoom()); if(box && box.contains(map.getBounds()) && z === map._plz){ tidy(); return houses(); } map._plz = z; sync(); });
 const Loc = L.Control.extend({options:{position:'topleft'}, onAdd(){ const c = L.DomUtil.create('div', 'leaflet-bar leaflet-control'), a = L.DomUtil.create('a', '', c); a.id = 'pl-loc'; a.href = '#'; a.title = '我的位置'; a.setAttribute('role', 'button'); a.setAttribute('aria-label', '我的位置'); a.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.500"/><circle cx="12" cy="12" r="1.600" fill="currentColor" stroke="none"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3"/></svg>'; L.DomEvent.on(a, 'click', e=>{ L.DomEvent.stop(e); locate(); }); const p = L.DomUtil.create('a', '', c); p.id = 'pl-pick'; p.href = '#'; p.title = '選地點：看附近資訊與路線（也可以在地圖上按右鍵，手機長按）'; p.setAttribute('role', 'button'); p.setAttribute('aria-label', '選地點'); p.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.500c4.500-5 7-8.400 7-11.700a7 7 0 0 0-14 0c0 3.300 2.500 6.700 7 11.700z"/><circle cx="12" cy="9.700" r="2.500"/></svg>'; L.DomEvent.on(p, 'click', e=>{ L.DomEvent.stop(e); if(picking) return pick(null); pick(c=>spot(c), null, '點一下要查的位置'); p.classList.add('on'); }); L.DomEvent.disableClickPropagation(c); return c; }}); map.addControl(new Loc());
+//  雨量情境改變：打開著的卡片重算（適合的收容所、避開淹水的路線都會變）
+if(window.Rain) Rain.on(()=>{ const t = sheet && sheet.classList.contains('on') && sheet.querySelector('.pc-tabs [aria-selected=true]'); if(re_ && t) re_(t.dataset.t); });
 document.addEventListener('keydown', e=>{ if(e.key === 'Escape'){ if(picking) pick(null); else if(cardKey) closeCard(); } });
-window.Places = {K, glyph, sync, render, open, close:closeCard, card, links, load, list, legend, around, near, find, locate, pos, house, houses, spot, show, place:place_, pin, pick, goods, flood, dist, km, dry, rainShelter, tel, plainText, at:0, get here(){ return here; }, get key(){ return cardKey; }, get data(){ return P; }, get HB(){ return HB; }, _M:M};
+window.Places = {esc, fit, depth4, K, glyph, sync, render, open, close:closeCard, card, links, load, list, legend, around, near, find, locate, pos, house, houses, spot, show, place:place_, pin, pick, goods, flood, dist, km, dry, rainShelter, tel, plainText, at:0, get here(){ return here; }, get key(){ return cardKey; }, get data(){ return P; }, get HB(){ return HB; }, _M:M};
 })();

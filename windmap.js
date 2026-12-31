@@ -1,9 +1,10 @@
 /* 地面風場：跟著風走的彩色細線（2D、3D 共用）
    資料是中央氣象署 WRF 模式離地 10 公尺的風：臺灣附近 3 公里、外圍 15 公里，海上和陸地是連續的（vapor.py 的 wind10，存在 live 分支）；
      超過模式的 84 小時、或還沒抓到時，退回用 368 個鄉鎮市區的官方預報內插。
-   怎麼看：方向看線往哪裡走；強弱同時用顏色、粗細、速度三種方式表示，不必讀數字、也不必把滑鼠移過去。
+   怎麼看：方向看線往哪裡走；強弱同時用密度、顏色、粗細、速度表示，不必讀數字、也不必把滑鼠移過去。
      靜態與動態的風場圖比較實驗裡，用間距均勻的流線、並讓粗細和顏色跟著風速變，看方向和強弱都最準（Ware, Kelley & Pilar 2014, BAMS 95, 1187）；
-     間距均勻的作法是新的線優先從最空的地方長出來（Jobard & Lefer 1997, Visualization in Scientific Computing 43）。
+     線的密度和風級成正比（dens）：平常天氣線少、看得到底圖，風大的地方才密；同級風的地方間距一致，
+     作法是新的線優先從還不夠密的地方長出來（Jobard & Lefer 1997, Visualization in Scientific Computing 43）。
      色階從灰藍、藍、紫、粉紅、橘到黃，亮度前後單向變化、色盲也分得出來（Crameri et al. 2020, Nature Communications 11, 5444 的原則），
      而且避開雨量用的青、綠、紅。陸地上底色是雨量，線改用同一色相的深色加白邊，不會蓋住雨量也不會看不見。
    陸地上最強的地方超過 7、10、13 級時，仍以等風速線圍出範圍（flow.js 的 ring）。 */
@@ -60,7 +61,8 @@ function shade(){
 }
 
 // ── 粒子 ─────────────────────────────────
-const K = 22, EV = 3, CELL = 58; let cur = null;                                  // 每條線 22 節、每 3 格記一節
+//  密度跟著風級走：每一級、每 58×58 像素 0.1 條（3 級約 0.3 條、10 級 1 條），平常疏、風大的地方才密
+const K = 22, EV = 3, CELL = 58, dens = b=>Math.max(.06, b * .1) * (is3() ? .6 : 1); let cur = null;                                  // 每條線 22 節、每 3 格記一節
 class Wind{
   constructor(){ this.id = 'wf-canvas'; this.on = false; this.P = []; this.tick = this.tick.bind(this); this.wipe = this.wipe.bind(this); this.resize = this.resize.bind(this); this.z0 = ()=>{ if(this.cv) this.cv.style.opacity = 0; }; }
   start(){ this.stop(); const c = this.cv = document.createElement('canvas'); c.id = this.id; c.className = 'flow'; c.style.cssText = 'position:absolute;inset:0;z-index:650;pointer-events:none;transition:opacity .25s'; map.getContainer().appendChild(c); this.g = c.getContext('2d'); this.on = true; cur = this; Flow.all.add(this); map.on('zoomend', this.wipe); map.on('zoomstart', this.z0); map.on('resize', this.resize); this.resize(); if(CALM) map.on('moveend', this.wipe); this.n = performance.now(); this.wipe(); this.tick(this.n); if(F.f || F.w) shade(); return this; }
@@ -69,8 +71,12 @@ class Wind{
   resize(){ if(!this.cv) return; const s = map.getSize(), r = Math.min(is3() ? 1.25 : 2, devicePixelRatio || 1), w = Math.round(s.x * r), h = Math.round(s.y * r); if(this.cv.width !== w || this.cv.height !== h){ this.cv.width = w; this.cv.height = h; } this.cv.style.width = s.x + 'px'; this.cv.style.height = s.y + 'px'; this.r = r; const n = Math.round(Math.max(70, Math.min(620, s.x * s.y / 2500)) * (is3() ? .6 : 1) * (this.slow || 1)); while(this.P.length > n) this.P.pop(); while(this.P.length < n) this.P.push({x:null, a:0, L:200 + Math.random() * 160, T:new Float64Array(K * 2), B:new Uint8Array(K), n:0}); this.still = false; }
   //  縮放後重新撒，並先往前推幾十格：一出現就是完整的線，不是一堆點慢慢長出來
   wipe(){ if(!this.cv) return; for(const p of this.P){ p.x = null; p.wait = 0; } this.cv.style.opacity = ''; this.still = false; const V = Flow.view(); if(this.hid = V.W > 256 * 2 ** 13.4) return; for(let i = 0; i < (is3() ? 24 : 46); i++) this.move(V, 1); for(const p of this.P) p.a = Math.random() * p.L * .75; }
-  seed(p, V, C, cw, ch){      // 隨機找五個位置，選附近線最少的那個：間距自然均勻
-    let best = null, bn = 1e9; for(let i = 0; i < 5; i++){ const sx = Math.random() * V.w, sy = Math.random() * V.h, k = Math.min(ch - 1, sy / CELL | 0) * cw + Math.min(cw - 1, sx / CELL | 0); if(C[k] < bn){ bn = C[k]; best = [sx, sy, k]; } } const c = V.from(best[0], best[1]); p.n = 0; p.a = 0; p.k = 0; p.L = 190 + Math.random() * 170; if(!c || !(c[1] > .3 && c[1] < .6)){ p.x = null; p.wait = 20 * Math.random(); return false; } const w = wind(x2lng(c[0]), y2lat(c[1])); if(!w){ p.x = null; p.wait = 40 * Math.random(); return false; } p.x = c[0]; p.y = c[1]; C[best[2]] += 3; return true; }
+  //  隨機找幾個位置，挑「該有的條數」比現有條數多最多的地方長出來：風多大、線就多密，同級風的地方間距一致
+  seed(p, V, C, cw, ch){
+    let best = null, bn = 0; for(let i = 0; i < 5; i++){ const sx = Math.random() * V.w, sy = Math.random() * V.h, c = V.from(sx, sy); if(!c || !(c[1] > .3 && c[1] < .6)) continue; const w = wind(x2lng(c[0]), y2lat(c[1])); if(!w) continue;
+      const X = Math.min(cw - 1, sx / CELL | 0), Y = Math.min(ch - 1, sy / CELL | 0); let q = 0, m = 0; for(let j = Math.max(0, Y - 1); j <= Math.min(ch - 1, Y + 1); j++) for(let h = Math.max(0, X - 1); h <= Math.min(cw - 1, X + 1); h++){ q += C[j * cw + h]; m++; }
+      const t = dens(bf(Math.hypot(w[0], w[1]))), k = (t - q / m) / t; if(k > bn){ bn = k; best = [c, Y * cw + X]; } }
+    p.n = 0; p.a = 0; p.k = 0; p.L = 190 + Math.random() * 170; if(!best){ p.x = null; p.s = null; p.wait = 12 + 40 * Math.random(); return false; } p.x = best[0][0]; p.y = best[0][1]; C[best[1]]++; return true; }
   move(V, dt){
     const cw = Math.max(1, Math.ceil(V.w / CELL)), ch = Math.max(1, Math.ceil(V.h / CELL)), C = new Uint16Array(cw * ch), z = Math.log2(V.W / 256), sc = Math.min(1.5, .72 + Math.max(0, z - 6.5) * .16);
     for(const p of this.P) if(p.s) C[Math.min(ch - 1, Math.max(0, p.s[1] / CELL | 0)) * cw + Math.min(cw - 1, Math.max(0, p.s[0] / CELL | 0))]++;

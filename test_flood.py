@@ -83,6 +83,6 @@ ok(S5.get('flv') == F5.get('flv') == G['ver'] + F.TAGV and len(q) > 800 and all(
 qa = q + [x['fl'] for v in F5.values() if isinstance(v, list) for x in v if isinstance(x, dict) and x.get('fl')]
 ok(all(list(x) == sorted(x) for x in qa), f'{len(qa)} 處：雨愈大深度不會變淺')
 A = B.rd('ask/flood.json')
-ok(sum(len(v.get('s', {}).get('shelter', ())) for v in A['t'].values()) == len(q) and not __import__('re').search(r'09\d\d-?\d{3}', json.dumps(A)), '對話用的清單與地圖一致')
+ok(sum(len(v.get('s', {}).get('shelter', ())) for v in A['t'].values()) == sum(bool(x['properties'].get('w')) for x in S5['features']) and not __import__('re').search(r'09\d\d-?\d{3}', json.dumps(A)), '對話用的清單與地圖一致')
 print(f'{n - f}/{n} 通過')
 sys.exit(f > 0)
