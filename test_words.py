@@ -3,14 +3,15 @@
 import io, re, sys, tokenize
 
 FILES = ['index.html', 'ask.js', 'ahead.js', 'capacity.py', 'cases.js', 'cwa_win.js', 'drill.js', 'effect.js', 'exdoc.js', 'exercise.js', 'exits.js', 'feats.js', 'figs.js', 'flood_live.js', 'flow.js', 'gauge.js', 'impact.js', 'layout.js',
-         'models.js', 'places.js', 'push.js', 'rain.js', 'route.js', 'scene.js', 'short.js', 'sources.js', 'view3d.js', 'windmap.js', 'verify.html', 'line/webhook.js', 'line/README.md', 'chat/worker.js', 'ask/know.json']
+         'models.js', 'nlsc3d.js', 'bldtip.js', 'fx.js', 'warn_obs.js', 'places.js', 'push.js', 'rain.js', 'route.js', 'scene.js', 'short.js', 'sources.js', 'view3d.js', 'windmap.js', 'verify.html', 'line/webhook.js', 'line/README.md', 'chat/worker.js', 'ask/know.json']
 BAD = [  # (規則, 為什麼)
+    (r'行動(較)?不便|撐不住|撐不到|收不下|收得下|待不住|留在樓上|沒有樓上|哪一面山坡|容易淹水的地方', '口語，改用災害管理、氣象、水土保持的專業用詞（脆弱度較高的地區與場所、避難弱勢族群、垂直避難、收容量能、整備量能、迎風坡、易淹水地區）'),
     (r'(請|應|要|須|必須|立即|馬上|儘速|盡速|儘快|盡快|趕快|趕緊|立刻)[^，。；、\n]{0,8}(撤離|疏散|離開|撤出)', '下命令'), (r'(撤離|疏散)(命令|指示)(?!由)', '命令'), (r'(不要|禁止|不得|不可)(前往|進入|靠近|外出|出門|開車)', '下命令'),
     (r'(FORMOSA|我們?|本系統|系統|本團隊)[^，。；\n]{0,8}(發布|發出|發送|升級|解除)[^，。；\n]{0,6}(警戒|警報|特報|警告)', '自己發布警戒'), (r'(?<!公路局)(?<!道路)(?<!水利署)(?<!水保署)(?<!氣象署)(警戒|警報)(通知|推播|訊息推送)', '把提醒說成警戒'),
     (r'(ETR2%?|雨量)[^，。；\n]{0,6}(紅色|黃色)警戒(?!是|由|門檻)', '用自己的數值稱警戒'), (r'先離開(?!危險)|快離開|別去|別出門', '下命令'), (r'(淹水|水災)[^，。；\n]{0,12}(要|需要?)收容\s*[約\d]', '水災寫成收容人數')]
 OK = ['水災危險潛勢地區疏散撤離標準作業程序', '疏散避難由', '疏散撤離由', '勸告或強制', '是否疏散', '撤離與否']
 #  官方機關說的話（防災知識引用官方文件，每一則都附出處）與緊急求救：不在此限
-SKIP = {'ask/know.json': r'.', 'chat/worker.js': r'不替任何人決定', 'ask.js': r'SOS\.test|馬上打 119'}
+SKIP = {'ask/know.json': r'.', 'chat/worker.js': r'不替任何人決定', 'ask.js': r'SOS\.test|馬上打 119|夠不夠\|'}
 
 
 def strip(name, s):
@@ -52,9 +53,9 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, 'a.js')
         with open(p, 'w', encoding='utf-8') as h:
-            h.write("const a = '請立即撤離到安全處所';\n// 註解：請撤離\nconst b = 'FORMOSA 發布大雨警戒';\nconst c = '水災需要收容 300 人';\nconst d = '水保署發布土石流紅色警戒';\n")
+            h.write("const a = '請立即撤離到安全處所';\n// 註解：請撤離\nconst b = 'FORMOSA 發布大雨警戒';\nconst c = '水災需要收容 300 人';\nconst d = '水保署發布土石流紅色警戒';\nconst e = '行動較不便的地方';\n")
         n = [x[1] for x in scan([p])]
-    good = n == [1, 3, 4]
+    good = n == [1, 3, 4, 6]
     print(('  ✓ ' if good else '  ✗ ') + '規則抓得到、也不誤抓' + ('' if good else str(n)))
     print('用字檢查：' + ('通過' if not H and good else f'{len(H)} 處要改'))
     sys.exit(bool(H) or not good)

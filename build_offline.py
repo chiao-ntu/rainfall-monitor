@@ -33,7 +33,7 @@ DATA_FILES = [
     'all_townships.json', 'east_asia_geo.json', 'terrain_relief.json',
 ]
 # 以 <img>／imageOverlay 載入的圖檔（改成 data URI）
-IMAGE_FILES = ['terrain_relief.png']
+IMAGE_FILES = ['relief.png']
 VENDOR_CSS = ['vendor/leaflet.css']
 VENDOR_JS = ['vendor/leaflet.js', 'vendor/html2canvas.min.js']
 

@@ -106,10 +106,11 @@ const top = (V, n)=>[...V].filter(x=>x[1] > 0).sort((a, b)=>b[1] - a[1]).slice(0
 function list(A, B, col, u){ const s = new Set(B.map(x=>x[0])), m = A.length ? A[0][1] : 1; return `<ol>${A.map(([k, v])=>`<li class="${s.has(k) ? 's' : ''}"><span>${k.replace(/^(...)/, '$1 ')}</span><i style="width:${v / m * 100}%;background:${rgb(col(v))}"></i><em>${u === '%' ? Math.round(v) : v < 10 ? v.toFixed(1) : Math.round(v)}${u}</em></li>`).join('') || '<li>沒有明顯降雨</li>'}</ol>`; }
 //  整天：機率常常一大片都是 90%，排鄉鎮沒有意義，改看各縣市的平均
 const byCty = V=>{ const c = new Map(); V.forEach((v, k)=>{ if(v == null) return; const n = k.slice(0, 3), x = c.get(n) || [0, 0]; x[0] += v; x[1]++; c.set(n, x); }); return new Map([...c].map(([k, [s, n]])=>[k, Math.round(s / n * 10) / 10])); };
-const cty = A=>{ const c = new Map(); if(A.length && A[0][0].length < 5) return A.slice(0, 3).map(x=>x[0]).join('、'); A.forEach(([k])=>c.set(k.slice(0, 3), (c.get(k.slice(0, 3)) || 0) + 1)); return [...c].sort((a, b)=>b[1] - a[1]).slice(0, 3).map(x=>x[0]).join('、'); };
+const cty = A=>{ const c = new Map(); if(A.length && A[0][0].length < 5) return A.slice(0, 3).map(x=>x[0]).sort(byCounty).join('、'); A.forEach(([k])=>c.set(k.slice(0, 3), (c.get(k.slice(0, 3)) || 0) + 1)); return [...c].sort((a, b)=>b[1] - a[1]).slice(0, 3).map(x=>x[0]).sort(byCounty).join('、'); };
 // ── 什麼時候開始下：氣象署鄉鎮預報逐 3 小時降雨機率 ──
 //  定量降雨圖一格 6 或 12 小時，看不出是幾點開始；鄉鎮預報每 3 小時一格，剛好切在 00 時，是官方資料裡最細的時間
-const ZONE = [['北北基', '臺北市新北市基隆市'], ['桃竹苗', '桃園市新竹縣新竹市苗栗縣'], ['宜蘭', '宜蘭縣'], ['花蓮', '花蓮縣'], ['臺東', '臺東縣'], ['中彰投', '臺中市彰化縣南投縣'], ['雲嘉南', '雲林縣嘉義縣嘉義市臺南市'], ['高屏', '高雄市屏東縣']];
+//  分區不跨水保署的分署，順序也相同
+const ZONE = [['基北北', '基隆市臺北市新北市'], ['桃竹', '桃園市新竹縣新竹市'], ['宜蘭', '宜蘭縣'], ['苗中', '苗栗縣臺中市'], ['彰投', '彰化縣南投縣'], ['雲嘉', '雲林縣嘉義市嘉義縣'], ['南高屏', '臺南市高雄市屏東縣'], ['臺東', '臺東縣'], ['花蓮', '花蓮縣']];
 function onset(p){
   const now = Math.floor((Date.now() - ep()) / 36e5 / 3), last = Math.max(0, ...TOWNSHIPS.map(t=>(t.pop_3h || []).length)); if(!last) return null; const a = Math.max(now, Math.floor(p.a / 3) - 2), b = Math.min(last, Math.ceil(p.b / 3) + 2); if(b - a < 2) return null;
   const rows = ZONE.map(([n, c])=>{ const T = TOWNSHIPS.filter(t=>c.includes(t.county)), v = []; for(let k = Math.max(0, a - 1); k < b; k++){ const q = T.map(t=>(t.pop_3h || [])[k]).filter(x=>x != null).sort((x, y)=>x - y); v.push(q.length > T.length / 2 ? q[q.length >> 1] : null); } const off = a - Math.max(0, a - 1), w = v.slice(off); let s = null; for(let k = 0; k < w.length; k++){ const f = k + off ? v[k + off - 1] : null; if(w[k] >= 50 && f != null && f < 50){ s = {k:a + k, v:w[k], f}; break; } } return {n, w, s}; });

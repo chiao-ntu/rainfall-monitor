@@ -64,11 +64,11 @@ const L = (c, t)=>({c, t});
     r = await Q3('台8線'); ok(r.topic === 'road' && r.text.includes('到不了公路局預警門檻') && r.text.includes('72 小時內最高約 20%'), r.text);
     r = await Q3('大同鄉道路'); ok(r.text.includes('道路坡災三到五成') && r.text.includes('9/1 06:00'), r.text);
     r = await Q3('大同鄉有超市嗎'); ok(r.topic === 'supply' && r.text.includes('便利商店 2 處') && r.text.includes('大同農會超市') && r.text.includes('食物跟水照標準各要備 3,000 人份。其中 1 處對外中斷時走不到超商、超市、五金行或加油站（100 人）') && r.text.includes('物資存放點有 1 處：大同鄉公所') && !/日份|公斤/.test(r.text), r.text);
-    for(const [q, t] of [['900人份給10個人可以撐幾天', '可以撐 30 天'], ['900 人份，30 人', '可以撐 10 天'], ['1,800人份 100位民眾', '可以撐 6 天'], ['50人份給30個人', '不到 1 天'], ['100人，900人份，水1500公升', '水會先用完，所以實際只能撐 2 天'], ['100人，300人份，水3000公升', '食物會先用完，所以實際只能撐 1 天']]){ r = await Q3(q); ok(r.topic === 'last' && r.text.includes(t), q + ' → ' + r.text); }
+    for(const [q, t] of [['900人份給10個人可以撐幾天', '可以供應 30 天'], ['900 人份，30 人', '可以供應 10 天'], ['1,800人份 100位民眾', '可以供應 6 天'], ['50人份給30個人', '不到 1 天'], ['100人，900人份，水1500公升', '水會先用完，所以實際只能供應 2 天'], ['100人，300人份，水3000公升', '食物會先用完，所以實際只能供應 1 天']]){ r = await Q3(q); ok(r.topic === 'last' && r.text.includes(t), q + ' → ' + r.text); }
     ok((await Q3('大同鄉要準備幾人份')).topic === 'supply', '沒有存量時照舊回答應備量');
     { const cd = JSON.parse(fs.readFileSync('ask/capacity.json', 'utf8')), L2 = async f=>{ if(f === 'archive/outlook.json') throw new Error('沒有逐段預報'); return L3(f); }, L3 = f=>f === 'ask/capacity.json' ? cd : f === 'formosa_now.json' ? {cap:{'嘉義縣東石鄉':3}} : L(f), Q4 = q=>A.ask(q, L2, null, '2026-09-01T08:00');
-      for(const q of ['嘉義縣哪一項先撐不住', '民雄鄉500毫米撐得住嗎', '收容所夠不夠', '阿里山鄉物資夠不夠', '烏來有替代道路嗎', '整備量能怎麼算']) ok((await Q4(q)).topic === 'cap', q);
-      r = await Q4('烏來500毫米撐得住嗎'); ok(/【低於標準】/.test(r.text) && /撐不到 1 天，水先用完，標準是 10 天/.test(r.text), r.text);
+      for(const q of ['嘉義縣哪一項量能先不足', '民雄鄉500毫米撐得住嗎', '收容所夠不夠', '阿里山鄉物資夠不夠', '烏來有替代道路嗎', '整備量能怎麼算']) ok((await Q4(q)).topic === 'cap', q);
+      r = await Q4('烏來500毫米撐得住嗎'); ok(/【低於標準】/.test(r.text) && /存量不足 1 天，水先用完，標準是 10 天/.test(r.text), r.text);
       r = await Q4('阿里山鄉物資夠不夠'); ok(/沒有數量資料/.test(r.text) && !/收容/.test(r.text), '只問物資就只回物資 ' + r.text);
       r = await Q4('整備量能怎麼算'); ok(/不加總/.test(r.text) && /嘉義縣 14 天/.test(r.text) && /NCDR/.test(r.text), r.text);
       r = await Q4('南投縣這幾天收容夠不夠'); ok(/雨量還沒有影響/.test(r.text), r.text);

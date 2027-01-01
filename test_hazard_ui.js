@@ -64,7 +64,7 @@ ok(m[4].every((c, i)=>!i || lum(c) < lum(m[4][i - 1]) - 15), '風險色階由淺
   const a = M(null, 3), k = '新北市烏來區';
   ok(new Set(a.K.map(x=>a.IT[x][1])).size === 5 && new Set(a.K.map(x=>a.IT[x][2])).size === 5 && !a.K.some(x=>/^#(0|1|2)[0-9a-f](7|8|9|a|b)[0-9a-f]4/.test(a.IT[x][1])), '五項各有自己的顏色與圖示，不用綠色');
   ok(a.bd('life', 2).includes('fill="#2b7fd9" stroke="#fff"') && a.bd('life', 1).includes('fill="#fff" stroke="#2b7fd9"') && a.bd('life', 9).includes('>?</text>') && !a.bd('life', 0).includes('#2b7fd9'), '實心低於標準、空心要確認、問號沒有資料、達標灰色');
-  ok(/撐不到 1 天（水先用完），標準是 10 天/.test(a.tx('stock', k)) && /都沒有替代道路/.test(a.tx('road', k)) && /沒有數量資料；易成孤島地區照標準要備 25,788 人份（14 天）/.test(a.tx('stock', '嘉義縣阿里山鄉')), a.tx('stock', k));
+  ok(/存量不足 1 天（水先用完），標準是 10 天/.test(a.tx('stock', k)) && /都沒有替代道路/.test(a.tx('road', k)) && /沒有數量資料；易成孤島地區照標準要備 25,788 人份（14 天）/.test(a.tx('stock', '嘉義縣阿里山鄉')), a.tx('stock', k));
   AH.cap = x=>x === k ? 0 : -1; const b = M(null, 'f'); ok(b.st(k)[3] === 2 && b.st('嘉義縣民雄鄉').every(x=>x === 0) && b.tx('shelter', '嘉義縣民雄鄉') === '未來 72 小時的雨量，這裡沒有受影響', '依預報：預報到不了的不標');
   ok(D.t && Object.keys(D.t).every(t=>a.K.every(q=>{ const x = a.tx(q, t); return x && !/undefined|NaN|null/.test(x); })), '每個鄉鎮市區每一項都有說明'); }
 // 物資用幾人份，不用日份

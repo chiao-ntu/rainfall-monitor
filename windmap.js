@@ -61,14 +61,14 @@ function shade(){
 }
 
 // ── 粒子 ─────────────────────────────────
-//  密度跟著風級走：每一級、每 58×58 像素 0.1 條（3 級約 0.3 條、10 級 1 條），平常疏、風大的地方才密
-const K = 22, EV = 3, CELL = 58, dens = b=>Math.max(.06, b * .1) * (is3() ? .6 : 1); let cur = null;                                  // 每條線 22 節、每 3 格記一節
+//  密度跟著風級走：每一級、每 58×58 像素 0.05 條（3 級約 0.15 條、10 級 0.5 條），平常疏、風大的地方才密，底圖和雨量都看得清楚
+const K = 22, EV = 3, CELL = 58, dens = b=>Math.max(.03, b * .05) * (is3() ? .6 : 1); let cur = null;                                  // 每條線 22 節、每 3 格記一節
 class Wind{
   constructor(){ this.id = 'wf-canvas'; this.on = false; this.P = []; this.tick = this.tick.bind(this); this.wipe = this.wipe.bind(this); this.resize = this.resize.bind(this); this.z0 = ()=>{ if(this.cv) this.cv.style.opacity = 0; }; }
   start(){ this.stop(); const c = this.cv = document.createElement('canvas'); c.id = this.id; c.className = 'flow'; c.style.cssText = 'position:absolute;inset:0;z-index:650;pointer-events:none;transition:opacity .25s'; map.getContainer().appendChild(c); this.g = c.getContext('2d'); this.on = true; cur = this; Flow.all.add(this); map.on('zoomend', this.wipe); map.on('zoomstart', this.z0); map.on('resize', this.resize); this.resize(); if(CALM) map.on('moveend', this.wipe); this.n = performance.now(); this.wipe(); this.tick(this.n); if(F.f || F.w) shade(); return this; }
   stop(){ this.on = false; Flow.all.delete(this); cancelAnimationFrame(this.raf); this.raf = 0; map.off('zoomend', this.wipe); map.off('zoomstart', this.z0); map.off('resize', this.resize); map.off('moveend', this.wipe); if(this.cv) this.cv.remove(); this.cv = null; this.P = []; if(cur === this){ cur = null; if(glow){ map.removeLayer(glow); glow = null; } } }
   hold(){ return !!window._wfManual; }
-  resize(){ if(!this.cv) return; const s = map.getSize(), r = Math.min(is3() ? 1.25 : 2, devicePixelRatio || 1), w = Math.round(s.x * r), h = Math.round(s.y * r); if(this.cv.width !== w || this.cv.height !== h){ this.cv.width = w; this.cv.height = h; } this.cv.style.width = s.x + 'px'; this.cv.style.height = s.y + 'px'; this.r = r; const n = Math.round(Math.max(70, Math.min(620, s.x * s.y / 2500)) * (is3() ? .6 : 1) * (this.slow || 1)); while(this.P.length > n) this.P.pop(); while(this.P.length < n) this.P.push({x:null, a:0, L:200 + Math.random() * 160, T:new Float64Array(K * 2), B:new Uint8Array(K), n:0}); this.still = false; }
+  resize(){ if(!this.cv) return; const s = map.getSize(), r = Math.min(is3() ? 1.25 : 2, devicePixelRatio || 1), w = Math.round(s.x * r), h = Math.round(s.y * r); if(this.cv.width !== w || this.cv.height !== h){ this.cv.width = w; this.cv.height = h; } this.cv.style.width = s.x + 'px'; this.cv.style.height = s.y + 'px'; this.r = r; const n = Math.round(Math.max(36, Math.min(300, s.x * s.y / 5200)) * (is3() ? .6 : 1) * (this.slow || 1)); while(this.P.length > n) this.P.pop(); while(this.P.length < n) this.P.push({x:null, a:0, L:200 + Math.random() * 160, T:new Float64Array(K * 2), B:new Uint8Array(K), n:0}); this.still = false; }
   //  縮放後重新撒，並先往前推幾十格：一出現就是完整的線，不是一堆點慢慢長出來
   wipe(){ if(!this.cv) return; for(const p of this.P){ p.x = null; p.wait = 0; } this.cv.style.opacity = ''; this.still = false; const V = Flow.view(); if(this.hid = V.W > 256 * 2 ** 13.4) return; for(let i = 0; i < (is3() ? 24 : 46); i++) this.move(V, 1); for(const p of this.P) p.a = Math.random() * p.L * .75; }
   //  隨機找幾個位置，挑「該有的條數」比現有條數多最多的地方長出來：風多大、線就多密，同級風的地方間距一致
@@ -99,7 +99,7 @@ class Wind{
   tick(n){
     this.raf = 0; if(!this.on || this.hold()) return; this.raf = requestAnimationFrame(this.tick); if(document.hidden) return;
     if(CALM){ if(this.still || is3() && View3D.gl.isMoving()) return; this.wipe(); this.paint(Flow.view()); this.still = true; return; }      // 系統設定「減少動態」時畫一張靜止的
-    if(is3() && View3D.gl.isMoving() || n - this.n < (is3() ? 30 : 12)) return; this.go(n);
+    if(is3() && View3D.gl.isMoving() || window.Fx && Fx.nap || n - this.n < (is3() ? 30 : 24)) return; this.go(n);
   }
   go(n){ const dt = Math.min(3, Math.max(.3, (n - this.n) / 16.67)); this.n = n; const V = Flow.view(), t0 = performance.now(); if(!(V.W > 256 * 2 ** 13.4)) this.move(V, dt); this.paint(V);
     const c = performance.now() - t0; this.ema = this.ema == null ? c : this.ema * .95 + c * .05; if(this.ema > 11 && (this.slow || 1) > .4){ this.slow = (this.slow || 1) * .8; this.ema = 7; this.resize(); } }      // 電腦跑不動時自動減少線的數量

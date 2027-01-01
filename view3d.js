@@ -58,23 +58,36 @@ function make(){
         {id:'emap', type:'raster', source:'emap', minzoom:10, paint:{'raster-saturation':-.7, 'raster-opacity':['interpolate', ['linear'], ['zoom'], 10, 0, 12.5, .62], 'raster-contrast':-.1}},
         {id:'photo', type:'raster', source:'photo', layout:{visibility:'none'}, paint:{'raster-saturation':-.2, 'raster-brightness-max':.92}},
         {id:'hill', type:'hillshade', source:'shade', paint:{'hillshade-exaggeration':['interpolate', ['linear'], ['zoom'], 7, .55, 13, .35], 'hillshade-shadow-color':'rgba(10,24,38,.85)', 'hillshade-highlight-color':'rgba(255,255,255,.35)', 'hillshade-accent-color':'rgba(10,24,38,.5)'}}, {id:'top', type:'background', layout:{visibility:'none'}}]}});
-  gl.addControl(new maplibregl.AttributionControl({compact:true, customAttribution:['淹水潛勢：水利署', '建物：3D-GloBFP（CC BY 4.0）、© OpenStreetMap（ODbL）']}), 'bottom-right');
+  credit();
   gl.on('error', e=>{ const m = e && e.error && e.error.message || '', s = e && e.sourceId; if(s && s[0] === 'R' && /Failed to fetch|NetworkError|Load failed/.test(m)) V.bad.add(s); if(!/Failed to fetch|AJAXError|HTTP|NetworkError|Load failed|圖層已關閉|aborted/i.test(m)) console.warn('3D', m); });      // 圖磚暫時取不到不影響其他圖層
-  gl.on('move', ()=>{ place(); near(); }); gl.on('movestart', ()=>{ if(V.on && Q.lv) sharp(false); }); gl.on('moveend', ()=>{ if(!V.on) return; if(gl.getTerrain()){ gl._elevationFreeze = false; gl.triggerRepaint(); } back(); near(); ground(); rest(); round(); });
+  gl.on('move', ()=>{ place(); near(); if(window.Gov3D) Gov3D.near(); }); gl.on('movestart', ()=>{ if(V.on && Q.lv) sharp(false); }); gl.on('moveend', ()=>{ if(!V.on) return; if(gl.getTerrain()){ gl._elevationFreeze = false; gl.triggerRepaint(); } back(); near(); ground(); rest(); round(); });
+  let tz = -1; gl.on('sourcedata', e=>{ if(e.sourceId === 'dem' && e.tile) demNew(); }); gl.on('zoom', ()=>{ const z = gl.transform.tileZoom; if(z !== tz){ tz = z; demNew(); } });
   gl.on('render', ()=>{ if(!V.on) return; pace(performance.now()); if(gl.isMoving() && window.Flow) Flow.follow(); });
   events(); return new Promise(ok=>gl.once('style.load', ()=>{ const a = div.querySelector('.maplibregl-ctrl-attrib'); if(a) a.classList.remove('maplibregl-compact-show'), a.removeAttribute('open'); ok(); }));
 }
+//  圖資來源：官方建物模型畫出來時，標示換成國土測繪中心
+let _cr = null, _ck = null; function credit(){ const on = !!(window.Gov3D && Gov3D.shown); if(!gl || _ck === on) return; _ck = on; if(_cr) gl.removeControl(_cr); gl.addControl(_cr = new maplibregl.AttributionControl({compact:true, customAttribution:['淹水潛勢：水利署', (on ? '建物模型：內政部國土測繪中心；其他' : '') + '建物：3D-GloBFP（CC BY 4.0）、© OpenStreetMap（ODbL）']}), 'bottom-right'); const a = div.querySelector('.maplibregl-ctrl-attrib'); if(a) a.classList.remove('maplibregl-compact-show'), a.removeAttribute('open'); }
 const ready = ()=>gl && gl.style && gl.style._loaded;
 
 // ── 自己算的投影：與 MapLibre 的結果相同（test_3d_speed.js 逐點比對），但不碰顯示卡 ───────────
 //  地面座標先依方位角轉正，再依俯角傾斜、除以距離。z＝高度（公尺，已含高度放大）
 function flat(){
   const t = gl.transform, b = t.bearing * Math.PI / 180, p = t.pitch * Math.PI / 180, W = t.worldSize, c = t.center, cx = lng2x(c.lng) * W, cy = lat2y(c.lat) * W, sb = Math.sin(b), cb = Math.cos(b), sp = Math.sin(p), cp = Math.cos(p), D = t.cameraToCenterDistance, X = t.centerPoint.x, Y = t.centerPoint.y, m = t.pixelsPerMeter, e = t.elevation || 0;
-  return {W, D, sp,
+  return {W, D, sp, e,
     to:(x, y, z)=>{ const dx = x * W - cx, dy = y * W - cy, u = dx * cb + dy * sb, v = dy * cb - dx * sb, h = ((z || 0) - e) * m, d = D - v * sp - h * cp; return d < D * .02 ? null : [X + u * D / d, Y + (v * cp - h * sp) * D / d, d]; },
     from:(x, y, z)=>{ const h = ((z || 0) - e) * m, q = y - Y, k = D * cp + q * sp; if(k < D * .06) return null; const v = (q * (D - h * cp) + D * h * sp) / k, u = (x - X) * (D - v * sp - h * cp) / D; return [(cx + u * cb - v * sb) / W, (cy + u * sb + v * cb) / W]; }};
 }
-const high = (lng, lat)=>gl.terrain ? gl.terrain.getElevationForLngLatZoom(new maplibregl.LngLat(lng, lat), gl.transform.tileZoom) || 0 : 0;
+//  地形高度（公尺，已含高度放大）。同一塊圖磚的換算記下來，查一次不到 1 微秒。這個位置的地形還沒載好時回 null、平地模式回 0：
+//  之前還沒載好時當成 0，山區的線和圖示會畫到海平面的高度，斜看時就跑到海上；所以擺東西一律用 demAt，沒有就先不畫或沿用上一次的高度
+const DC = new Map(); let DV = 0, _dc = '';
+function demAt(lng, lat){ const t = gl && gl.terrain; if(!t) return 0; const z = gl.transform.tileZoom, n = 2 ** z, X = lng2x(lng) * n, Y = lat2y(lat) * n, x = Math.floor(X), y = Math.floor(Y), k = x * 1e7 + y; if(_dc !== DV + '/' + z){ _dc = DV + '/' + z; DC.clear(); } let q = DC.get(k); if(q === undefined){ const d = t.getTerrainData(t._getOverscaledTileIDFromLngLatZoom(new maplibregl.LngLat(lng, lat), z).tileID), e = d.tile && d.tile.dem, m = d.u_terrain_matrix; q = e ? {e, a:m[0] * 8192 * e.dim, b:m[12] * e.dim, c:m[5] * 8192 * e.dim, d:m[13] * e.dim} : null; DC.set(k, q); } if(!q) return null;
+  const u = (X - x) * q.a + q.b, v = (Y - y) * q.c + q.d, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, e = q.e; return (e.get(i, j) * (1 - f) * (1 - g) + e.get(i + 1, j) * f * (1 - g) + e.get(i, j + 1) * (1 - f) * g + e.get(i + 1, j + 1) * f * g) * t.exaggeration; }
+//  流線這類一格要查上萬次的：每 32 個像素記一個高度，中間內插；還沒載好的那一格先用畫面中心的高度，不記
+const RH = new Map(); let _rh = ''; function rough(x, y){ if(!gl || !gl.terrain) return 0; const z = Math.round(gl.getZoom()) + 4, k = DV + '/' + z; if(k !== _rh){ _rh = k; RH.clear(); } const n = 2 ** z, X = x * n, Y = y * n, i = Math.floor(X), j = Math.floor(Y), u = X - i, v = Y - j, q = (a, b)=>{ const k = a * 2e7 + b; let h = RH.get(k); if(h === undefined){ h = demAt(x2lng(a / n), y2lat(b / n)); if(h == null) return gl.transform.elevation || 0; RH.set(k, h); } return h; }; return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; }
+//  一定要有個數字的地方用：還沒載好就先用畫面中心的高度
+const high = (lng, lat)=>{ const h = demAt(lng, lat); return h == null ? gl.transform.elevation || 0 : h; };
+//  地形換了（圖磚載好、縮放層級變了、放大倍率或平地模式改變）：擺在地形上的東西要重算高度
+const DH = [()=>place()]; let _dt = 0; const demNew = ()=>{ DV++; if(!_dt) _dt = setTimeout(()=>{ _dt = 0; if(V.on) DH.forEach(f=>f()); }, 90); };
 //  畫面上的一點打在地形的哪裡：從海平面開始，用查到的高度反覆逼近
 function ground3(x, y){ const f = flat(); let q = f.from(x, y, 0) || f.from(x, gl.transform.centerPoint.y, 0), z = 0; if(gl.terrain) for(let i = 0; i < 6; i++){ const h = high(x2lng(q[0]), y2lat(q[1])); if(Math.abs(h - z) < 1) break; z = z + (h - z) * .8; const n = f.from(x, y, z); if(!n) break; q = n; } return q; }
 
@@ -105,7 +118,7 @@ function patch(v){ for(const k in PATCH) if(v) map[k] = PATCH[k]; else delete ma
 function place(){
   if(!V.on || !gl) return; const f = flat(), {width:w, height:h} = gl.transform, mv = gl.isMoving(), now = performance.now(), pp = map._getMapPanePos();
   for(const id in map._layers){ const l = map._layers[id];
-    if(l instanceof L.Marker){ if(!l._icon) continue; const q = l._latlng; let c = l._v3p; if(!c || c.q !== q) c = l._v3p = {q, x:lng2x(q.lng), y:lat2y(q.lat), z:0, t:-1e9}; if(now - c.t > (mv ? 4000 : 400)){ c.t = now + Math.random() * 200; c.z = high(q.lng, q.lat) + (l._v3h || 0) * V.ex; }      // 高度不必每一格都查；_v3h＝所在建物的高度（places.js），圖示立在屋頂上
+    if(l instanceof L.Marker){ if(!l._icon) continue; const q = l._latlng; let c = l._v3p; if(!c || c.q !== q) c = l._v3p = {q, x:lng2x(q.lng), y:lat2y(q.lat), z:0, t:-1e9, v:-1}; if(c.v !== DV || now - c.t > (mv ? 4000 : 1200)){ c.v = DV; c.t = now + Math.random() * 400; const d = demAt(q.lng, q.lat); if(d != null){ c.z = d + (l._v3h || 0) * V.ex; c.ok = true; } else if(!c.ok) c.z = f.e; }      // 高度不必每一格都查；_v3h＝所在建物的高度（places.js），圖示立在屋頂上
       const p = f.to(c.x, c.y, c.z), on = !!p && p[2] < f.D * 5 && p[2] > f.D * .25 && p[0] > -60 && p[1] > -60 && p[0] < w + 60 && p[1] < h + 60; if(on){ const X = Math.round(p[0] - pp.x), Y = Math.round(p[1] - pp.y); if(c.X !== X || c.Y !== Y || !l._icon._leaflet_pos || l._icon._leaflet_pos.x !== X){ c.X = X; c.Y = Y; l._setPos(L.point(X, Y)); } }
       if(l._v3 !== on){ l._v3 = on; l._icon.classList.toggle('v3-off', !on); if(l._tooltip && l._tooltip._container) l._tooltip._container.classList.toggle('v3-off', !on); } }
     else if(l instanceof L.DivOverlay && l._container) l._updatePosition(); }
@@ -264,8 +277,8 @@ let _hc = ''; function hills(){
 //  改變高度放大倍率：已經有地形時只改倍率。再呼叫一次 setTerrain 的話，函式庫會另外建一組畫布（約 200 MB 顯示卡記憶體），舊的不釋放，
 //  縮放幾次就累積到 1 GB 以上，愈用愈卡，關圖層也不會恢復（實測：來回縮放 3 次，159 MB → 1,452 MB）
 function relief(ex){
-  const t = gl.terrain, T = gl.transform; if(!ex || !t){ gl.setTerrain(ex ? {source:'dem', exaggeration:ex} : null); if(gl.terrain) gl.terrain.meshSize = 64; return; }
-  t.exaggeration = ex; t.options = {...t.options, exaggeration:ex}; t.tileManager.freeRtt(); T.setMinElevationForCurrentTile(t.getMinTileElevationForLngLatZoom(T.center, T.tileZoom)); T.setElevation(t.getElevationForLngLatZoom(T.center, T.tileZoom)); gl.triggerRepaint();
+  const t = gl.terrain, T = gl.transform; if(!ex || !t){ gl.setTerrain(ex ? {source:'dem', exaggeration:ex} : null); demNew(); if(gl.terrain) gl.terrain.meshSize = 64; return; }
+  demNew(); t.exaggeration = ex; t.options = {...t.options, exaggeration:ex}; t.tileManager.freeRtt(); T.setMinElevationForCurrentTile(t.getMinTileElevationForLngLatZoom(T.center, T.tileZoom)); T.setElevation(t.getElevationForLngLatZoom(T.center, T.tileZoom)); gl.triggerRepaint();
 }
 //  平地：建物貼著平面，關掉地形；坡地與縮小時：開地形
 let _gn = 0, _tx = null, _wv = false; async function ground(){
@@ -279,7 +292,8 @@ let NB = []; function named(H){ if(H) NB = H; if(H && window.Models) Models.set(
 function level(){ if(!V.on || !ready() || !gl.getLayer('sb')) return; gl.setPaintProperty('sb', 'fill-extrusion-color', colour()); if(gl.getLayer('flow')) gl.setFilter('flow', IS.on && IS.haz === 'slope' ? ['all', ['>', ['get', 'a'], 0], ['<=', ['get', 'a'], IS.E]] : ['==', ['get', 'k'], '']); gl.triggerRepaint(); }
 let _lv = 0, _df = 0; function frame(n){ if(!V.on) return; if(gl.getLayer('flow') && !CALM && IS.on && IS.haz === 'slope' && n - _df > 90){ _df = n; gl.setPaintProperty('flow', 'line-dasharray', DASH[Math.floor(n / 90) % DASH.length]); } if(IS.play && !document.hidden) gl.triggerRepaint(); else pump(n); requestAnimationFrame(frame); }
 //  一格要多久：畫面忙不過來時降到一秒 4 格，再慢就停，不跟操作搶
-let _pw = 0, _pf = 0, _pe = 16; function pump(n){ const d = n - _pf; _pf = n; if(CALM || document.hidden || !wave() || gl.isMoving()) return; _pe += (Math.min(d, 1500) - _pe) * .1; const gap = _pe < 22 ? 33 : _pe < 40 ? 50 : _pe < 75 ? 110 : _pe < 160 ? 250 : 2500; if(n - _pw >= gap && wet().some(v=>v)){ _pw = n; gl.triggerRepaint(); } }
+//  動態效果隔多久畫一格：看這台電腦實際的畫面速度，跟不上就拉長
+let _pw = 0, _pf = 0, _pe = 16; const beat = ()=>_pe < 22 ? 40 : _pe < 40 ? 66 : _pe < 75 ? 120 : _pe < 160 ? 260 : 2500; function pump(n){ const d = n - _pf; _pf = n; if(CALM || document.hidden || !wave() || gl.isMoving()) return; _pe += (Math.min(d, 1500) - _pe) * .1; if(window.Fx && Fx.nap) return; const gap = beat(); if(n - _pw >= gap && wet().some(v=>v)){ _pw = n; gl.triggerRepaint(); } }
 //  換延時（6、12、24 小時）：每一棟與水面的八種雨量都不同，已經載入的重做
 let H3 = 24; function hour(){ const h = I.hour(); if(h === H3) return; H3 = h; for(const [k, t] of [...tiles]) if(t.ok){ city.free(t); tiles.delete(k); } order = []; _hc = null; near(); }
 if(window.Rain) Rain.on(()=>{ if(!V.on) return; hour(); level(); sync(); });
@@ -301,7 +315,7 @@ async function toggle(v){
     if(v){
       await Promise.all([I.base(), DTM.ready]); if(!gl){ quiet(); await make(); gl.addLayer(city, 'top'); if(window.Models) gl.addLayer(Models.layer, 'top'); gl.addSource('sb', {type:'geojson', data:{type:'FeatureCollection', features:[]}}); gl.addLayer({id:'sb', type:'fill-extrusion', source:'sb', minzoom:12.5, paint:{'fill-extrusion-color':'#e9edf1', 'fill-extrusion-height':['*', ['get', 'h'], V.ex], 'fill-extrusion-base':['*', ['get', 'b'], V.ex], 'fill-extrusion-opacity':1}}); gl.moveLayer('top', 'city');
         gl.addSource('land', {type:'geojson', data:{type:'FeatureCollection', features:Object.values(IS.P).map(b=>({type:'Feature', properties:{}, geometry:{type:'MultiPolygon', coordinates:b[4].filter(r=>r.length > 3).map(r=>[[...r, r[0]]])}}))}}); gl.addLayer({id:'land', type:'fill', source:'land', maxzoom:13, paint:{'fill-color':'#41596b', 'fill-antialias':false, 'fill-opacity':['interpolate', ['linear'], ['zoom'], 11, 1, 13, 0]}}, 'emap'); }
-      const c = P.getCenter.call(map), z = map.getZoom(); V.on = true; document.body.classList.add('is3d'); div.style.display = ''; gl.resize(); gl.jumpTo({center:[c.lng, c.lat], zoom:z - 1, pitch:0, bearing:0}); patch(true); if(window.Flow) Flow.redo(); ctl(); $('v3-ctl').style.display = ''; sync(); flowOn(); place(); poll = setInterval(()=>{ if(!document.hidden && !gl._dead) sync(); }, 260); level(); await ground(); near(); if(window.Places) Places.houses(); if(window.Gov3D){ if(!Gov3D._b){ Gov3D._b = 1; let h = 0; Gov3D.on(()=>{ clearTimeout(h); h = setTimeout(()=>{ if(!V.on) return; _hc = null; hills(); const b = document.querySelector('[data-c=gov]'); if(b) b.setAttribute('aria-pressed', Gov3D.S.on); }, 400); }); } Gov3D.near(); } requestAnimationFrame(frame);
+      const c = P.getCenter.call(map), z = map.getZoom(); V.on = true; document.body.classList.add('is3d'); div.style.display = ''; gl.resize(); gl.jumpTo({center:[c.lng, c.lat], zoom:z - 1, pitch:0, bearing:0}); patch(true); if(window.Flow) Flow.redo(); ctl(); $('v3-ctl').style.display = ''; sync(); flowOn(); place(); poll = setInterval(()=>{ if(!document.hidden && !gl._dead) sync(); }, 260); level(); await ground(); near(); if(window.Places) Places.houses(); if(window.Gov3D){ if(!Gov3D._b){ Gov3D._b = 1; let h = 0, v = 0, at = 0; DH.push(Gov3D.seatSoon); Gov3D.on(()=>{ if(h) return; h = setTimeout(()=>{ h = 0; if(!V.on) return; credit(); const n = performance.now(); if(v !== Gov3D.S.ver && (!Gov3D.loading || n - at > 3000)){ v = Gov3D.S.ver; at = n; if(!V.flat){ _hc = null; hills(); } } const b = document.querySelector('[data-c=gov]'); if(b){ const [k, t] = Gov3D.state(); b.setAttribute('aria-pressed', Gov3D.S.on); b.dataset.s = k; b.title = `國土測繪中心建物模型：${t}`; b.setAttribute('aria-label', b.title); } }, 350); }); } Gov3D.near(); } requestAnimationFrame(frame);
       const b = z < 13 ? {pitch:52, bearing:-14, zoom:z - 1 + (z < 9 ? .3 : 0), offset:[0, z < 9 && !SMALL ? 24 - (parseFloat(getComputedStyle(document.body).getPropertyValue('--D')) || 0) / 2 : 0]} : {pitch:60, bearing:-24}; CALM ? gl.jumpTo(b) : gl.easeTo({...b, duration:1500});
     }else{
       V.spin = false; gl.stop(); const e = document.querySelector('[data-c=spin]'); if(e) e.setAttribute('aria-pressed', false); if(!CALM) await new Promise(ok=>{ gl.once('moveend', ok); gl.easeTo({pitch:0, bearing:0, duration:600}); setTimeout(ok, 900); });
@@ -318,5 +332,5 @@ const round = ()=>{ if(!V.spin) return; clearTimeout(V.rt); V.rt = setTimeout(()
 const turn = (u, v)=>{ const b = gl.getBearing() * Math.PI / 180, c = Math.cos(gl.getPitch() * Math.PI / 180); return [u * Math.cos(b) + v * Math.sin(b), (v * Math.cos(b) - u * Math.sin(b)) * c]; }, pxPerKm = ()=>1000 / (156543 * Math.cos(gl.getCenter().lat * Math.PI / 180) / 2 ** (gl.getZoom() + 1));
 //  現在水面用的雨量（models.js 用來把泡在水裡的部分染色）
 const water = ()=>IS.on ? IS.haz === 'flood' ? [IS.h, IS.R] : null : window.Rain && Rain.custom() ? Rain.sim() : null;
-window.View3D = {V, high, water, named, flat, pace, Q, dbg:()=>({order, busy, t:[...tiles].map(([k, t])=>[k, !!t.ok, t.c.length, !!t.tex])}), turn, pxPerKm, toggle, sync, rain, wave, get gl(){ return gl; }, src};
+window.View3D = {V, beat, high, demAt, rough, onDem:f=>DH.push(f), get demVer(){ return DV; }, water, named, flat, pace, Q, dbg:()=>({order, busy, t:[...tiles].map(([k, t])=>[k, !!t.ok, t.c.length, !!t.tex])}), turn, pxPerKm, toggle, sync, rain, wave, get gl(){ return gl; }, src};
 })();

@@ -35,7 +35,7 @@ ctx.window = ctx; vm.createContext(ctx); vm.runInContext(fs.readFileSync(__dirna
   chk('跨午夜的一格：前後相加仍是官方總量', Math.abs(s(C.field(20, 24)) + s(C.field(24, 32)) - 40) < 1e-3);
   chk('20–24 時占前 6 小時的比例跟著模式走（20–24 時每小時 .5、24–26 時沒有雨 → 全部在午夜前）', Math.abs(s(C.field(20, 24)) - 30) < .2);
   ctx.TOWNSHIPS.forEach(t=>{ t.qpf_ecmwf = [0, 0, 0, 0, 0, 0, 0]; t.qpf_gfs = [0, 0, 0, 0, 0, 0, 0]; }); C.setData({cwa_qpf_issued:'2026-12-30T17:02', cwa_qpf_windows:win.map(([a, b])=>({start:iso(a), end:iso(b)}))}); await C.grid(); chk('模式都沒雨就平均分（4／6）', Math.abs(s(C.field(20, 24)) - 20) < 1e-3);
-  const RD = ctx.Date; ctx.Date = class extends RD{ constructor(...a){ super(...(a.length ? a : [T0 + 20 * H])); } static now(){ return T0 + 20 * H; } }; const on = C.onset({a:24, b:36}); const h1 = C.onsetHtml({a:24, b:36}, ['北北基']), h2 = C.onsetHtml({a:36, b:48}, ['北北基']); ctx.Date = RD; const r0 = on && on.rows[0]; chk('什麼時候開始下：找到由低轉高的那 3 小時（33–36 時，前一段 20%、這一段 80%）', r0 && r0.s && r0.s.k === 11 && r0.s.v === 80 && r0.s.f === 20);
+  const RD = ctx.Date; ctx.Date = class extends RD{ constructor(...a){ super(...(a.length ? a : [T0 + 20 * H])); } static now(){ return T0 + 20 * H; } }; const on = C.onset({a:24, b:36}); const h1 = C.onsetHtml({a:24, b:36}, ['基北北']), h2 = C.onsetHtml({a:36, b:48}, ['基北北']); ctx.Date = RD; const r0 = on && on.rows[0]; chk('什麼時候開始下：找到由低轉高的那 3 小時（33–36 時，前一段 20%、這一段 80%）', r0 && r0.s && r0.s.k === 11 && r0.s.v === 80 && r0.s.f === 20);
   chk('時段裡才開始下：說幾點起', /1\/1 09 時<\/strong>起降雨機率升到 80%，前 3 小時是 20%/.test(h1)); chk('時段一開始就在下：說到幾點', /開始時降雨機率就有 80%，<strong>1\/1 21 時<\/strong>以後降到 40%/.test(h2));
   console.log(`${ok}/${n} 通過`); process.exit(ok === n ? 0 : 1);
 })().catch(e=>{ console.log('✘', e.stack); process.exit(1); });

@@ -5,7 +5,7 @@
 'use strict';
 const km = (a, b)=>Math.hypot((a[0] - b[0]) * 111.32 * Math.cos((a[1] + b[1]) * Math.PI / 360), (a[1] - b[1]) * 110.57);
 let W = null, no = 0; const wait = new Map();
-const call = (job, arg)=>new Promise((ok, bad)=>{ try{ if(!W){ W = new Worker('route-worker.js?v=20270102b'); W.onmessage = e=>{ const p = wait.get(e.data.id); if(!p) return; wait.delete(e.data.id); e.data.e ? p[1](new Error(e.data.e)) : p[0](e.data.r); }; W.onerror = e=>{ for(const p of wait.values()) p[1](new Error('路線計算無法啟動')); wait.clear(); W = null; }; } const id = ++no; wait.set(id, [ok, bad]); W.postMessage({id, job, arg}); }catch(e){ bad(e); } });
+const call = (job, arg)=>new Promise((ok, bad)=>{ try{ if(!W){ W = new Worker('route-worker.js?v=20270102c'); W.onmessage = e=>{ const p = wait.get(e.data.id); if(!p) return; wait.delete(e.data.id); e.data.e ? p[1](new Error(e.data.e)) : p[0](e.data.r); }; W.onerror = e=>{ for(const p of wait.values()) p[1](new Error('路線計算無法啟動')); wait.clear(); W = null; }; } const id = ++no; wait.set(id, [ok, bad]); W.postMessage({id, job, arg}); }catch(e){ bad(e); } });
 
 // ── 時間 ────────────────────────────────
 const MODE = {walk:'步行', moto:'騎車', car:'開車'}, KEYS = ['walk', 'moto', 'car'], EST = {walk:4.3, moto:24, car:24};
@@ -41,7 +41,7 @@ function draw(R, pick, fit){
   if(!matchMedia('(prefers-reduced-motion:reduce)').matches && q._path && !(window.View3D && View3D.V.on)){ const n = q._path.getTotalLength(); q._path.animate([{strokeDasharray:`${n} ${n}`, strokeDashoffset:n}, {strokeDasharray:`${n} ${n}`, strokeDashoffset:0}], {duration:650, easing:'cubic-bezier(.3,.7,.3,1)'}); }
   if(fit){ const b = L.latLngBounds(ll(m.line)); if(o) b.extend(L.latLngBounds(ll(o.line))); fit(b); }
 }
-const bad = r=>{ const O = [], m = v=>v < 1000 ? `${Math.max(10, Math.round(v / 10) * 10)} 公尺` : `${(v / 1000).toFixed(1)} 公里`; if(r.wet) O.push(`現在淹水的路 ${m(r.wet)}`); if(r.slope) O.push(`坡地災害影響範圍 ${m(r.slope)}`); if(r.flood) O.push(`會淹水的路 ${m(r.flood)}`); return O; };
+const bad = r=>{ const O = [], m = v=>v < 1000 ? `${Math.max(10, Math.round(v / 10) * 10)} 公尺` : `${(v / 1000).toFixed(1)} 公里`; if(r.wet) O.push(`現在淹水的路 ${m(r.wet)}`); if(r.slope) O.push(`坡地災害影響範圍 ${m(r.slope)}`); if(r.flood) O.push(`淹水影響的路 ${m(r.flood)}`); return O; };
 //  主要經過哪幾條路：依先後順序，取夠長的
 const via = r=>{ const O = []; for(const [n, l] of r.names){ const q = O.find(x=>x[0] === n); q ? q[1] += l : O.push([n, l]); } const big = [...O].sort((a, b)=>b[1] - a[1]).slice(0, 4).filter(x=>x[1] >= Math.max(60, r.len * .06)); return O.filter(x=>big.includes(x)).map(x=>x[0].replace(/^(台\S+線|國道\S+號) (.+)$/, '$1（$2）')).join(' → '); };
 const st = document.createElement('style'); st.textContent = `.rt-i{fill:none;stroke:currentColor;stroke-width:1.900;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-3px}.rt-t{display:inline-flex;flex-wrap:wrap;gap:1px 11px;font-variant-numeric:tabular-nums}.rt-t>span{white-space:nowrap}.rt-t i{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rt-t .rt-i{margin-right:2px;opacity:.8}

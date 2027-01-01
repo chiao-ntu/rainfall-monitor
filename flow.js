@@ -9,7 +9,7 @@ const lng2x = v=>(v + 180) / 360, lat2y = v=>(1 - Math.asinh(Math.tan(v * Math.P
 const is3 = ()=>!!(window.View3D && View3D.V.on);
 //  目前的視角：to 把地理位置換成畫面座標、from 反過來；W＝整個世界現在是幾個像素寬
 function view(){
-  const s = map.getSize(); if(is3()){ const f = View3D.flat(); return {W:f.W, w:s.x, h:s.y, to:f.to, from:f.from}; }
+  const s = map.getSize(); if(is3()){ const f = View3D.flat(); return {W:f.W, w:s.x, h:s.y, to:(x, y)=>f.to(x, y, View3D.rough(x, y)), from:(x, y)=>f.from(x, y, f.e)}; }      // 線貼著地形走，山區才不會偏到山腳下
   const W = 256 * 2 ** map.getZoom(), o = map.getPixelOrigin(), p = map._getMapPanePos(), a = p.x - o.x, b = p.y - o.y; return {W, w:s.x, h:s.y, to:(x, y)=>[x * W + a, y * W + b], from:(x, y)=>[(x - a) / W, (y - b) / W]};
 }
 //  o：id、z、count(w, h)、life 與 nodes（格）、every（每幾格記一個位置）、vel(x, y, 粒子, 視角) → [每格往東、往南幾個像素, 強度, 0–1 濃淡]、look(強度) → {w 線寬, c 顏色 'r,g,b', k 外框顏色, a 濃淡, head 箭頭}、bands
@@ -43,7 +43,7 @@ class Flow{
     this.raf = 0; if(!this.on || this.hold && this.hold()) return; this.raf = requestAnimationFrame(this.tick); if(document.hidden) return;
     if(CALM){ if(this.still || is3() && View3D.gl.isMoving()) return; const V = view(); this.first = true; for(let i = 0; i < this.nodes * this.every * .6; i++) this.move(V, 1); this.paint(V); this.still = true; return; }
     if(is3() && View3D.gl.isMoving()) return;                                    // 3D 正在動：等那一格畫完再畫，線才會貼著地圖（見下面的 follow）
-    if(n - this.n < (is3() ? 30 : 0)) return; this.go(n);
+    if(window.Fx && Fx.nap || n - this.n < (is3() ? 30 : 24)) return; this.go(n);
   }
   go(n){ const dt = Math.min(3, Math.max(.2, (n - this.n) / 16.67)); this.n = n; const V = view(); this.move(V, dt); this.paint(V); }
 }

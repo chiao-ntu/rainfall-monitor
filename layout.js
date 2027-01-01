@@ -9,9 +9,9 @@
   const short = s=>s.replace(/^昨天\((.*)\)$/, '$1').replace(/^今天\((.*)\)$/, '今天').replace(/[（(].[）)]/g, '');
 
   const css = el('style'); css.textContent = `
-:root{--bg:#050f1a;--panel:rgba(7,20,33,.9);--line:#1d425f;--bd:#28557a;--btn:#0b2236;--ink:#e3eef8;--ink2:#a9c6dc;--ink3:#7f9db6;--accent:#6bc8e8;--hot:#ffd08a;--L:92px;--R:10px;--D:10px;--LX:10px;--LG:0px;--DL:92px}
+:root{--bg:#050f1a;--panel:rgba(7,20,33,.94);--line:#1d425f;--bd:#28557a;--btn:#0b2236;--ink:#e3eef8;--ink2:#a9c6dc;--ink3:#7f9db6;--accent:#6bc8e8;--hot:#ffd08a;--L:92px;--R:10px;--D:10px;--LX:10px;--LG:0px;--DL:92px}
 body.ui2{background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
-.pn{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.34);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
+.pn{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.34)}
 body.ui2 .b,.pn button,.pn select{font-family:inherit;font-size:13px!important;line-height:1.35;padding:4px 10px!important;color:var(--ink2)!important;background:var(--btn);border:1px solid var(--bd)!important;border-radius:6px;cursor:pointer}
 body.ui2 .b:hover,.pn button:hover{background:#123250}
 body.ui2 .b.on,.pn button[aria-pressed=true]{background:#1b5a86!important;color:#fff!important;border-color:#3f95cf!important;font-weight:500}
@@ -31,7 +31,7 @@ body.ui2 #model-row-wrap.u2-off .u2-mdl,body.ui2 #model-row-wrap.u2-off #sys-not
 .u2-only{display:none;font-size:12px;color:var(--ink3)}.u2-off .u2-only{display:inline}
 body.ui2 #sys-note>span,body.ui2 #sys-note .b{font-size:12px!important}
 #sys-note{white-space:nowrap;overflow-x:auto;scrollbar-width:none}#sys-note::-webkit-scrollbar{display:none}#u2NoteMenu #sys-note{white-space:normal;line-height:2.2;overflow:visible}
-body.ui2 .dd-menu{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 13px;font-size:13px;color:var(--ink);box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
+body.ui2 .dd-menu{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 13px;font-size:13px;color:var(--ink);box-shadow:0 8px 28px rgba(0,0,0,.45)}
 body.ui2 .dd-h{color:var(--accent);font-weight:700;margin:7px 0 4px}body.ui2 .dd-h:first-child{margin-top:0}.dd-d{border-top:1px solid var(--line);margin-top:6px}.dd-d>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;padding:8px 2px;color:var(--accent);font-weight:700}.dd-d>summary::-webkit-details-marker{display:none}.dd-d>summary::before{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .2s;flex:none;margin:0 3px}.dd-d[open]>summary::before{transform:rotate(45deg)}.dd-d>summary:hover{color:#fff}.dd-d>summary b{margin-left:auto;min-width:18px;text-align:center;border-radius:9px;background:#1b6fa8;color:#fff;font-size:12px;line-height:18px;padding:0 5px}.u2-gt{flex-basis:100%;color:var(--accent);font-size:13px;font-weight:700;margin-top:4px}body.ui2 .dd-it{padding:3px 4px;border-radius:5px}body.ui2 .dd-it:hover{background:rgba(107,200,232,.12)}
 .u2-panel{max-width:min(420px,94vw)!important}.u2-panel .u2-wrap{display:flex;flex-wrap:wrap;gap:6px}
 body.ui2 .ext-btn{font-size:13px;padding:4px 10px;color:var(--ink2);background:var(--btn);border:1px solid var(--bd)!important;border-radius:6px}
@@ -61,7 +61,7 @@ body.ui2 .leaflet-container{background:#05101c!important}
 body.ui2 .leaflet-bar{border:1px solid var(--line)!important;border-radius:9px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.3)}body.ui2 .leaflet-bar a{background:var(--panel);color:var(--ink);border-bottom-color:var(--line);width:32px;height:32px;line-height:32px}body.ui2 .leaflet-bar a:hover{background:#123250;color:#fff}body.ui2 .leaflet-bar a.leaflet-disabled{background:var(--panel);color:#46627a}
 body.ui2 .leaflet-control-attribution{background:rgba(7,20,33,.62)!important;color:var(--ink3);font-size:11px;border-radius:6px 0 0 0}body.ui2 .leaflet-control-attribution a{color:var(--ink2)}
 body.ui2 #map-panel-toggle{background:var(--panel)!important;border-color:var(--line)!important;color:var(--ink)!important;border-radius:7px!important}
-body.ui2 #ask{background:var(--panel);border-color:var(--line);border-radius:12px;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);font-size:14px}
+body.ui2 #ask{background:var(--panel);border-color:var(--line);border-radius:12px;font-size:14px}
 body.st-far .leaflet-overlay-pane canvas{filter:none!important;opacity:.75}
 body.imp-near #colorbar{display:none!important}
 /* 3D：原本的 2D 畫面藏起來，圖示與提示框留在上面 */
@@ -70,7 +70,7 @@ body.imp-near #colorbar{display:none!important}
 .is3d .leaflet-map-pane{pointer-events:none}.is3d .leaflet-map-pane .leaflet-marker-icon,.is3d .leaflet-map-pane .leaflet-popup{pointer-events:auto}.v3-off{visibility:hidden!important;pointer-events:none!important}
 .is3d .leaflet-control-attribution{display:none}
 /* 3D 時面板不做毛玻璃：背後的畫面每一格都在變，每一格都要重新模糊一次 */
-.is3d .pn,.is3d .dd-menu,body.is3d.ui2 #ask{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;--panel:rgba(7,20,33,.95)}
+.is3d .pn,.is3d .dd-menu,body.is3d.ui2 #ask{--panel:rgba(7,20,33,.95)}
 #sb #body-impact button{border:0!important;background:none;padding:4px 0!important;border-radius:4px}#sb #body-impact .im-csv{border:1px solid var(--bd)!important;padding:3px 9px!important}
 .maplibregl-ctrl-attrib{font-size:11px;color:#2b3a46;background:rgba(255,255,255,.72)!important}
 #v3-ctl{position:absolute;z-index:1000;display:flex;flex-direction:column;overflow:hidden}#v3-ctl button{width:34px;height:34px;padding:0!important;border:0!important;border-radius:0;background:none;display:grid;place-items:center}#v3-ctl button+button{border-top:1px solid var(--line)!important}#v3-ctl svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -112,6 +112,7 @@ body.imp-near #colorbar{display:none!important}
   .maplibregl-ctrl-bottom-right{right:var(--R)!important}
 }
 @media (min-width:1001px) and (max-width:1420px){body.ui2 #hdr .tag.time{max-width:15em}#ctrl .u2-cus>b{display:none}.u2-mdl{gap:4px}body.ui2 .u2-mdl .b,body.ui2 .u2-cus .b{padding:4px 7px!important}}
+@media (min-width:1001px) and (max-width:1140px){#model-row-wrap.u2-row{flex-wrap:wrap;row-gap:6px}#model-row-wrap .u2-mdl{flex-wrap:wrap}}
 @media (min-width:1001px) and (max-width:1320px){body.ui2 #hdr .sub{display:none}body.ui2 #hdr{gap:8px}}
 @media (max-width:1000px){
   :root{--N:56px;--HD:41px}
@@ -180,7 +181,6 @@ body.imp-near #colorbar{display:none!important}
   #u2-pick.on{display:flex;position:fixed;left:8px;bottom:calc(var(--N) + 10px + env(safe-area-inset-bottom));z-index:1200;align-items:center;gap:10px;background:#0d2a44;border:1px solid #3a8acc;color:#e6f4ff;border-radius:20px;padding:9px 18px;font-size:15px;font-family:inherit;box-shadow:0 4px 16px rgba(0,0,0,.5);white-space:nowrap}
   body[class*="u2s-"] #u2-pick{display:none}
   :root{--panel:rgba(7,20,33,.985)}
-  .pn{backdrop-filter:none;-webkit-backdrop-filter:none}
   body.ui2 #main{position:relative}
   .u2-a .seg{flex:1 1 100%;min-width:0;flex-wrap:wrap;border:0;overflow:visible}.u2-a .seg>.b{border:1px solid var(--bd)!important;border-radius:6px!important}
   body.ui2 #u2-pick.on{bottom:calc(var(--N) + 10px + env(safe-area-inset-bottom) + var(--D))}
@@ -260,7 +260,7 @@ body.imp-near #colorbar{display:none!important}
 
   // ── 工具 ──
   const bSrc = el('button', 'b', '資料來源'); bSrc.id = 'bSrc';                                    // 點了才載入 sources.js
-  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20270102b', onload:go})); };
+  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20270102c', onload:go})); };
   const bPush = el('button', 'b', '推播預覽'); bPush.id = 'bPush'; bPush.onclick = ()=>{ hide($('u2ToolMenu')); _lib('push.js').then(()=>Push.open()).catch(e=>console.warn('推播預覽', e.message)); };
   const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), bPush, bSrc, btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv')]);
 

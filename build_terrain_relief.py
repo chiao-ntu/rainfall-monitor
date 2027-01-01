@@ -1,229 +1,124 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""由 20m DTM 產生「地形暈渲圖」PNG，供前端疊在地圖最下層。
+"""2D 地圖底下的地形暈渲圖 relief.png，由內政部 20 公尺數值地形模型（dtm.bin，dtm.py 產生）算出
 
-做法（依使用者指定）：
-  1. 海拔分級灰階（中央氣象署風格）：
-       0-100m #F8F9FA ／ 100-500m #E9ECEF ／ 500-1500m #CED4DA
-       1500-3000m #ADB5BD ／ >3000m #6C757D
-  2. Hillshade：光源方位 315°（西北）、仰角 45°
-  3. 兩者以「正片疊底」（Multiply）合成 —— 灰階提供高度資訊，
-     暈渲提供立體感，相乘後山脊與谷地的紋理才會浮現。
+做法：海拔分級灰階（中央氣象署風格）× 暈渲（光源 315°、仰角 45°），正片疊底。
+投影：直接在網頁墨卡托的像素格點上算，和底圖、界線、溪流同一個座標，疊上去不會偏。
+  2027-01 之前的 terrain_relief.png 是把 TWD97 二度分帶的網格直接拉成經緯度矩形，沒有轉投影：海岸線往東偏 0.5–1.3 公里，
+  西岸的行政區界、溪流就像畫在海上，苗栗與新竹交界還缺一塊（斜線方塊）。現在改用已經轉好投影的 dtm.bin，兩個問題一起解決。
+  test_relief.py 每次都拿海岸線和 dtm.bin 比對。
+陸地範圍：數值地形高於 0.3 公尺的地方，加上各鄉鎮市區的界線以內（雲林、嘉義、屏東沿海有低於海平面的土地，不能當成海）。
 
-★ 為何離線產生：DEM 全臺檔 757MB，不可能每次載入時運算；
-  地形也幾乎不變，產生一次即可。
-
-輸出：terrain_relief.png（含 alpha）＋ terrain_relief.json（地理範圍）
-用法：python3 build_terrain_relief.py [目標寬度，預設 1200]
+用法：python3 build_terrain_relief.py → relief.png，並印出 index.html、taiwan_blank_map.html 要用的範圍
 """
-import io, json, math, os, sys
+import io
+import json
+import math
+import os
+import re
+import struct
 
-DEM = 'dem/DEM_tawiwan_V2025.tif'
-# ★ 補洞用的分幅 DEM（選用）：
-#   「不分幅_全台20MDEM」在三縣市交界處（苗栗泰安／新竹五峰／苗栗南庄，
-#   約 24.511N/121.068E）缺一整個 12.5×12.5 km 的圖幅。
-#   分幅版本是逐縣市製作，可補上該範圍。把解開的 GeoTIFF 放進
-#   dem_patch/ 目錄即可（檔名不拘，全部會被讀入並依需要取用）。
-#     分幅_新竹縣20MDEM(2025).zip
-#     分幅_苗栗縣20MDEM(2025).zip
-#   來源：國土測繪中心 TGOS
-PATCH_DIR = 'dem_patch'
-OUT_PNG = 'terrain_relief.png'
-OUT_META = 'terrain_relief.json'
+import numpy as np
+from PIL import Image, ImageDraw
 
-# 海拔分級灰階（上界, RGB）
-ELEV_STOPS = [
-    (100,  (0xF8, 0xF9, 0xFA)),
-    (500,  (0xE9, 0xEC, 0xEF)),
-    (1500, (0xCE, 0xD4, 0xDA)),
-    (3000, (0xAD, 0xB5, 0xBD)),
-    (1e9,  (0x6C, 0x75, 0x7D)),
-]
-AZIMUTH = 315.0     # 光源方位（西北）
-ALTITUDE = 45.0     # 光源仰角
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, 'relief.png')
+Z = 10                                          # 一格約 127 公尺
+BOX = (119.99, 21.88, 122.04, 25.33)            # 西、南、東、北：本島、綠島、蘭嶼、小琉球、龜山島
+STOPS = ((100, 0xF8F9FA), (500, 0xE9ECEF), (1500, 0xCED4DA), (3000, 0xADB5BD), (1e9, 0x6C757D))
 
 
-def _patch_voids(dem, voids, src, W, H):
-    """用分幅 DEM 補「不分幅」版本的缺洞。回傳是否有補到。
-
-    ★ 只在缺值處取值，不覆寫既有資料 —— 分幅與不分幅是同一份成果，
-      重疊處數值一致，但仍以不分幅為準避免接邊差異。
-    """
-    import glob, numpy as np, rasterio
-    from rasterio.enums import Resampling
-    if not os.path.isdir(PATCH_DIR):
-        print(f'  （無 {PATCH_DIR}/ 目錄，缺洞維持標示為無資料）')
-        return False
-    tifs = [f for f in glob.glob(os.path.join(PATCH_DIR, '**', '*'), recursive=True)
-            if f.lower().endswith(('.tif', '.tiff'))]
-    if not tifs:
-        print(f'  （{PATCH_DIR}/ 內無 GeoTIFF）')
-        return False
-    filled_any = False
-    for tf in tifs:
-        try:
-            p = rasterio.open(tf)
-        except Exception as e:
-            print(f'  跳過 {os.path.basename(tf)}：{e}')
-            continue
-        try:
-            # 以主圖的網格重採樣分幅資料，確保像素對齊
-            from rasterio.warp import reproject
-            buf = np.full((H, W), np.nan, dtype='float32')
-            reproject(source=rasterio.band(p, 1), destination=buf,
-                      src_transform=p.transform, src_crs=p.crs,
-                      dst_transform=src.transform * src.transform.scale(
-                          src.width / W, src.height / H),
-                      dst_crs=src.crs, resampling=Resampling.average,
-                      src_nodata=p.nodata if p.nodata is not None else -32767,
-                      dst_nodata=np.nan)
-            take = voids & np.isfinite(buf) & (buf > -1000)
-            n = int(take.sum())
-            if n:
-                dem[take] = buf[take]
-                filled_any = True
-                print(f'  {os.path.basename(tf)} 補了 {n} 像素')
-        except Exception as e:
-            print(f'  {os.path.basename(tf)} 重採樣失敗：{e}')
-        finally:
-            p.close()
-    return filled_any
+def px(lng, lat, z=Z):
+    n = 2 ** z * 256
+    return (lng + 180) / 360 * n, (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
 
 
-def _mark_inland_voids(dem):
-    """標出「被陸地包圍」的缺值區（不補值）。
+def ll(x, y, z=Z):
+    n = 2 ** z * 256
+    return x / n * 360 - 180, math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * y / n))))
 
-    ★ 為何不補：DTM 原始檔在雪山一帶缺一整個約 12.5×12.5 km 的圖幅。
-      該缺口周界高程最高僅 2185m，但缺口內是雪山主峰一帶（3886m）——
-      任何由周界推估的補值都會嚴重低估，畫出來的是假地形。
-      故保留缺值並在圖上標示「無資料」，誠實呈現。
-    回傳 (inland_voids, sea)：兩個布林遮罩。
-    """
-    import numpy as np
-    from collections import deque
-    nan = ~np.isfinite(dem)
-    H, W = dem.shape
-    sea = np.zeros((H, W), dtype=bool)
-    dq = deque()
-    for x in range(W):
-        for y in (0, H - 1):
-            if nan[y, x] and not sea[y, x]:
-                sea[y, x] = True; dq.append((y, x))
-    for y in range(H):
-        for x in (0, W - 1):
-            if nan[y, x] and not sea[y, x]:
-                sea[y, x] = True; dq.append((y, x))
-    while dq:
-        y, x = dq.popleft()
-        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            ny, nx = y + dy, x + dx
-            if 0 <= ny < H and 0 <= nx < W and nan[ny, nx] and not sea[ny, nx]:
-                sea[ny, nx] = True; dq.append((ny, nx))
-    voids = nan & ~sea
-    if voids.any():
-        print(f'  內陸缺值 {int(voids.sum())} 像素 → 標示為「無資料」（不捏造地形）')
-    return voids, sea
+
+class Dtm:
+    def __init__(self, path=os.path.join(HERE, 'dtm.bin')):
+        self.f = open(path, 'rb')
+        n = struct.unpack('<I', self.f.read(4))[0]
+        self.t, self.o = json.loads(self.f.read(n))['t'], n + 4
+
+    def tile(self, z, x, y):
+        q = self.t.get(f'{z}/{x}/{y}')
+        if not q:
+            return np.zeros((256, 256), np.float32)
+        self.f.seek(self.o + q[0])
+        a = np.asarray(Image.open(io.BytesIO(self.f.read(q[1]))).convert('RGB')).astype(np.float32)
+        return a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
+
+    def area(self, z, x0, y0, x1, y1):
+        """像素範圍 [x0, x1)、[y0, y1) 的高度"""
+        out = np.zeros((y1 - y0, x1 - x0), np.float32)
+        for ty in range(y0 // 256, (y1 - 1) // 256 + 1):
+            for tx in range(x0 // 256, (x1 - 1) // 256 + 1):
+                a, b = max(x0, tx * 256), max(y0, ty * 256)
+                c, d = min(x1, tx * 256 + 256), min(y1, ty * 256 + 256)
+                out[b - y0:d - y0, a - x0:c - x0] = self.tile(z, tx, ty)[b - ty * 256:d - ty * 256, a - tx * 256:c - tx * 256]
+        return out
+
+
+def towns():
+    with open(os.path.join(HERE, 'index.html'), encoding='utf-8') as f:
+        for s in f:
+            m = re.match(r'const TOWN_GEO = (\{.*\});?\s*$', s)
+            if m:
+                return json.loads(m[1])['features']
+    raise SystemExit('index.html 裡找不到 TOWN_GEO')
+
+
+#  內政部公開的數值地形在苗栗、新竹交界缺一張圖幅。這裡先用周圍的高度平滑接起來，網頁再用 Terrain Tiles 的高度蓋上真正的地形（index.html 的 _reliefFix）
+HOLE = (121.00789, 24.44848, 121.13329, 24.56954)
+
+
+def mend(dem, land, x0, y0):
+    (a, d), (c, b) = px(HOLE[0], HOLE[1]), px(HOLE[2], HOLE[3])
+    a, b, c, d = int(a) - x0 - 1, int(b) - y0 - 1, int(c) - x0 + 2, int(d) - y0 + 2
+    q = dem[b - 1:d + 1, a - 1:c + 1].astype(np.float64)
+    q[1:-1, 1:-1] = np.concatenate([q[0], q[-1], q[:, 0], q[:, -1]]).mean()
+    for _ in range(6000):
+        q[1:-1, 1:-1] = (q[:-2, 1:-1] + q[2:, 1:-1] + q[1:-1, :-2] + q[1:-1, 2:]) / 4
+    dem[b:d, a:c] = q[1:-1, 1:-1]
+    land[b:d, a:c] = True
 
 
 def main():
-    if not os.path.exists(DEM):
-        print(f'找不到 {DEM}（請先解壓 不分幅_全台20MDEM）')
-        return 1
-    target_w = int(sys.argv[1]) if len(sys.argv) > 1 else 1200
-
-    import numpy as np
-    import rasterio
-    from rasterio.enums import Resampling
-    from pyproj import Transformer
-
-    src = rasterio.open(DEM)
-    scale = target_w / src.width
-    W = target_w
-    H = max(1, int(round(src.height * scale)))
-    print(f'降採樣 {src.width}×{src.height} → {W}×{H}')
-
-    # ★ 用 masked 讀取：nodata 是 -32767，若直接 average 降採樣，
-    #   海陸交界的格子會把 -32767 平均進去，產生大負值或被拉低的假高程
-    #   （視覺上就是海岸出現破洞或異常色塊）。masked 會排除 nodata。
-    dem_m = src.read(1, out_shape=(1, H, W),
-                     resampling=Resampling.average, masked=True)
-    dem = dem_m.filled(np.nan).astype('float32')[0] \
-          if dem_m.ndim == 3 else dem_m.filled(np.nan).astype('float32')
-    nodata = ~np.isfinite(dem) | (dem <= -1000)
-    dem[nodata] = np.nan
-
-    # ★ 內陸缺值不補值，只標示（見 _mark_inland_voids 的說明）
-    voids, sea = _mark_inland_voids(dem)
-    # 有分幅補丁就先補洞，補完後重新判定缺值
-    if voids.any():
-        n_before = int(voids.sum())
-        if _patch_voids(dem, voids, src, W, H):
-            voids, sea = _mark_inland_voids(dem)
-            n_after = int(voids.sum())
-            print(f'  分幅補洞：{n_before} → {n_after} 像素')
-
-    # 實際格距（公尺）：原始 20m × 降採樣倍率
-    cell = 20.0 / scale
-
-    # --- 1. 海拔灰階 ---
-    rgb = np.zeros((H, W, 3), dtype='float32')
-    prev = -1e9
-    for top, c in ELEV_STOPS:
-        m = (dem > prev) & (dem <= top)
-        for k in range(3):
-            rgb[..., k][m] = c[k]
-        prev = top
-
-    # --- 2. Hillshade ---
-    filled = np.where(np.isnan(dem), 0.0, dem)
-    dzdy, dzdx = np.gradient(filled, cell, cell)
-    slope = np.arctan(np.hypot(dzdx, dzdy))
-    aspect = np.arctan2(-dzdx, dzdy)
-    az = math.radians(360.0 - AZIMUTH + 90.0)
-    alt = math.radians(ALTITUDE)
-    hs = (math.sin(alt) * np.cos(slope)
-          + math.cos(alt) * np.sin(slope) * np.cos(az - aspect))
-    hs = np.clip(hs, 0.0, 1.0)
-    # 提高對比：純線性會太平；0.45~1.15 讓陰影明顯但不死黑
-    hs = 0.45 + hs * 0.70
-    hs = np.clip(hs, 0.0, 1.15)
-
-    # --- 3. 正片疊底 ---
-    out = np.clip(rgb * hs[..., None], 0, 255).astype('uint8')
-
-    # ★ 內陸缺值以斜線標示「無資料」，與真實地形明確區分。
-    #   不用鄰域推估填色 —— 缺口內是雪山主峰（3886m），周界最高僅 2185m，
-    #   推估出來的會是明顯偏低的假地形。
-    if voids.any():
-        yy, xx = np.mgrid[0:H, 0:W]
-        stripe = ((yy + xx) % 14) < 4
-        out[voids & stripe] = (150, 130, 120)
-        out[voids & ~stripe] = (215, 210, 205)
-    alpha = np.where(sea, 0, 255).astype('uint8')   # 僅外海透明
-
-    try:
-        from PIL import Image
-    except ImportError:
-        print('需要 Pillow：pip install pillow --break-system-packages')
-        return 1
-    img = Image.fromarray(np.dstack([out, alpha]), 'RGBA')
-    img.save(OUT_PNG, optimize=True)
-
-    # 地理範圍（轉為 WGS84 供 Leaflet imageOverlay）
-    tr = Transformer.from_crs(src.crs, 'EPSG:4326', always_xy=True)
-    b = src.bounds
-    lo0, la0 = tr.transform(b.left, b.bottom)
-    lo1, la1 = tr.transform(b.right, b.top)
-    json.dump({'bounds': [[la0, lo0], [la1, lo1]],
-               'size': [W, H], 'azimuth': AZIMUTH, 'altitude': ALTITUDE,
-               'stops': [[t, '#%02X%02X%02X' % c] for t, c in ELEV_STOPS[:-1]]
-                        + [[None, '#6C757D']]},
-              io.open(OUT_META, 'w', encoding='utf-8'), ensure_ascii=False)
-    kb = os.path.getsize(OUT_PNG) // 1024
-    print(f'完成：{OUT_PNG}（{kb} KB）、{OUT_META}')
-    print(f'  範圍 {la0:.3f}~{la1:.3f}N、{lo0:.3f}~{lo1:.3f}E')
-    return 0
+    x0, y1 = (int(v) for v in px(BOX[0], BOX[1]))
+    x1, y0 = (int(v) for v in px(BOX[2], BOX[3]))
+    w, h = x1 - x0, y1 - y0
+    d = Dtm().area(Z + 1, x0 * 2, y0 * 2, x1 * 2, y1 * 2)
+    hi = d.reshape(h, 2, w, 2)
+    dem, land = hi.mean((1, 3)), (hi > .3).mean((1, 3)) >= .5
+    mend(dem, land, x0, y0)
+    im = Image.new('1', (w, h))
+    g = ImageDraw.Draw(im)
+    for f in towns():
+        q = f['geometry']
+        for p in [q['coordinates']] if q['type'] == 'Polygon' else q['coordinates']:
+            g.polygon([(a - x0, b - y0) for a, b in (px(c[0], c[1]) for c in p[0])], fill=1)
+    land |= np.asarray(im)
+    lat = np.radians([ll(0, y0 + j + .5)[1] for j in range(h)])
+    cell = (40075016.7 / (2 ** Z * 256) * np.cos(lat))[:, None]
+    dy, dx = np.gradient(np.where(land, dem, 0))
+    dy, dx = dy / cell, dx / cell
+    slope, aspect = np.arctan(np.hypot(dx, dy)), np.arctan2(-dx, dy)
+    az, alt = math.radians(360 - 315 + 90), math.radians(45)
+    hs = np.clip(math.sin(alt) * np.cos(slope) + math.cos(alt) * np.sin(slope) * np.cos(az - aspect), 0, 1)
+    hs = np.clip(.45 + hs * .7, 0, 1.15)[..., None]
+    rgb, lo = np.zeros((h, w, 3)), -1e9
+    for top, c in STOPS:
+        rgb[(dem > lo) & (dem <= top)] = (c >> 16, c >> 8 & 255, c & 255)
+        lo = top
+    out = np.dstack([np.clip(rgb * hs, 0, 255).astype(np.uint8), np.where(land, 255, 0).astype(np.uint8)])
+    Image.fromarray(out, 'RGBA').quantize(200, method=Image.Quantize.FASTOCTREE).save(OUT, optimize=True)
+    a, b = ll(x0, y1), ll(x1, y0)
+    print(json.dumps({'bounds': [[a[1], a[0]], [b[1], b[0]]], 'size': [w, h]}))
+    print(f'relief.png {os.path.getsize(OUT) // 1024} KB')
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    main()
