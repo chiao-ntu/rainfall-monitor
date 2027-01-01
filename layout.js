@@ -9,7 +9,7 @@
   const short = s=>s.replace(/^昨天\((.*)\)$/, '$1').replace(/^今天\((.*)\)$/, '今天').replace(/[（(].[）)]/g, '');
 
   const css = el('style'); css.textContent = `
-:root{--bg:#050f1a;--panel:rgba(7,20,33,.9);--line:#1d425f;--bd:#28557a;--btn:#0b2236;--ink:#e3eef8;--ink2:#a9c6dc;--ink3:#7f9db6;--accent:#6bc8e8;--hot:#ffd08a;--L:92px;--R:10px;--D:10px}
+:root{--bg:#050f1a;--panel:rgba(7,20,33,.9);--line:#1d425f;--bd:#28557a;--btn:#0b2236;--ink:#e3eef8;--ink2:#a9c6dc;--ink3:#7f9db6;--accent:#6bc8e8;--hot:#ffd08a;--L:92px;--R:10px;--D:10px;--LX:10px;--LG:0px;--DL:92px}
 body.ui2{background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
 .pn{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.34);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
 body.ui2 .b,.pn button,.pn select{font-family:inherit;font-size:13px!important;line-height:1.35;padding:4px 10px!important;color:var(--ink2)!important;background:var(--btn);border:1px solid var(--bd)!important;border-radius:6px;cursor:pointer}
@@ -32,7 +32,7 @@ body.ui2 #model-row-wrap.u2-off .u2-mdl,body.ui2 #model-row-wrap.u2-off #sys-not
 body.ui2 #sys-note>span,body.ui2 #sys-note .b{font-size:12px!important}
 #sys-note{white-space:nowrap;overflow-x:auto;scrollbar-width:none}#sys-note::-webkit-scrollbar{display:none}#u2NoteMenu #sys-note{white-space:normal;line-height:2.2;overflow:visible}
 body.ui2 .dd-menu{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 13px;font-size:13px;color:var(--ink);box-shadow:0 8px 28px rgba(0,0,0,.45);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
-body.ui2 .dd-h{color:var(--accent);font-weight:700;margin:7px 0 4px}body.ui2 .dd-h:first-child{margin-top:0}body.ui2 .dd-it{padding:3px 4px;border-radius:5px}body.ui2 .dd-it:hover{background:rgba(107,200,232,.12)}
+body.ui2 .dd-h{color:var(--accent);font-weight:700;margin:7px 0 4px}body.ui2 .dd-h:first-child{margin-top:0}.dd-d{border-top:1px solid var(--line);margin-top:6px}.dd-d>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;padding:8px 2px;color:var(--accent);font-weight:700}.dd-d>summary::-webkit-details-marker{display:none}.dd-d>summary::before{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .2s;flex:none;margin:0 3px}.dd-d[open]>summary::before{transform:rotate(45deg)}.dd-d>summary:hover{color:#fff}.dd-d>summary b{margin-left:auto;min-width:18px;text-align:center;border-radius:9px;background:#1b6fa8;color:#fff;font-size:12px;line-height:18px;padding:0 5px}.u2-gt{flex-basis:100%;color:var(--accent);font-size:13px;font-weight:700;margin-top:4px}body.ui2 .dd-it{padding:3px 4px;border-radius:5px}body.ui2 .dd-it:hover{background:rgba(107,200,232,.12)}
 .u2-panel{max-width:min(420px,94vw)!important}.u2-panel .u2-wrap{display:flex;flex-wrap:wrap;gap:6px}
 body.ui2 .ext-btn{font-size:13px;padding:4px 10px;color:var(--ink2);background:var(--btn);border:1px solid var(--bd)!important;border-radius:6px}
 body.ui2 #cust-ctrl,body.ui2 #custom-scale-editor{border-top:1px solid var(--line);background:none!important;border-bottom:0!important;padding:8px 2px 2px!important}
@@ -85,16 +85,17 @@ body.imp-near #colorbar{display:none!important}
   body.ui2 #hdr>select{font-size:13px!important}
   .u2-modes{overflow-x:auto;scrollbar-width:none;min-width:0;flex:0 1 auto}.u2-modes::-webkit-scrollbar{display:none}.u2-modes .bg{gap:0;flex-wrap:nowrap}
   #u2-rail{position:absolute;left:10px;top:70px;z-index:1300;width:72px;display:flex;flex-direction:column;overflow:hidden}
-  #u2-rail .b,#u2-rail button{width:100%;border:0!important;border-radius:0!important;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 7px!important;font-size:12px!important;white-space:nowrap}#u2-rail>*+*{border-top:1px solid rgba(29,66,95,.7)!important}
+  #u2-rail .b,#u2-rail button{width:100%;border:0!important;border-radius:0!important;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 7px!important;font-size:12px!important;white-space:nowrap}#u2-rail .b+.b{border-top:1px solid rgba(29,66,95,.55)!important}.u2-g+.u2-g{border-top:2px solid #2b6088}.u2-g>i{display:block;text-align:center;font:600 11px/1 inherit;font-family:inherit;font-style:normal;letter-spacing:.2em;text-indent:.2em;color:var(--accent);padding:7px 0 3px;background:rgba(107,200,232,.07)}
   #u2-rail .b.on{box-shadow:inset 3px 0 0 var(--accent)}
+  @media (max-height:740px){#u2-rail .b,#u2-rail button{padding:5px 0 4px!important;gap:1px}#u2-rail svg{width:18px;height:18px}.u2-g>i{padding:4px 0 1px}}
   #u2-rail svg,#u2-nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-  body.ui2 #lsb{position:absolute!important;left:92px;top:70px;width:248px!important;max-height:calc(100% - 70px - 30px);height:auto;z-index:1200;border-radius:10px}body.ui2.no-lsb #lsb{display:none!important}
+  body.ui2 #lsb{position:absolute!important;left:92px;top:70px;width:248px!important;max-height:calc(100% - 80px - max(20px,var(--LG) + 8px));height:auto;z-index:1200;border-radius:10px}body.ui2.no-lsb #lsb{display:none!important}
   body.ui2 #lsb>div{flex:0 1 auto!important}body.ui2 #lsb>div>div:last-child{max-height:32vh}
   body.ui2 #sb{position:absolute!important;right:10px;top:70px;bottom:26px;width:336px!important;z-index:1200;border-radius:10px;border:1px solid var(--line)}body.ui2.no-sb #sb{display:none!important}
   body.ui2 #sb-toggle,body.ui2 #sb-full{position:absolute!important;z-index:1210!important;top:78px;width:26px;height:26px;padding:0!important;border:0!important;background:none!important;writing-mode:horizontal-tb!important;margin:0!important;color:var(--ink3)!important;font-size:15px!important;display:grid;place-items:center}
   body.ui2 #sb-toggle{right:16px}body.ui2 #sb-full{right:42px}body.ui2.no-sb #sb-full{display:none}body.ui2.no-sb #sb-toggle{right:10px;top:70px;width:34px;height:34px;background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:9px!important}
   body.ui2.panel-full #sb{left:92px;width:auto!important}body.ui2.panel-full #lsb,body.ui2.panel-full #dock{display:none!important}
-  body.ui2 #dock{left:calc(var(--L) + 10px);right:calc(var(--R) + 10px);bottom:10px}
+  body.ui2 #dock{left:var(--DL);right:calc(var(--R) + 10px);bottom:10px}
   body.ui2 #ctrl{display:flex!important;flex-direction:column;gap:8px;padding:10px 14px;max-height:none;overflow:visible;border-bottom:1px solid var(--line)}
   body.ui2.st-on #ctrl{display:none!important}
   #u2-play{width:42px;height:42px;border-radius:50%!important;padding:0!important;font-size:16px!important;background:#1b6fa8!important;color:#fff!important;border-color:#3f95cf!important;flex:none}
@@ -106,7 +107,7 @@ body.imp-near #colorbar{display:none!important}
   body.ui2 .leaflet-top.leaflet-left{left:calc(var(--L) + 2px);top:60px}body.ui2 .leaflet-bottom.leaflet-right{right:var(--R)}
   #v3-ctl{right:calc(var(--R) + 10px);top:112px}
   body.ui2 #compass-wrap{right:calc(var(--R) + 10px)!important;top:76px!important}
-  body.ui2 #map-panel-body{right:calc(var(--R) + 10px)!important;bottom:calc(var(--D) + 12px)!important}body.ui2 #bl-legends{left:calc(var(--L) + 10px)!important;bottom:calc(var(--D) + 12px)!important}
+  body.ui2 #map-panel-body{right:calc(var(--R) + 10px)!important;bottom:calc(var(--D) + 12px)!important}body.ui2 #bl-legends{left:var(--LX)!important;bottom:10px!important;max-width:330px}
   #ask{top:70px;right:10px;height:min(640px,calc(100vh - 100px))}
   .maplibregl-ctrl-bottom-right{right:var(--R)!important}
 }
@@ -213,12 +214,18 @@ body.imp-near #colorbar{display:none!important}
     h.addEventListener('pointermove', v=>{ if(s) put(v.clientX - s[0], v.clientY - s[1]); }); const up = ()=>{ s = null; }; h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up); h.addEventListener('dblclick', home);
   };
   const I = {map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>', ctrl:'<path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/>', lsb:'<path d="M12 4 2.500 20h19L12 4z"/><path d="M12 10v4M12 17v.5"/>', sb:'<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>', ask:'<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
-    short:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>', imp:'<path d="M4 20V9l5-4 5 4v11"/><path d="M14 20v-8h6v8M2.500 20h19"/><path d="M8 12h2M8 15.500h2"/>', ty:'<circle cx="12" cy="12" r="2.600"/><path d="M12 5.500a6.500 6.500 0 0 1 6.500 6.500c0 4-3 7-7.500 7.500M12 18.500A6.500 6.500 0 0 1 5.500 12c0-4 3-7 7.500-7.500"/>', haz:'<path d="M3 17c2 0 2-1.500 4.500-1.500S10 17 12 17s2-1.500 4.500-1.500S19 17 21 17M3 21c2 0 2-1.500 4.500-1.500S10 21 12 21s2-1.500 4.500-1.500S19 21 21 21"/><path d="m5 12 5-7 4 5 2-2 3 4"/>', fac:'<path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6"/>', road:'<path d="M8 3 4 21M16 3l4 18M12 4v3M12 10.500v3M12 17v3"/>', base:'<path d="M4 6h16v12H4z"/><path d="m4 15 4-4 4 4 3-3 5 5"/>'};
+    short:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>', imp:'<path d="M4 20V9l5-4 5 4v11"/><path d="M14 20v-8h6v8M2.500 20h19"/><path d="M8 12h2M8 15.500h2"/>', ty:'<circle cx="12" cy="12" r="2.600"/><path d="M12 5.500a6.500 6.500 0 0 1 6.500 6.500c0 4-3 7-7.500 7.500M12 18.500A6.500 6.500 0 0 1 5.500 12c0-4 3-7 7.500-7.500"/>', haz:'<path d="M3 17c2 0 2-1.500 4.500-1.500S10 17 12 17s2-1.500 4.500-1.500S19 17 21 17M3 21c2 0 2-1.500 4.500-1.500S10 21 12 21s2-1.500 4.500-1.500S19 21 21 21"/><path d="m5 12 5-7 4 5 2-2 3 4"/>', fac:'<path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6"/>', road:'<path d="M8 3 4 21M16 3l4 18M12 4v3M12 10.500v3M12 17v3"/>', base:'<path d="M4 6h16v12H4z"/><path d="m4 15 4-4 4 4 3-3 5 5"/>', drill:'<path d="M4 4h16v12H4zM12 16v4M8 20.500h8"/><path d="M7.500 8h4M7.500 12h6M15 7.500l1.300 1.400L18.500 6.500"/>'};
   const svg = k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
   const dock = el('div'); dock.id = 'dock'; main.appendChild(dock);
   //  面板的寬度與下方時間列的高度，讓圖例、控制鈕與「縮放到這個範圍」都避開
-  function inset(){ const s = document.body.style, c = document.body.classList; if(!phone){ s.setProperty('--L', c.contains('no-lsb') ? '82px' : '340px'); s.setProperty('--R', c.contains('no-sb') ? '0px' : '346px'); } s.setProperty('--D', dock.offsetHeight + (dock.offsetHeight ? 10 : 0) + 'px'); }
-  new ResizeObserver(inset).observe(dock);
+  const bl = $('bl-legends');
+  function inset(){
+    const s = document.body.style, c = document.body.classList; if(!phone){
+      const off = c.contains('no-lsb'), h = bl.offsetHeight, w = h ? bl.offsetWidth : 0, r = $('u2-rail'), x = h && r && r.getBoundingClientRect().bottom > innerHeight - h - 18 ? 92 : 10; s.setProperty('--L', off ? '82px' : '340px'); s.setProperty('--R', c.contains('no-sb') ? '0px' : '346px');
+      s.setProperty('--LX', x + 'px'); s.setProperty('--LG', (h ? h + 10 : 0) + 'px'); s.setProperty('--DL', Math.max(off ? 92 : 350, w ? x + w + 10 : 0) + 'px');
+    } s.setProperty('--D', dock.offsetHeight + (dock.offsetHeight ? 10 : 0) + 'px');
+  }
+  { const ro = new ResizeObserver(inset); ro.observe(dock); ro.observe(bl); addEventListener('resize', inset); }
   //  下拉：沿用既有的選單機制（點外面自動收起、一次只開一個）
   function drop(id, label, nodes, wrap){
     const btn = el('button', 'b dd-btn', `${label} ▾`), m = el('div', 'dd-menu u2-panel');
@@ -253,22 +260,24 @@ body.imp-near #colorbar{display:none!important}
 
   // ── 工具 ──
   const bSrc = el('button', 'b', '資料來源'); bSrc.id = 'bSrc';                                    // 點了才載入 sources.js
-  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20270102a', onload:go})); };
+  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20270102b', onload:go})); };
   const bPush = el('button', 'b', '推播預覽'); bPush.id = 'bPush'; bPush.onclick = ()=>{ hide($('u2ToolMenu')); _lib('push.js').then(()=>Push.open()).catch(e=>console.warn('推播預覽', e.message)); };
   const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), bPush, bSrc, btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv')]);
 
   // ── 看什麼：指標（累積雨量、ETR2%…）與疊加的圖層 ──
-  const base = drop('u2BaseMenu', '底圖', ['bHimawari', 'himaBand', 'bTerrain', 'bWindField', 'bDarkSea', 'bTownName', 'bBlurRender'].map($));
-  const typh = drop('u2TyMenu', '颱風', ['bTyphoon', 'bMty'].map($));
+  const grp = (t, ...K)=>{ const w = el('div', 'u2-wrap'); K.forEach(k=>$(k) && w.appendChild($(k))); return [el('div', 'dd-h', t), w]; };
+  const wx = drop('u2WxMenu', '天氣系統', [...grp('颱風', 'bTyphoon', 'bMty'), ...grp('衛星雲圖', 'bHimawari', 'himaBand'), ...grp('風', 'bWindField')], false);
+  const base = drop('u2BaseMenu', '底圖', ['bTerrain', 'bDarkSea', 'bTownName', 'bBlurRender'].map($));
   const A = el('div', 'u2-row u2-a'), modes = el('div', 'bg seg'), lay = el('div', 'bg');
   ['bRain', 'bEtr', 'bRisk', 'bWarn', 'bWind', 'bWave', 'bTemp'].forEach(k=>$(k) && modes.appendChild($(k)));
   const lsb = el('button', 'b on', '提醒'); lsb.id = 'u2-lsb'; lsb.onclick = ()=>{ lsb.classList.toggle('on', !document.body.classList.toggle('no-lsb')); inset(); };
-  const LAY = [[lsb, 'lsb', '提醒'], [$('bShort'), 'short', '短時監測'], [$('bImpact'), 'imp', '影響建物'], [$('bAr6'), 'haz', '災害潛勢'], [typh, 'ty', '颱風'], [$('bFac'), 'fac', '公共設施'], [$('bTrans'), 'road', '交通'], [base, 'base', '底圖']];
+  //  由大範圍到小範圍：天氣系統 → 災害 → 當地現況
+  const LAY = [['天氣', [[wx, 'ty', '天氣系統'], [$('bShort'), 'short', '短時監測']]], ['災害', [[lsb, 'lsb', '提醒'], [$('bAr6'), 'haz', '災害潛勢'], [$('bImpact'), 'imp', '影響建物'], [$('bDrill'), 'drill', '兵推']]], ['現況', [[$('bFac'), 'fac', '公共設施'], [$('bTrans'), 'road', '交通'], [base, 'base', '底圖']]]];
   const seg3 = el('span', 'seg'); seg3.id = 'u2-v3'; seg3.setAttribute('role', 'group'); seg3.setAttribute('aria-label', '檢視方式'); ['b2d', 'b3d'].forEach(k=>seg3.appendChild($(k)));
   const mwrap = el('div', 'u2-modes'); mwrap.appendChild(modes);
-  if(phone){ LAY.slice(1).forEach(([b])=>b && lay.appendChild(b)); A.append($('countyPick'), modes, el('span', 'u2-sep'), lay); main.appendChild(seg3); }
+  if(phone){ LAY.forEach(([t, L])=>{ lay.appendChild(el('span', 'u2-gt', t)); L.forEach(([b])=>b && b !== lsb && lay.appendChild(b)); }); A.append($('countyPick'), modes, el('span', 'u2-sep'), lay); main.appendChild(seg3); }
   else{
-    const rail = el('nav', 'pn'); rail.id = 'u2-rail'; rail.setAttribute('aria-label', '圖層'); LAY.forEach(([b, k, t])=>{ if(!b) return; b.innerHTML = `${svg(k)}<span>${t}</span>`; b.title = ''; rail.appendChild(b); }); main.appendChild(rail);
+    const rail = el('nav', 'pn'); rail.id = 'u2-rail'; rail.setAttribute('aria-label', '圖層'); LAY.forEach(([g, L])=>{ const d = el('div', 'u2-g'); d.setAttribute('role', 'group'); d.setAttribute('aria-label', g); d.appendChild(el('i', '', g)); L.forEach(([b, k, t])=>{ if(!b) return; b.innerHTML = `${svg(k)}<span>${t}</span>`; b.title = ''; d.appendChild(b); }); rail.appendChild(d); }); main.appendChild(rail);
     hdr.classList.add('pn'); $('ask').classList.add('pn'); $('sb').classList.add('pn'); hdr.querySelector('h1').appendChild($('base-tag')); const ga = $('bAsk'); hdr.append($('countyPick'), mwrap, seg3, bLink, bTool, ga); seg3.style.marginLeft = 'auto'; ga.style.marginLeft = '0'; ga.textContent = 'FORMOSA 說';
     const t = $('sb-toggle'), f = $('sb-full'); main.append(f, t); t.onclick = ()=>{ if(_sbFull) toggleSidebarFull(); const c = document.body.classList.toggle('no-sb'); t.textContent = c ? '‹' : '×'; t.setAttribute('aria-label', c ? '打開右側面板' : '收起右側面板'); inset(); }; t.textContent = '×'; t.setAttribute('aria-label', '收起右側面板'); f.setAttribute('aria-label', '右側面板放到全螢幕');
   }
@@ -322,8 +331,7 @@ body.imp-near #colorbar{display:none!important}
     const s = [...$('future6h-btns').children].find(n=>n.classList.contains('on'));
     b6.innerHTML = `6 小時段${s ? `　<b>${s.title || s.textContent}</b>` : ''} ▾`; b6.classList.toggle('on', !!s);
     if(bO){ const c = CwaWin.cur(); bO.innerHTML = `氣象署時段${c != null ? `　<b>${CwaWin.name(c)}</b>` : ''} ▾`; bO.classList.toggle('on', c != null); }
-    typh.classList.toggle('on', ['bTyphoon', 'bMty'].some(k=>$(k) && $(k).classList.contains('on')));
-    base.classList.toggle('on', ['bHimawari', 'bTerrain', 'bWindField', 'bDarkSea', 'bTownName'].some(k=>$(k) && $(k).classList.contains('on')));
+    wx.classList.toggle('on', ['bTyphoon', 'bMty', 'bHimawari'].some(k=>$(k) && $(k).classList.contains('on')));
     wrap.classList.toggle('u2-off', wrap.style.display === 'none'); if(bNote) bNote.classList.toggle('on', !!bNote._menu.querySelector('.b.on'));
   }
   function label(){                                      // 日期去掉星期的括號，放得下一整排；完整日期留在提示
@@ -337,7 +345,7 @@ body.imp-near #colorbar{display:none!important}
   const mo = new MutationObserver(later);
   ['past-btns', 'day-btns', 'future6h-btns'].forEach(k=>mo.observe($(k), {childList:true, subtree:true, attributes:true, attributeFilter:['class']}));
   MB.forEach(([, nodes])=>nodes.forEach(n=>mo.observe(n, {attributes:true, attributeFilter:['class']})));
-  [base, typh].forEach(b=>mo.observe(b._menu, {subtree:true, attributes:true, attributeFilter:['class']}));
+  [wx].forEach(b=>mo.observe(b._menu, {subtree:true, attributes:true, attributeFilter:['class']}));
   mo.observe(wrap, {attributes:true, attributeFilter:['style']}); if(bNote) mo.observe($('sys-note'), {childList:true, subtree:true, attributes:true, attributeFilter:['class']});
   later();
 

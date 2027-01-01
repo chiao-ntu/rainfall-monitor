@@ -216,8 +216,9 @@ function paintH(){
 }
 //  3D 點到建物：有名字的開據點卡片，沒有名字的寫高度與會不會淹
 async function house(ll){
+  if(window.BldTip && BldTip.cur) ll = {lng:BldTip.cur.p[0], lat:BldTip.cur.p[1]};      // 指著屋頂時，那個位置對應的地面在建物後面，要用看到的那一棟
   const c = [ll.lng, ll.lat], [x, y] = tileOf(c); try{ await _lib('impact.js'); await Impact.base(); }catch(e){ return false; }
-  for(const D of await tile(x, y)) for(const b of polys(D, x, y)){ if(c[0] < b.b[0] || c[0] > b.b[2] || c[1] < b.b[1] || c[1] > b.b[3] || !inR(c[0], c[1], b.r)) continue; const k = HB.find(q=>q.r === b.r); if(k){ open(k.s, true); return true; } const g = Impact.dig(b.lv).join('');
+  for(const D of await tile(x, y)) for(const b of polys(D, x, y)){ if(c[0] < b.b[0] || c[0] > b.b[2] || c[1] < b.b[1] || c[1] > b.b[3] || !inR(c[0], c[1], b.r)) continue; const k = HB.find(q=>q.r === b.r); if(k){ open(k.s, true); return true; }
     spot(c, '', {t:b.h ? `約 ${Impact.floors(b.h * 2)} 層樓，高 ${b.h < 10 ? b.h.toFixed(1) : Math.round(b.h)} 公尺` : '這一棟建物', warn:''}); return true; } return false;
 }
 

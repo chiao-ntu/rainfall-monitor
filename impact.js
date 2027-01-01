@@ -85,7 +85,7 @@ function build(){
 }
 //  點一棟建物：高度、下到多少毫米會淹到各深度、在哪一處影響範圍內
 async function pick(e){
-  if(!S.on || map.getZoom() < 14) return; const X = lng2x(e.latlng.lng) * N14, Y = lat2y(e.latlng.lat) * N14, x = Math.floor(X), y = Math.floor(Y), px = (X - x) * EXT, py = (Y - y) * EXT;
+  if(!S.on || map.getZoom() < 14) return; if(window.BldTip && BldTip.cur) e = {latlng:L.latLng(BldTip.cur.p[1], BldTip.cur.p[0])}; const X = lng2x(e.latlng.lng) * N14, Y = lat2y(e.latlng.lat) * N14, x = Math.floor(X), y = Math.floor(Y), px = (X - x) * EXT, py = (Y - y) * EXT;
   for(const D of await flat(x, y).catch(()=>[])) for(let i = 0; i < D.n; i++){ const B = D.box; if(px < B[i * 4] || py < B[i * 4 + 1] || px > B[i * 4 + 2] || py > B[i * 4 + 3]) continue; let q = false; for(let a = D.at[i], b = D.at[i + 1] - 1; a < D.at[i + 1]; b = a++){ const xa = D.xy[2 * a], ya = D.xy[2 * a + 1], xb = D.xy[2 * b], yb = D.xy[2 * b + 1]; if((ya > py) !== (yb > py) && px < (xb - xa) * (py - ya) / (yb - ya) + xa) q = !q; } if(!q) continue;
     const h = D.h[i], no = D.fl[i] & 1, z = D.zone[i] >= 0 ? D.zones[D.zone[i]] : null, Q = z && S.Z[z], W = FR.DEP.slice(0, 5).map((d, k)=>[d, FR.mmOf(S.h, D.th[i * 5 + k])]).filter(([, m], k, A)=>m < Infinity && (k === 4 || A[k + 1][1] > m)).map(([d, m])=>`${m.toLocaleString()} 毫米：淹到 ${d} 公尺${trapped(d, no ? 0 : h) ? '，沒有不淹水的樓層' : ''}`);
     Places.spot([e.latlng.lng, e.latlng.lat], '', {t:no ? '這一棟沒有高度資料' : `約 ${floors(h)} 層樓，高 ${h < 20 ? (h / 2).toFixed(1) : Math.round(h / 2)} 公尺`, warn:(W.length ? `<div class="pc-w wet">${S.h} 小時雨量與周圍水深<br>${W.join('<br>')}</div>` : '') + (Q ? `<div class="pc-w slope">在影響範圍內：${esc(z)}，警戒值 ${Q[1] || '—'} 毫米</div>` : '')}); return; }

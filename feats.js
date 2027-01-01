@@ -20,18 +20,19 @@ const F = [
   ['ty', '颱風', /颱風(路徑)?圖|颱風路徑/, '颱風的觀測路徑和各國預報路徑，可以和雨量疊在一起看。', ()=>on('bTyphoon'), ['cases']],
   ['flood', '淹水情境', /淹水(潛勢|情境|模擬|圖)|自訂雨量|雨量(情境|推估)|情境列/, '拉雨量看會淹到哪裡、多深、影響多少人。1、3、6、12、24 小時都可以選，也能套用歷史案例或未來的預報。點地圖上任何一點，會畫出那裡的地面多高、水到哪裡。', ()=>flood('c'), ['curve', 'map:fl']],
   ['case', '歷史降雨案例', /(歷史|經典)(降雨)?案例|以前的颱風/, '2000 年以來對在地影響大的颱風、共伴效應、梅雨，直接套用當時的雨量，看現在會影響哪些地方。', ()=>flood('k'), ['cases', 'rec']],
-  ['drill', '兵推', /兵推|兵棋推演|hseep|msel|情境手冊|狀況卡/, '自己定雨量、雨怎麼下、哪裡淹多深，我排出時間軸，產出演習計畫、情境手冊、情境圖資、引導手冊、事件清單、狀況卡和檢討改善計畫。', ()=>flood('x'), ['map', 'rec']],
-  ['slope', '坡地災害範圍', /(土石流|大規模崩塌|坡地|坡災).{0,3}(範圍|潛勢|圖)|災害潛勢/, '農村水保署公告的土石流與大規模崩塌影響範圍，點下去看警戒值、保全戶數。', ()=>Scene.pick('debris'), ['slope', 'map:sl']],
+  ['drill', '兵推', /兵推|兵棋推演|hseep|msel|情境手冊|狀況卡/, '自己定雨量、雨怎麼下、哪裡淹多深，我排出時間軸，依 HSEEP 產出演習計畫、情境手冊、災害實況文件、促成者與評核官手冊、主要境況清單、狀況卡、演習評核手冊、事件後報告與精進計畫。左側「兵推」按鈕也能打開。', ()=>toggleDrill(true), ['map', 'rec']],
+  ['slope', '坡地災害範圍', /(土石流|大規模崩塌|坡地|坡災).{0,3}(範圍|潛勢|圖)|災害潛勢/, '農村水保署公告的土石流與大規模崩塌影響範圍，點下去看警戒值、保全戶數。', ()=>Scene.pick('debris'), ['slope:df', 'slope:la', 'map:sl']],
   ['imp', '影響建物', /影響(的)?建物|建物清單|哪些房子/, '哪些房子會淹、淹多深，或在坡地災害影響範圍內，可以下載清單。', ()=>{ if(!Impact || !Impact.S.on) toggleImpact(); }, ['vill']],
   ['cap', '整備量能', /整備(量能)?|量能/, '收容、機構與病患、物資、對外交通、維生設施，哪一項在這個雨量下不夠用。', town(sec('cap')), ['cap', 'shel']],
   ['shel', '避難收容所', /(收容所|避難所)(圖|圖層|在哪裡看|怎麼看)/, '收容所的位置、能收多少人、適用哪一種災害。顏色分成水災與土石流、水災與地震、只有地震。', ()=>Scene.user('f:shelter', true), ['shel']],
   ['fac', '公共設施', /公共設施|圖層.{0,3}(醫院|學校)|物資(點|圖)/, '醫院、學校、消防、警察、長照機構、超市、加油站、水電通訊據點。點圖示看電話和周圍會不會淹。', menu('bFac'), ['sup']],
   ['road', '道路與路況', /(道路|路況|公路局).{0,4}(提醒|圖|監控|功能)|監控路段/, '公路局監控路段離預警門檻還差多少，以及在坡地災害、淹水範圍內的路。', sec('road'), ['road']], ['trans', '交通圖層', /交通圖(層)?|捷運圖|火車圖/, '公路、鐵路、高鐵、捷運和車站出入口。', menu('bTrans'), ['road']],
   ['sens', '淹水感測器', /淹水感測(器)?|感測器/, '水利署與縣市的淹水感測器，現在哪裡量到積水、多深。', ()=>Scene.user('sens', true), []],
-  ['d3', '3D 檢視', /3d|立體|三維/, '地形、建物、淹水深度都是一比一。平地可以看到水淹到建物第幾層，點一下會立一根水位標尺。按住右鍵拖曳可以轉方向。', ()=>open3d(selected ? selected.county + selected.township : ''), ['curve']],
+  ['d3', '3D 檢視', /3d|立體|三維/, '地形、建物、淹水深度都是一比一，水有厚度、會流動。滑鼠移到建物上看它多高、水淹到哪一樓的什麼位置；右邊的「貼近看」會飛到淹得最深、房子最多的地方。點一下會立一根水位標尺，按住右鍵拖曳可以轉方向。', ()=>open3d(selected ? selected.county + selected.township : ''), ['curve']],
+  ['bld', '建物高度與水深', /(建物|房子|大樓|這棟|樓)(的)?(高度|多高|幾公尺|幾層)|淹到(幾樓|哪一樓|建物|樓)|外觀模型/, '拉近到街道，滑鼠移到建物上：多高、約幾層樓、周圍水深多少、淹到哪一樓的什麼位置、地面和水面的海拔，旁邊附一比一的剖面圖。手機點一下就有。', ()=>open3d(selected ? selected.county + selected.township : ''), ['depth', 'curve']],
   ['loc', '定位與路線', /定位|我的位置|附近(與|和)?路線|避災路線|導航|路線規劃/, '找到你在哪裡，列出附近的收容所、醫院、物資，以及避開災害範圍的走法和時間。位置只在你的裝置上用。', ()=>Places.locate(), []],
   ['ver', '預報校驗', /校驗|驗證|準(不準|確度)|命中率/, '每天把前一天的預報和中央氣象署的觀測對答案，看哪個模式、哪種天氣報得準。', null, [], 'verify.html'], ['cwa', '和氣象署對照', /(和|跟|與)?氣象署(的)?(對照|比較|時段)/, '用氣象署 08–20、20–08 時的時段，把我的雨量和氣象署的圖放在一起比。', ()=>CwaWin.open(), []],
-  ['push', '推播預覽', /推播|圖文懶人包|傳給(特定)?人員/, '依時間軸分三段：現在的官方觀測、未來 48 小時轉述氣象署的預報、第 3 天以後各國模式的逐日範圍。可以複製文字、下載圖文。', ()=>_lib('push.js').then(()=>Push.open()), ['cwa48', 'mrange']],
+  ['push', '推播預覽', /推播|圖文懶人包|傳給(特定)?人員/, '依時間軸分三段：現在的官方觀測、未來 48 小時轉述氣象署的預報、第 3 天以後物理模式、AI 模式和 FORMOSA 並列。定位是學術研究討論與紀錄，圖點了可以放大，也可以複製文字、下載圖文。', ()=>_lib('push.js').then(()=>Push.open()), ['cwa48', 'mrange', 'mheat']],
   ['src', '資料來源', /資料來源|資料(從)?哪裡來|參考文獻/, '每一種資料來自哪個機關、多久更新一次、用了哪些研究。', ()=>$('bSrc').click(), []], ['model', '切換模式', /(切換|換|選)(預報)?模式|融合|ai模式|傳統物理/, '時間列下面可以選融合、傳統物理模式或 AI 模式。平常看融合就好，想知道各國模式差多少再切換。', null, ['daily']],
   ['range', '自訂時段與色階', /自訂(範圍|時段|色階)|色階(級距)?/, '「範圍」自己選起訖時間，「色階級距」自己定每一段的顏色門檻。', ()=>$('bCust').click(), []], ['csv', '下載資料', /下載.{0,4}(資料|csv|圖)|匯出/, '工具選單裡可以下載目前時段各鄉鎮市區的數值，也有空白地圖可以自己上色。', menu('u2ToolMenu'), []]
 ].map(([k, n, re, t, go, fig, url])=>({k, n, re, t, go, fig:fig || [], url}));
@@ -45,7 +46,7 @@ const list = ()=>F.map(f=>f.n), get = k=>F.find(f=>f.k === k || f.n === k);
 function run(f){ try{ const r = f.url ? window.open(f.url, '_blank', 'noopener') : f.go && f.go(); if(r && r.catch) r.catch(e=>console.warn('功能', f.k, e.message)); }catch(e){ console.warn('功能', f.k, e.message); } }
 //  回答資料問題時，要附哪些圖：第一個是最直接的那一張
 const EV = {rain:p=>p.t ? ['daily', 'hyeto', 'cases'] : p.c ? ['county', 'terr'] : ['terr'], all:p=>p.t ? ['hyeto', 'daily', 'margin'] : ['county', 'countyMargin'], go:()=>['daily', 'temp'], wind:()=>['wind', 'windh'], temp:()=>['temp', 'temph'], wave:()=>['wave', 'waveh'], margin:p=>p.t ? ['margin', 'hyeto'] : p.c ? ['countyMargin'] : ['etr'], alert:p=>p.t ? ['hyeto', 'margin', 'map:sl'] : p.c ? ['countyEtr', 'countyMargin'] : ['etr'],
-  flood:p=>p.t ? ['map:fl', 'vill', 'curve'] : ['terr'], shelter:()=>['shel', 'map:df'], case:()=>['cases', 'rec'], risk:()=>['map:sl', 'slope'], road:()=>['road'], how:()=>['road'], cap:()=>['cap', 'shel', 'sup'], start:p=>p.t ? ['hyeto', 'daily'] : ['terr'], now3:p=>p.c ? ['top', 'countyObs'] : ['top'], obs:p=>p.t ? ['hyeto', 'top'] : p.c ? ['countyObs', 'top'] : ['top'], supply:()=>['sup', 'map:fl'], hosp:()=>['map:fl'], building:()=>['vill', 'map:fl'], ty:()=>['cases'], warn:()=>['rain24', 'top'], spot:()=>['map', 'hyeto', 'rec'], sens:()=>['top'], why:()=>['daily'], help:()=>['terr', 'etr']},
+  flood:p=>p.t ? ['map:fl', 'vill', 'curve'] : ['terr'], shelter:()=>['shel', 'map:df'], case:()=>['cases', 'rec'], risk:()=>['map:sl', 'slope:df', 'slope:la'], road:()=>['road'], how:()=>['road'], cap:()=>['cap', 'shel', 'sup'], start:p=>p.t ? ['hyeto', 'daily'] : ['terr'], now3:p=>p.c ? ['top', 'countyObs'] : ['top'], obs:p=>p.t ? ['hyeto', 'top'] : p.c ? ['countyObs', 'top'] : ['top'], supply:()=>['sup', 'map:fl'], hosp:()=>['map:fl'], building:()=>['vill', 'map:fl'], ty:()=>['cases'], warn:()=>['rain24', 'top'], spot:()=>['map', 'hyeto', 'rec'], sens:()=>['top'], why:()=>['daily'], help:()=>['terr', 'etr']},
   KN = {rain:['rain24'], etr:['etr'], dfwarn:['etr'], dfsign:['etr'], slide2:['etr'], flood:['deep'], car:['deep'], wind:['bft'], ty:['cases'], tyk:['bft'], hot:['temp'], cold:['temp'], src:['terr']};
 const evid = (topic, p, r)=>{ const f = topic === 'know' ? KN[r && r.id] : EV[topic] && EV[topic](p || {}); return f ? [...new Set(f)].slice(0, 3) : []; };
 window.Feats = {F, match, list, get, run, evid};

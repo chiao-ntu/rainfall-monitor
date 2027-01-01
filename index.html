@@ -39,10 +39,10 @@
      若本地檔缺失，下面的 onerror 會自動退回 CDN，不會直接開天窗。 -->
 <link rel="stylesheet" href="vendor/leaflet.css"/>
 <script src="vendor/leaflet.js"></script>
-<script src="flow.js?v=20270102a"></script>
-<script src="route.js?v=20270102a"></script>
-<script src="windmap.js?v=20270102a"></script>
-<script src="ahead.js?v=20270102a"></script>
+<script src="flow.js?v=20270102b"></script>
+<script src="route.js?v=20270102b"></script>
+<script src="windmap.js?v=20270102b"></script>
+<script src="ahead.js?v=20270102b"></script>
 <script src="cwa_win.js?v=20261231c"></script>
 <script src="stn_rain.js?v=20261231c"></script>
   <script>
@@ -333,6 +333,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
         style="border-color:#1b6fa8;color:#8cd0ff">⏱ 短時監測</button>
       <button class="b"    id="bImpact" onclick="toggleImpact()"
         style="border-color:#8a4a2a;color:#ffb08a">🏠 影響建物</button>
+      <button class="b"    id="bDrill" onclick="toggleDrill()"
+        style="border-color:#8a7a2a;color:#ffe08a">📋 兵推</button>
       <button class="b"    id="bTerrain" onclick="toggleTerrainLayer()"
         style="border-color:#6a5a3a;color:#d8c090">⛰ 地形</button>
       <button class="b"    id="bWindField" onclick="toggleWindField()"
@@ -1439,7 +1441,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2027-01-02T00:00Z';
+const FORMOSA_BUILD = '2027-01-02T03:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -2430,6 +2432,9 @@ function _paneCanvas(name, z){
   map.getPane(name).style.pointerEvents = 'none';
   return L.canvas({pane: name, padding: 0.3});
 }
+//  選單分組：平常只展開常用的，標題右邊寫目前開了幾項。重畫選單時記得哪幾組是開的
+const _ddO = {}, _ddFit = e=>{ const m = e.closest('.dd-menu'); if(!m || matchMedia('(max-width:1000px)').matches) return; const h = m.offsetHeight, t = m.getBoundingClientRect().top; if(t + h > innerHeight - 12) m.style.top = Math.max(12, innerHeight - 12 - h) + 'px'; };      // 展開後不超出畫面
+function _ddG(k, t, html, open, more = 0){ const n = (html.match(/type="checkbox"[^>]* checked/g) || []).length + more, o = _ddO[k] == null ? !!open || n > 0 : _ddO[k]; return `<details class="dd-d"${o ? ' open' : ''} ontoggle="_ddO['${k}']=this.open;_ddFit(this)"><summary>${t}${n ? `<b>${n}</b>` : ''}</summary>${html}</details>`; }
 const _dot = (c, b)=>`<span style="display:inline-block;width:9px;height:9px;border-radius:50%;`
   + `background:${c};border:1px solid ${b || '#0a1a28'};vertical-align:middle;margin-right:6px"></span>`;
 const _ln = (c, w, dash)=>`<span style="display:inline-block;width:22px;height:0;border-top:${w}px `
@@ -2458,7 +2463,7 @@ function _ar6MenuHtml(){
   const sc = AR6_SC.map(([k, v])=>
     `<label class="dd-it"><input type="radio" name="ar6sc" ${_ar6.sc === k ? 'checked' : ''}
       onchange="_ar6Scen('${k}')">${v}</label>`).join('');
-  return _hazMenuHtml() + `<div class="dd-h">氣候變遷情境下的危害度（NCDR）</div>${hz}<div style="color:#8a9aaa;margin:3px 0 1px">升溫情境</div>${sc}`;
+  return _hazMenuHtml() + _ddG('ar6', 'NCDR：氣候變遷情境下的危害度', `${hz}<div style="color:#8a9aaa;margin:3px 0 1px">升溫情境</div>${sc}`);
 }
 function openAr6Menu(btn){
   _ddMenu('ddAr6', _ar6MenuHtml()); _ddToggle('ddAr6', btn);
@@ -2593,11 +2598,10 @@ async function _hazSwcb(k){ await HAZ_SWCB[k][2](); _hazBtn(); }
 function _hazMenuHtml(){
   const ck = (o, none)=>Object.entries(o).map(([k, v])=>{ const no = none && none(k); return `<label class="dd-it"${no ? ' style="opacity:.45"' : ''}><input type="checkbox" ${no ? 'disabled' : _haz.on[k] ? 'checked' : ''} onchange="${HAZ_POLY[k] ? `Scene.user('p:${k}', this.checked)` : `_hazSet('${k}', this.checked)`}">${o === HAZ_POLY && !no ? _hazSwatch(k) : ''}${v[0]}${no ? '（圖資建立中）' : ''}</label>`; }).join('');
   const sw = Object.entries(HAZ_SWCB).map(([k, v])=>`<label class="dd-it"><input type="checkbox" ${v[1]() ? 'checked' : ''} onchange="Scene.user('s:${k}', this.checked)">${v[0]}</label>`).join('');
-  const rd = (n, cur, list)=>[['', '不顯示'], ...list].map(([k, v])=>`<label class="dd-it"><input type="radio" name="${n}" ${cur === k ? 'checked' : ''} onchange="${n === 'flood' ? `Scene.user('flood', '${k}')` : `_hazPick('${n}', '${k}')`}">${v}</label>`).join('');
-  return `${window.Scene ? Scene.html() : ''}${Ahead.html()}<div class="dd-h">水保署</div>${sw}${ck(HAZ_POLY, k=>_haz.noGeo || (_haz.geo && !_haz.geo[k]))}<div class="dd-h">坡地地質潛勢（地礦中心）</div>${ck(HAZ_TILE)}`
-    + `<div class="dd-h">淹水感測器（水利署、縣市政府）</div><label class="dd-it"><input type="checkbox" id="fl-ck" ${window.FloodLive && FloodLive.S.on ? 'checked' : ''} onchange="toggleFlood(this.checked)">即時水深與退水</label>`
-    + `<div class="dd-h">淹水潛勢</div><div class="sc-b">${[['', '不顯示'], ['c', '自訂雨量'], ['f', '依預報'], ['k', '經典案例']].map(([k, v])=>`<button aria-pressed="${k ? !!_haz.flood && Rain.src() === k : !_haz.flood}" onclick="${k ? `Rain.mode('${k}')` : `Scene.user('flood','')`}">${v}</button>`).join('')}</div>${_haz.flood ? '<div style="color:#8a9aaa">雨量在地圖上的「雨量情境」調整</div>' : ''}`
-    + `<div class="dd-h">村里坡地災害風險</div>${rd('risk', _haz.risk, HAZ_RISK)}`;
+  const rd = [['', '不顯示'], ...HAZ_RISK].map(([k, v])=>`<label class="dd-it"><input type="radio" name="risk" ${_haz.risk === k ? 'checked' : ''} onchange="_hazPick('risk', '${k}')">${v}</label>`).join('');
+  //  上面選一種災害就把相關圖層開好，雨量在地圖上方的情境列調整；要單獨開某一層再展開下面的分組
+  return `${window.Scene ? Scene.html() : ''}<label class="dd-it"><input type="checkbox" id="fl-ck" ${window.FloodLive && FloodLive.S.on ? 'checked' : ''} onchange="toggleFlood(this.checked)">淹水感測器：即時水深與退水</label>`
+    + _ddG('swcb', '水保署：提醒與影響範圍', sw + ck(HAZ_POLY, k=>_haz.noGeo || (_haz.geo && !_haz.geo[k]))) + _ddG('geo', '地礦中心：坡地地質潛勢', ck(HAZ_TILE)) + _ddG('risk', '村里坡地災害風險', rd, false, _haz.risk ? 1 : 0);
 }
 const _hazSet = (k, v)=>{ _haz.on[k] = v; return renderHazLayer(); };
 const _hazPick = (n, k)=>{
@@ -2656,7 +2660,7 @@ async function renderHazLayer(){
   if(_haz.risk && _haz.vill) want['r' + _haz.risk + (_haz.risk === 'a' ? Ahead.key() : '')] = ()=>_hazPoly(_haz.vill.v.filter(v=>v.hh > 0).map(v=>{ const x = _riskScore(v, _haz.risk); return {R:v.p, v, x, k:'risk', c:RISK_PAL[_riskCls(x)], o:1}; }), true);
   Object.keys(L0).forEach(k=>{ if(!want[k] || k[0] === 'r'){ try{ map.removeLayer(L0[k]); }catch(e){} delete L0[k]; } });
   Object.keys(want).forEach(k=>{ if(!L0[k]) L0[k] = want[k]().addTo(map); });
-  if(!_haz.bound){ _haz.bound = true; map.on('mousemove', _hazMove); Rain.on(()=>{ _slopePaint(); if(_rr.on.haz) renderRoadRisk(); else _renderOverlayLegend(); }); }
+  if(!_haz.bound){ _haz.bound = true; map.on('mousemove', _hazMove); Rain.on(_slopePaint, 1); Rain.on(()=>{ if(_rr.on.haz) renderRoadRisk(); else _renderOverlayLegend(); }); }
   Rain.bar(); _slopePaint();
   _renderOverlayLegend();
 }
@@ -2715,6 +2719,7 @@ function _hazTipRow(i){
 }
 function _hazMove(ev){
   const x = ev.latlng.lng, y = ev.latlng.lat, rows = [];
+  if(window.BldTip && BldTip.cur) return;      // 已經指到建物，由建物的提示框說明
   ['df', 'la', 'lp', 'ws', Object.keys(_haz.layers).find(k=>k[0] === 'r' && k !== 'rland')].forEach(k=>{
     const g = _haz.layers[k]; if(!g || !g._items || rows.length >= 3) return;
     const i = g._items.find(i=>x >= i.b[0] && x <= i.b[2] && y >= i.b[1] && y <= i.b[3] && i.R.some(r=>_inRing(x, y, r)));
@@ -3142,15 +3147,19 @@ const DTM = {t:null, o:0, max:14, src:'Terrain Tiles', z:z=>Math.min(z, DTM.max)
   async get(z, x, y, signal){ await DTM.ready; const q = DTM.t && DTM.t[`${z}/${x}/${y}`]; if(q) return new Blob([await DTM.part(DTM.o + q[0], DTM.o + q[0] + q[1] - 1, signal)], {type:'image/webp'}); const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`, {signal}); if(!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }};
 const _libP = {}, _lib = (f, css)=>_libP[f] || (_libP[f] = new Promise((ok, no)=>{ if(css){ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = css; document.head.appendChild(l); } const e = document.createElement('script'); e.src = f + '?t=' + FORMOSA_BUILD; e.onload = ok; e.onerror = ()=>{ delete _libP[f]; no(new Error(f + ' 載入失敗')); }; document.head.appendChild(e); }));
 const dockEl = ()=>document.getElementById('dock') || document.getElementById('map');
-const toggleImpact = (v, o)=>_lib('impact.js').then(()=>Impact.toggle(v, o)).catch(e=>console.warn(e.message)), drawImpact = ()=>window.Impact && Impact.S.on && Impact.panel();
+//  自訂情境兵推：有自己的按鈕，和影響建物、災害潛勢共用同一條雨量情境列
+const toggleDrill = v=>_lib('exercise.js').then(()=>(v == null ? !Exer.S.on : v) ? Exer.open() : Exer.close()).catch(e=>console.warn('兵推', e.message));
+const toggleImpact = (v, o)=>_lib('impact.js').then(()=>{ _lib('bldtip.js').catch(e=>console.warn(e.message)); return Impact.toggle(v, o); }).catch(e=>console.warn(e.message)), drawImpact = ()=>window.Impact && Impact.S.on && Impact.panel();
 //  2D／3D 切換：同一張地圖，2D 開著的圖層 3D 都看得到
 let _can3d = null; const can3d = ()=>{ if(_can3d == null) try{ _can3d = !!document.createElement('canvas').getContext('webgl2'); }catch(e){ _can3d = false; } return _can3d; };
 async function toggle3d(v){
   const b2 = document.getElementById('b2d'), b3 = document.getElementById('b3d'), mark = on=>{ if(b2) b2.classList.toggle('on', !on); if(b3) b3.classList.toggle('on', on); };
   if(v && !can3d()){ if(b3){ b3.textContent = '不支援 3D'; b3.disabled = true; b3.title = '這個瀏覽器沒有開啟 WebGL 2'; } return false; }
   if(!v && !window.View3D) return false; mark(v);
-  try{ if(v){ await _lib('impact.js'); await _lib('vendor/maplibre-gl.js', 'vendor/maplibre-gl.css'); await _lib('vendor/earcut.min.js'); await _lib('models.js').catch(e=>console.warn(e.message)); await _lib('view3d.js'); } mark(await View3D.toggle(v)); _renderOverlayLegend(); }catch(e){ console.warn('3D', e.message); mark(false); }
+  try{ if(v){ await _lib('impact.js'); await _lib('vendor/maplibre-gl.js', 'vendor/maplibre-gl.css'); await _lib('vendor/earcut.min.js'); await _lib('models.js').catch(e=>console.warn(e.message)); await _lib('nlsc3d.js').catch(e=>console.warn(e.message)); await _lib('view3d.js'); await _lib('bldtip.js').catch(e=>console.warn(e.message)); } mark(await View3D.toggle(v)); _renderOverlayLegend(); }catch(e){ console.warn('3D', e.message); mark(false); }
 }
+//  2D 拉近到街道時，滑鼠移到建物上也看得到高度與水深（bldtip.js）
+window.addEventListener('load', ()=>map.on('zoomend', ()=>{ if(map.getZoom() >= 16 && !window.BldTip) _lib('impact.js').then(()=>_lib('bldtip.js')).catch(e=>console.warn(e.message)); }));
 //  直接看某個鄉鎮市區的 3D 影響建物（面板與 FORMOSA 說使用）
 async function open3d(tw, haz, o){ const t = tw || (selected ? selected.county + selected.township : ''); await toggleImpact(true, {haz, ...o}); if(!window.Impact || !Impact.S.on) return; if(t) Impact.go(t); await toggle3d(true); if(t) Impact.go(t, true); }
 //  網址帶 ?3d=1&t=縣市鄉鎮&m=slope 進來時直接打開（bld3d.html 的舊網址會轉到這裡）
@@ -3245,15 +3254,11 @@ const TRANS_STYLE = {
 // 點位（車站、機場、港口）的圖示在 places.js，和公共設施同一套
 let _tr = {on:{}, data:null, line:null, pt:null};
 function openTransMenu(btn){
-  _ddMenu('ddTrans', TRANS_ITEMS.map(([k, v])=>
-    `<label class="dd-it"><input type="checkbox" ${(k === 'road' ? _roadOn : _tr.on[k]) ? 'checked' : ''}
-      onchange="_trSet('${k}', this.checked)">${v}</label>`).join('') + '<div class="dd-h">道路提醒</div><div id="ddRr"></div>');
-  const fill = ()=>{ const e = document.getElementById('ddRr'); if(e) e.innerHTML = RR_ITEMS.map(([k, v])=>{
-    const no = _rr.data && !(_rr.data[k] || []).length;
-    return `<label class="dd-it"${no ? ' style="opacity:.45"' : ''}><input type="checkbox" ${no ? 'disabled' : _rr.on[k] ? 'checked' : ''} onchange="_rrSet('${k}', this.checked)">${v}${no ? '（資料建立中）' : ''}</label>`; }).join(''); };
-  fill();
-  _ddToggle('ddTrans', btn);
-  if(!_rr.data) _rrLoad().then(fill);
+  const it = K=>TRANS_ITEMS.filter(([k])=>K.includes(k)).map(([k, v])=>`<label class="dd-it"><input type="checkbox" ${(k === 'road' ? _roadOn : _tr.on[k]) ? 'checked' : ''} onchange="_trSet('${k}', this.checked)">${v}</label>`).join('');
+  const rr = ()=>RR_ITEMS.map(([k, v])=>{ const no = _rr.data && !(_rr.data[k] || []).length; return `<label class="dd-it"${no ? ' style="opacity:.45"' : ''}><input type="checkbox" ${no ? 'disabled' : _rr.on[k] ? 'checked' : ''} onchange="_rrSet('${k}', this.checked)">${v}${no ? '（資料建立中）' : ''}</label>`; }).join('');
+  const html = ()=>_ddG('tr0', '道路提醒', rr(), true) + _ddG('tr1', '路線', it(['road', 'rail', 'hsr', 'mrt', 'lrt']), true) + _ddG('tr2', '車站、機場與港口', it(['st_tra', 'st_hsr', 'st_mrt', 'airport', 'port']));
+  _ddMenu('ddTrans', html()); _ddToggle('ddTrans', btn);
+  if(!_rr.data) _rrLoad().then(()=>{ const m = document.getElementById('ddTrans'); if(m && m.style.display === 'block') m.innerHTML = html(); });
 }
 async function _trSet(k, v){
   _bindNewLayerMoves();
@@ -3436,12 +3441,11 @@ function _facAnyOn(){ return _cp.on || FAC_ITEMS.some(([k])=>_facIsOn(k)); }
 const SCHOOL_POLY_ZOOM = 14;
 let _fac = {on:{}, school:null, data:null, poly:null, pt:null, bounds:null};      // 圖示、點選與卡片在 places.js
 function _facMenuHtml(){
-  return `<div style="color:#8a9aaa;font-size:10px;margin:0 0 1px">整備量能</div><label class="dd-it"><input type="checkbox"${_cp.on ? ' checked' : ''} onchange="_cpSet(this.checked)">各鄉鎮市區哪一項先撐不住</label><div style="padding:0 2px 3px 20px">${_cpSel()}${_cpAh()}</div>` + FAC_GROUPS.map(([g, items])=>`<div style="color:#8a9aaa;font-size:10px;margin:4px 0 1px">${g}</div>`
-    + items.map(([k, v])=>{
+  return `<label class="dd-it"><input type="checkbox"${_cp.on ? ' checked' : ''} onchange="_cpSet(this.checked)">整備量能：各鄉鎮市區哪一項先撐不住</label>${_cp.on ? `<div style="padding:0 2px 3px 20px">${_cpSel()}${_cpAh()}</div>` : ''}` + FAC_GROUPS.map(([g, items], i)=>_ddG('fac' + i, g, items.map(([k, v])=>{
       const has = _facHas(k), n = _fac.data && _fac.data[k];           // 還沒有資料的項目直接寫明，不讓人勾了沒反應
       return `<label class="dd-it"${has || !_fac.data ? '' : ' style="opacity:.45"'}><input type="checkbox" ${has ? _facIsOn(k) ? 'checked' : '' : 'disabled'}
-          onchange="_facSet('${k}', this.checked)">${v}${has ? Array.isArray(n) ? `<span style="color:#8a9aaa">（${n.length}）</span>` : '' : _fac.data ? '（資料建立中）' : ''}</label>`;
-    }).join('')).join('');
+          onchange="_facSet('${k}', this.checked)">${v}${has ? Array.isArray(n) ? `<span style="color:#8a9aaa">（${n.length.toLocaleString()}）</span>` : '' : _fac.data ? '（資料建立中）' : ''}</label>`;
+    }).join(''), !i)).join('');
 }
 async function openFacMenu(btn){
   _ddMenu('ddFac', _facMenuHtml());
@@ -17526,14 +17530,15 @@ function toggleBlurRender(){
       id="scn-apply" onclick="scnApplyAndClose()">確定套用</button>
   </div>
 </div>
-<script src="rain-core.js?v=20270102a" onerror="console.warn('rain-core.js 載入失敗')"></script>
-<script src="cases.js?v=20270102a" onerror="console.warn('cases.js 載入失敗')"></script>
-<script src="rain.js?v=20270102a" onerror="console.warn('rain.js 載入失敗')"></script>
-<script src="places.js?v=20270102a" onerror="console.warn('places.js 載入失敗')"></script>
-<script src="effect.js?v=20270102a" onerror="console.warn('effect.js 載入失敗')"></script>
-<script src="drill.js?v=20270102a" onerror="console.warn('drill.js 載入失敗')"></script>
-<script src="exits.js?v=20270102a" onerror="console.warn('exits.js 載入失敗')"></script>
-<script src="scene.js?v=20270102a" onerror="console.warn('scene.js 載入失敗')"></script>
-<script src="layout.js?v=20270102a" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
+<script src="rain-core.js?v=20270102b" onerror="console.warn('rain-core.js 載入失敗')"></script>
+<script src="cases.js?v=20270102b" onerror="console.warn('cases.js 載入失敗')"></script>
+<script src="rain.js?v=20270102b" onerror="console.warn('rain.js 載入失敗')"></script>
+<script src="places.js?v=20270102b" onerror="console.warn('places.js 載入失敗')"></script>
+<script src="effect.js?v=20270102b" onerror="console.warn('effect.js 載入失敗')"></script>
+<script src="drill.js?v=20270102b" onerror="console.warn('drill.js 載入失敗')"></script>
+<script src="exits.js?v=20270102b" onerror="console.warn('exits.js 載入失敗')"></script>
+<script src="scene.js?v=20270102b" onerror="console.warn('scene.js 載入失敗')"></script>
+<script src="layout.js?v=20270102b" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
+<script src="fx.js?v=20270102b" onerror="console.warn('fx.js 載入失敗')"></script>
 </body>
 </html>
