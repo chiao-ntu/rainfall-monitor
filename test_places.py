@@ -86,6 +86,23 @@ try:
         ok(True, '')
 finally:
     B.wr = wr
+# 5b. 一處有好幾種身分時，淹水看收容所（在學校裡的連校地）：據點卡片、收容面板、整備量能要是同一個答案
+import places as PL
+import capacity as CP
+_m = lambda *k: [r['k'] for r in PL.main_of([{'k': x} for x in k])]
+ok(_m('shelter', 'toilet', 'mart') == ['shelter'] and _m('school', 'shelter', 'res') == ['school', 'shelter'] and _m('care', 'mart') == ['care'] and len(_m('mart', 'gas')) == 2 and _m('school', 'res') == ['school', 'res'], '合在一起的廁所不改變收容所能不能用')
+_P, _S, _C = B.rd('ask/places.json'), [f['properties'] for f in B.rd('shelters.geojson')['features']], B.rd('capacity.json')
+_k, _cap, _N = _P['k'].index('shelter'), {}, len(CP.RAIN)
+for s in _P['s']:
+    for r in s[6]:
+        if r[0] == _k:
+            x = _S[r[1]]
+            if x.get('ind') == '是' and x.get('cap') and not x.get('dz') and {'水災', '土石流'} & set(x.get('haz') or ()):
+                _cap.setdefault(x['cty'] + x['twn'], []).append({'cap': x['cap'], 'w': s[4], 'z': x.get('z')})
+ok(len(_cap) > 300 and all(e['cap'] == [sum(x['cap'] for x in _cap.get(t, ()) if not CP.lv(x, i)) for i in range(_N + 1)] for t, e in _C['t'].items() if 'cap' in e), '收得下的人數：據點資料與整備量能算出來的一樣')
+ok(all((_S[r[1]].get('w') or '') == s[4] for s in _P['s'] for r in s[6] if r[0] == _k) and PL.back(_P) == 0, '收容所圖資、影響建物與據點資料的門檻相同；重跑不會再變')
+_A = B.rd('ask/flood.json')['t']
+ok(all(x[2] == (w or '')[:5] for t, e in _A.items() for x, w in zip(e.get('s', {}).get('shelter', []), [p['w'] for p in _S if p['cty'] + p['twn'] == t and p.get('w')])), 'FORMOSA 說用的也是同一個值')
 # 6. 逐段預報：和每 10 分鐘算的 72 小時情境一致
 import outlook as O
 if os.path.exists('archive/outlook.json') and os.path.exists('data.json'):

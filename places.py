@@ -190,6 +190,14 @@ def first(L):
     return ''.join(min((x[i] for x in L), key=lambda c: (c == '-', c)) for i in range(15)) if L else ''
 
 
+def main_of(L):
+    """一處有好幾種身分時，淹水看最要緊的那一種：收容所（在學校裡的連校地一起看）> 醫院、機構 > 其他。旁邊併進來的廁所、圖書館
+    不改變收容所能不能用。據點卡片、收容面板、整備量能（capacity.py 讀這裡的值）才會是同一個答案"""
+    K = {r['k'] for r in L}
+    ks = {'shelter', 'school'} if 'shelter' in K else K & {'hosp', 'nurse', 'care', 'disab'} or K
+    return [r for r in L if r['k'] in ks]
+
+
 def town(c, T):
     """座標 → 縣市＋鄉鎮市區（town_polys.json）；離岸不到 1 公里的（港口、機場）算最近的"""
     best = ''
@@ -256,7 +264,7 @@ def build():
     for v in M.values():
         L = sorted((R[i] for i in v), key=lambda r: (kn[r['k']], r['i']))
         a = L[0]
-        fl = first([r['fl'] for r in L])
+        fl = first([r['fl'] for r in main_of(L)])
         z = sorted({q for r in L for q in r['z']})
         ro = []
         for r in L:
@@ -266,11 +274,44 @@ def build():
                 e.append(r['x'])
             if nm:
                 e.append(nm)
+            if r['k'] in ('nurse', 'care', 'disab') and r['fl'] != fl:      # 機構自己的淹水門檻和整處不同的才另外記
+                e += [0, ''][len(e) - 2:] + [r['fl']]
             ro.append(e)
         S.append([a['n'], round(a['c'][0] * 1e5), round(a['c'][1] * 1e5), tn.get(next((r['tw'] for r in L if r['tw']), ''), -1), fl, z or 0, ro])
     S.sort(key=lambda s: (s[3], s[6][0][0], s[0]))
     n = {k: sum(r['k'] == k for r in R) for k in KIND}
     return {'ver': VER, 'k': list(KIND), 'tw': tws, 'n': n, 's': S}, why
+
+
+def back(P):
+    """收容所的淹水門檻以整併後的值為準，寫回 shelters.geojson 與 ask/flood.json：據點卡片、收容面板、影響建物、整備量能、FORMOSA 說都是同一個答案。
+    重跑一次結果不變（flood_pack.py tag 重標時才會回到單點的值，接著又會跑到這裡）"""
+    import flood_rain as FR
+    S, A = B.rd('shelters.geojson'), B.rd('ask/flood.json')
+    k, n, q = P['k'].index('shelter'), 0, {}
+    lv = lambda w, mm: sum(c != '-' and FR.MM[24][FR.CH.index(c) - 1] <= mm for c in w[:5])
+    for s in P['s']:
+        for r in s[6]:
+            if r[0] == k:
+                p, w = S['features'][r[1]]['properties'], s[4]
+                n += (p.get('w') or '') != w
+                p.pop('w', None), p.pop('fl', None)
+                if w:
+                    p['w'] = w
+                    v = ''.join(str(lv(w, mm)) for mm in (200, 350, 500, 650))
+                    if v != '0000':
+                        p['fl'] = v
+                    q.setdefault(p['cty'] + p['twn'], []).append([r[1], [p.get('name', ''), v, w[:5]]])
+    for t in q:
+        A['t'].setdefault(t, {'km': 0, 'a': [[0, 0, 0]] * 4})            # 緊鄰鄉鎮界的收容所，自己的鄉鎮市區不一定有淹水面積
+    for t, e in A['t'].items():
+        L = [x for _, x in sorted(q.get(t, []))]
+        if L or 'shelter' in e.get('s', {}):
+            e.setdefault('s', {})['shelter'] = L
+    if n:
+        B.wr('shelters.geojson', S)
+        B.wr('ask/flood.json', A)
+    return n
 
 
 def sign():
@@ -293,7 +334,8 @@ def main():
     except (OSError, ValueError):
         pass
     P, why = build()
-    P['sig'] = sig
+    n = back(P)
+    P['sig'] = sign() if n else sig
     B.wr(OUT, P)
     m = sum(len(s[6]) > 1 for s in P['s'])
     print(f"據點整併：{sum(P['n'].values()):,} 筆 → {len(P['s']):,} 處，其中 {m:,} 處有兩種以上身分（{'、'.join(f'{k} {v}' for k, v in why.items())}）")

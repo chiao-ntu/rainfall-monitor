@@ -142,6 +142,8 @@ const L = (c, t)=>({c, t});
   await post([ev('@FORMOSA 南澳明天', G, {mentionees:[{index:0, length:8, isSelf:true}]})]); ok(sent[0][1].messages[0].text.includes('南澳明天'), '群組：提及帳號');
   await post([ev('問 南澳明天', {type:'group', groupId:'Cno', userId:'Uok'})]); ok(sent[0][1].messages[0].text.includes('尚未開放'), '群組要另外列入名單');
   await post([{type:'follow', replyToken:'x', source:U}]); ok(!sent.length, '其他事件不處理');
+  // 歷史案例、短延時雨量
+  { const A = await Q('蘇澳以前最嚴重的是哪一場雨'), B = await Q('光復鄉歷史災情'), C = await Q('宜蘭市1小時下90毫米會怎樣'), D = await Q('宜蘭市下500毫米會怎樣'), x = r=>r.text || r; ok(/鳳凰颱風/.test(x(A)) && /梅姬颱風.*940 毫米/.test(x(A)) && /181\.5 毫米/.test(x(A)) && /樺加沙颱風/.test(x(B)), '以前最嚴重的幾場：每個地方不同'); ok(/在 1 小時內下 90 毫米，淹水範圍大約和 24 小時 350 毫米差不多/.test(x(C)) && /一級淹水警戒是 1 小時 50 毫米，已經超過/.test(x(C)) && !/小時內下/.test(x(D)) && /24 小時下 500 毫米/.test(x(D)), '1 小時雨量：換算後再回答，並對照當地警戒值'); }
   // 免費方案每次只有 10 毫秒運算時間
   const T0 = process.cpuUsage(); for(let i = 0; i < 40; i++) await Q('哪裡風險最高'); const c = process.cpuUsage(T0); console.log(`風險查詢平均運算 ${((c.user + c.system) / 40e3).toFixed(1)} 毫秒`);
   console.log(`${n - bad}/${n} 通過`); process.exit(bad ? 1 : 0);

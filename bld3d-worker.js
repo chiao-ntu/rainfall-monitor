@@ -2,7 +2,7 @@
    每個頂點 20 位元組：x、y（圖磚內座標，int16）、z、這棟的高度（公寸，uint16）、
    八種雨量的淹水深度×50（uint8×8，雨量見 rain-core.js 的 NODE）、法線 x、y（int8×2）、是不是屋頂、旗標（1 沒有高度、2 在影響範圍內）
    每一棟周圍「下到第幾級雨量會淹到各深度」由淹水圖磚取樣（沿外牆往外 5 公尺與中心，取最早淹到的，做法同 bld_pack.py），所以任何雨量都能算 */
-importScripts('vendor/earcut.min.js', 'rain-core.js?v=20270101a');
+importScripts('vendor/earcut.min.js', 'rain-core.js?v=20270101b');
 async function gunzip(b){
   return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }

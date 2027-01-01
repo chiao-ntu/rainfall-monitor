@@ -1,5 +1,5 @@
 {
- "asof": "2026-12-31",
+ "asof": "2027-01-01",
  "kinds": {
   "gov": "政府機關",
   "wx": "各國氣象機構",
@@ -137,6 +137,17 @@
     "noaa-himawari9.s3.amazonaws.com",
     "registry.opendata.aws",
     "www.jma.go.jp"
+   ]
+  },
+  {
+   "g": "觀測",
+   "n": "各站雨量極端值（臺灣氣象觀測要素排序集，115 年 4 月）",
+   "org": "中央氣象署",
+   "k": "gov",
+   "u": "改版時人工更新",
+   "url": "https://www.cwa.gov.tw/V8/C/C/Statistics/obsorder.html",
+   "f": [
+    "opendata/rain_rank.json"
    ]
   },
   {
@@ -378,6 +389,31 @@
    "url": "https://data.gov.tw/dataset/12851",
    "f": [
     "road_curve.json"
+   ]
+  },
+  {
+   "g": "災害潛勢",
+   "n": "各鄉鎮市區淹水警戒雨量（1、3、6 小時）",
+   "org": "經濟部水利署（國家災害防救科技中心發布）",
+   "k": "gov",
+   "u": "全部取得後每半年",
+   "url": "https://dmap.ncdr.nat.gov.tw/1109/analysis-and-download/%E8%AD%A6%E6%88%92%E5%80%BC%E6%9F%A5%E8%A9%A2/",
+   "f": [
+    "flood/warn.json"
+   ],
+   "h": [
+    "dmap.ncdr.nat.gov.tw"
+   ]
+  },
+  {
+   "g": "災害潛勢",
+   "n": "土石流警戒發布紀錄（民國 98 年起）",
+   "org": "農業部農村發展及水土保持署",
+   "k": "gov",
+   "u": "每日補抓",
+   "url": "https://data.gov.tw/dataset/138002",
+   "f": [
+    "archive/obs/debris_alert.json"
    ]
   },
   {
@@ -781,7 +817,7 @@
   },
   {
    "g": "FORMOSA 計算成果",
-   "n": "村里坡地災害影響、整備量能、聯外路線",
+   "n": "村里坡地災害影響、各災害影響人口、整備量能、聯外路線、經典降雨案例",
    "org": "FORMOSA（依上列圖資計算）",
    "k": "calc",
    "u": "每日",
@@ -791,7 +827,9 @@
     "capacity.json",
     "ask/capacity.json",
     "road_risk.json",
-    "ask/places.json"
+    "ask/places.json",
+    "hazard.json",
+    "cases.json"
    ]
   }
  ],
@@ -801,7 +839,6 @@
    "npd.cwa.gov.tw",
    "mfcqpf.cwa.gov.tw",
    "fema.ardswc.gov.tw",
-   "dmap.ncdr.nat.gov.tw",
    "www.windy.com",
    "embed.windy.com",
    "zoom.earth",
@@ -823,7 +860,10 @@
    "www.instagram.com",
    "reurl.cc",
    "www.google.com",
-   "line.me"
+   "line.me",
+   "den.ncdr.nat.gov.tw",
+   "news.pts.org.tw",
+   "www.cna.com.tw"
   ],
   "網站運作": [
    "raw.githubusercontent.com",
@@ -836,6 +876,11 @@
    "cdnjs.cloudflare.com",
    "www.opengis.net",
    "127.0.0.1"
+  ],
+  "檔案格式的代號（不會連線）": [
+   "purl.org",
+   "schemas.openxmlformats.org",
+   "www.w3.org"
   ]
  },
  "internal": [

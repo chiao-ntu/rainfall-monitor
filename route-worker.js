@@ -100,7 +100,7 @@ const JOB = {
   //  一個範圍內的道路（3D 底圖用）：[等級, 旗標, 名稱, 座標]；和上次同一批圖磚就不重傳
   async roads({b, max, f = 'road', sig, bad}){ const I = await index(f), Z = I.h.z, K = cover(b, Z).filter(k=>I.h.t[k]), id = `${f}${max}|${K.join()}`; if(sig === id) return {same:1}; if(K.length > (f === 'road' ? 30 : 70)) return null; const T = (await Promise.all(K.map(k=>tile(f, k)))).filter(Boolean), has = new Set(K), O = []; for(const t of T) for(let i = 0; i < t.n; i++){ if(t.c[i] > max || bad && !bad(t, i)) continue; const p = t.at[i], kx = Math.floor(lng2x(t.P[2 * p] / Q, Z)), ky = Math.floor(lat2y(t.P[2 * p + 1] / Q, Z)); if((kx !== t.x || ky !== t.y) && has.has(`${kx}/${ky}`)) continue; const P = []; for(let j = p; j < t.at[i + 1]; j++) P.push([t.P[2 * j] / Q, t.P[2 * j + 1] / Q]); O.push([t.c[i], t.f[i], t.names[t.nm[i] - 1] || '', P, ...(bad ? [HS.map(h=>t.w[h] ? t.w[h][i] : 255)] : [])]); } return {sig:id, r:O}; },
   //  會淹 0.3 公尺以上的路
-  async hazroads({b, max, f, lim}){ const R = await JOB.roads({b, max, f, bad:(t, i)=>floods(t, i, lim)}); return R && R.r.map(q=>[q[3], q[4]]); },
+  async hazroads({b, max, f, lim}){ const R = await JOB.roads({b, max, f, bad:(t, i)=>floods(t, i, lim)}); return R && R.r.map(q=>[q[3], q[4], q[2], q[0]]); },
   //  有名稱的建物與院區
   async marks({b}){ let I; try{ I = await index('mark'); }catch(e){ return null; } const K = cover(b, I.h.z); if(K.length > 30) return null; const O = []; for(const t of (await Promise.all(K.map(k=>tile('mark', k)))).filter(Boolean)) for(const [k, n, cx, cy, d] of t){ const P = []; let x = cx, y = cy; for(let i = 0; i < d.length; i += 2){ x += d[i]; y += d[i + 1]; P.push([x / Q, y / Q]); } O.push({k, n, c:[cx / Q, cy / Q], p:P}); } return O; },
   async info(){ return (await index('road')).h; },

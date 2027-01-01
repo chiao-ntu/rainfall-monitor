@@ -39,10 +39,10 @@
      若本地檔缺失，下面的 onerror 會自動退回 CDN，不會直接開天窗。 -->
 <link rel="stylesheet" href="vendor/leaflet.css"/>
 <script src="vendor/leaflet.js"></script>
-<script src="flow.js?v=20270101a"></script>
-<script src="route.js?v=20270101a"></script>
-<script src="windmap.js?v=20270101a"></script>
-<script src="ahead.js?v=20270101a"></script>
+<script src="flow.js?v=20270101b"></script>
+<script src="route.js?v=20270101b"></script>
+<script src="windmap.js?v=20270101b"></script>
+<script src="ahead.js?v=20270101b"></script>
 <script src="cwa_win.js?v=20261231c"></script>
 <script src="stn_rain.js?v=20261231c"></script>
   <script>
@@ -1435,7 +1435,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2027-01-01T01:00Z';
+const FORMOSA_BUILD = '2027-01-01T08:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -2592,7 +2592,7 @@ function _hazMenuHtml(){
   const rd = (n, cur, list)=>[['', '不顯示'], ...list].map(([k, v])=>`<label class="dd-it"><input type="radio" name="${n}" ${cur === k ? 'checked' : ''} onchange="${n === 'flood' ? `Scene.user('flood', '${k}')` : `_hazPick('${n}', '${k}')`}">${v}</label>`).join('');
   return `${window.Scene ? Scene.html() : ''}${Ahead.html()}<div class="dd-h">水保署</div>${sw}${ck(HAZ_POLY, k=>_haz.noGeo || (_haz.geo && !_haz.geo[k]))}<div class="dd-h">坡地地質潛勢（地礦中心）</div>${ck(HAZ_TILE)}`
     + `<div class="dd-h">淹水感測器（水利署、縣市政府）</div><label class="dd-it"><input type="checkbox" id="fl-ck" ${window.FloodLive && FloodLive.S.on ? 'checked' : ''} onchange="toggleFlood(this.checked)">即時水深與退水</label>`
-    + `<div class="dd-h">淹水潛勢</div><div class="sc-b">${[['', '不顯示'], ['c', '自訂雨量'], ['f', '依預報']].map(([k, v])=>`<button aria-pressed="${k === 'f' ? Rain.fc() : k ? Rain.custom() : !_haz.flood}" onclick="${k ? `Rain.mode('${k === 'f' ? 'fc' : 'c'}')` : `Scene.user('flood','')`}">${v}</button>`).join('')}</div>${_haz.flood ? '<div style="color:#8a9aaa">雨量在地圖上的「雨量情境」調整</div>' : ''}`
+    + `<div class="dd-h">淹水潛勢</div><div class="sc-b">${[['', '不顯示'], ['c', '自訂雨量'], ['f', '依預報'], ['k', '經典案例']].map(([k, v])=>`<button aria-pressed="${k ? !!_haz.flood && Rain.src() === k : !_haz.flood}" onclick="${k ? `Rain.mode('${k}')` : `Scene.user('flood','')`}">${v}</button>`).join('')}</div>${_haz.flood ? '<div style="color:#8a9aaa">雨量在地圖上的「雨量情境」調整</div>' : ''}`
     + `<div class="dd-h">村里坡地災害風險</div>${rd('risk', _haz.risk, HAZ_RISK)}`;
 }
 const _hazSet = (k, v)=>{ _haz.on[k] = v; return renderHazLayer(); };
@@ -2667,7 +2667,7 @@ function _hazBrown(){
 }
 const _depthTxt = l=>l ? l === 5 ? '3 公尺以上' : `${FLOOD_PAL[l - 1][0]} 公尺` : '';
 //  設施與收容所的淹水門檻 w（flood_pack.py tag）→ 24 小時下到多少毫米開始淹、現在看的情境會淹多深
-const _flTxt = (w, k)=>{ if(!w) return ''; const a = FR.start(w, 24), c = Rain.cur(), v = Rain.site(w, k || ''), T = Rain.fc() ? Ahead.label() : Rain.name(c.h, c.mm); return [a < Infinity ? `24 小時下 ${a.toLocaleString()} 毫米開始淹 0.3 公尺` : '', _haz.flood && v ? `${T}會淹 ${_depthTxt(v)}` : ''].filter(Boolean).join('；'); };
+const _flTxt = (w, k)=>{ if(!w) return ''; const a = FR.start(w, 24), c = Rain.cur(), v = Rain.site(w, k || ''), T = Rain.lab(); return [a < Infinity ? `24 小時下 ${a.toLocaleString()} 毫米開始淹 0.3 公尺` : '', _haz.flood && v ? `${T}會淹 ${_depthTxt(v)}` : ''].filter(Boolean).join('；'); };
 function _hazTile(lyr, who){                       // 官方圖磚服務連不上時，只在圖例說明，恢復後自動消失
   let bad = 0;
   lyr.on('tileerror', ()=>{ if(++bad === 4) _setOverlayMsg(`${who}圖資服務目前連不上`); });
@@ -2677,7 +2677,7 @@ function _hazTile(lyr, who){                       // 官方圖磚服務連不�
 //  土石流、大規模崩塌影響範圍的顏色：這場雨（自訂雨量，或預測時段的 ETR2%）占警戒值的幾成。自訂雨量只算這場雨本身，不含前幾天的雨
 //  兩種災害各用一個色相（土石流橘、大規模崩塌紫），愈深愈嚴重
 const SL_LV = [[0, '不到七成', {df:'#ffe6c9', la:'#e9defc'}], [.7, '七成以上', {df:'#ffb870', la:'#bda3f2'}], [1, '達到警戒值', {df:'#f0620d', la:'#7c3aed'}], [1.5, '1.5 倍以上', {df:'#9c2600', la:'#3a0d86'}]];
-let _slopeZ = null; const _slopeLoad = async()=>{ if(!_slopeZ) try{ _slopeZ = (await _loadJsonOnce('bld/slope.json', '警戒值')).z; }catch(e){ console.warn('警戒值', e.message); } }, _slopeAt = no=>{ const q = _slopeZ && _slopeZ[no]; if(!q || !q[1]) return null; if(Rain.custom()) return Rain.cur().mm / q[1]; const e = Ahead.etr(TMAP[q[2].slice(0, q[4])]); return e ? (e[2] ?? e[1]) / 100 : null; };
+let _slopeZ = null; const _slopeLoad = async()=>{ if(!_slopeZ) try{ _slopeZ = (await _loadJsonOnce('bld/slope.json', '警戒值')).z; }catch(e){ console.warn('警戒值', e.message); } }, _slopeAt = no=>{ const q = _slopeZ && _slopeZ[no]; return q && q[1] && window.Effect ? Effect.pct(no) : null; };
 const _slopeSt = no=>{ const v = _slopeAt(no); return v == null ? null : SL_LV.filter(x=>v >= x[0]).pop(); };
 function _slopePaint(){ for(const k of ['df', 'la']){ const g = _haz.layers[k]; if(g && g._sl) for(const [q, no] of g._sl){ const s = _slopeSt(no); if(q._s !== s){ q._s = s; q.setStyle({fillColor:s ? s[2][k] : HAZ_POLY[k][1], fillOpacity:HAZ_POLY[k][2]}); } } } }
 function _hazPoly(items, land){
@@ -2707,7 +2707,7 @@ function _hazTipRow(i){
       + `<br>脆弱：65 歲以上 ${v.e65 ?? '—'}%、單獨生活戶 ${v.one ?? '—'}%、走到最近可用的收容所${v.sd == null ? ' —' : `約 ${Route.dur(Route.est(v.sd).walk)}`}`;
   }
   const f = ((i.k === 'df' || i.k === 'ws') ? ((_debrisGeo && _debrisGeo.streams) || {})[i.no] : (_lsGeo || {})[i.no]) || {}, d = f.i || {}, hh = d.Total_Res ?? d.Dw_count ?? d.TRes_Class;
-  return `<b>${i.no}</b>　${HAZ_POLY[i.k][0]}<br>${(d.County01 || '') + (d.Town01 || '') + (d.Vill01 || '')}${d.Name ? `　${d.Name}` : ''}${hh != null && hh !== '' ? `<br>保全戶 ${/^\d+$/.test(hh) ? hh + ' 戶' : hh}` : ''}${(q=>q && q[1] ? `<br>警戒值 ${q[1]} 毫米${(v=>v == null ? '' : `，${Rain.custom() ? Rain.name(Rain.cur().h, Rain.cur().mm) : Ahead.label()}約 <b>${Math.round(v * 100)}%</b>`)(_slopeAt(i.no))}` : '')(_slopeZ && _slopeZ[i.no])}`;
+  return `<b>${i.no}</b>　${HAZ_POLY[i.k][0]}<br>${(d.County01 || '') + (d.Town01 || '') + (d.Vill01 || '')}${d.Name ? `　${d.Name}` : ''}${hh != null && hh !== '' ? `<br>保全戶 ${/^\d+$/.test(hh) ? hh + ' 戶' : hh}` : ''}${(q=>q && q[1] ? `<br>警戒值 ${q[1]} 毫米${(v=>v == null ? '' : `，${Rain.lab()}約 <b>${Math.round(v * 100)}%</b>`)(_slopeAt(i.no))}` : '')(_slopeZ && _slopeZ[i.no])}`;
 }
 function _hazMove(ev){
   const x = ev.latlng.lng, y = ev.latlng.lat, rows = [];
@@ -2716,7 +2716,7 @@ function _hazMove(ev){
     const i = g._items.find(i=>x >= i.b[0] && x <= i.b[2] && y >= i.b[1] && y <= i.b[3] && i.R.some(r=>_inRing(x, y, r)));
     if(i) rows.push(_hazTipRow(i));
   });
-  if(_haz.flood && rows.length < 3){ const f = Rain.at(y, x); if(f) rows.push(`淹水深度 <b>${_depthTxt(f.k)}</b><br><span style="color:#8a9aaa">${Rain.fc() ? `${Ahead.label()}，${f.h} 小時約 ${Math.round(f.mm / 10) * 10} 毫米` : `${Rain.name(f.h, f.mm)}，${Rain.kind(f.h, f.mm)}`}</span>`); }
+  if(_haz.flood && rows.length < 3){ const f = Rain.at(y, x); if(f) rows.push(`淹水深度 <b>${_depthTxt(f.k)}</b><br><span style="color:#8a9aaa">${Rain.fc() ? `${Ahead.label()}，${f.h} 小時約 ${Math.round(f.mm / 10) * 10} 毫米` : Rain.cas() ? Rain.lab() : `${Rain.lab()}，${Rain.kind(Rain.cur().h, Rain.cur().mm)}`}</span>`); }
   document.getElementById('map').classList.toggle('haz-tip-on', !!rows.length);       // 一次只出現一個提示框
   if(!rows.length){ if(_haz.tip){ map.closeTooltip(_haz.tip); _haz.tip = null; } return; }
   if(!_haz.tip){ _haz.tip = L.tooltip({direction:'top', opacity:.95, offset:[0, -14], className:'road-tip'}); _haz.tip.setContent(rows.join('<br>')).setLatLng(ev.latlng); map.openTooltip(_haz.tip); }
@@ -2727,6 +2727,7 @@ function _hazSwatch(k){
   return `<svg width="20" height="12" style="margin-right:6px;vertical-align:-2px" aria-hidden="true"><rect x="1" y="1" width="18" height="10" fill="#fff"/><rect x="1.5" y="1.5" width="17" height="9" fill="${c}" fill-opacity="${o}" stroke="${line}" stroke-width="1.6"${dash ? ' stroke-dasharray="4 2.4"' : ''}/></svg>`;
 }
 function _floodLegend(){
+  if(Rain.cas()) return `<div>${Rain.lab()}，各地用自己當時下過的雨</div>`;
   if(Rain.custom()){ const c = Rain.cur(); return `<div>${Rain.name(c.h, c.mm)}（${Rain.kind(c.h, c.mm)}）</div>`; }
   if(!Ahead.S.d || !Ahead.S.d.q || !Rain.TR) return '<div>預報資料更新後就會顯示</div>';
   const n = Object.keys(Rain.TR.t).filter(k=>Rain.area(k) > .05).length;
@@ -2737,7 +2738,7 @@ function _hazLegendHtml(){
   const sw = (c, o)=>`<span style="display:inline-block;width:16px;height:10px;background:${c};opacity:${o || .8};border:1px solid #6a7a8a;margin-right:6px;vertical-align:-1px"></span>`, H = [];
   const A = Object.keys(HAZ_POLY).filter(k=>_haz.on[k]).map(k=>`<div>${_hazSwatch(k)}${HAZ_POLY[k][0]}</div>`)
     .concat(Object.keys(HAZ_TILE).filter(k=>_haz.on[k]).map(k=>`<div>${HAZ_TILE[k][2] ? sw(HAZ_TILE[k][2]) : ''}${HAZ_TILE[k][0]}</div>`));
-  if(A.length) H.push(`<div style="font-weight:700;margin-bottom:2px">坡地災害潛勢</div>${A.join('')}` + (_haz.on.df || _haz.on.la ? `<div style="margin-top:3px;color:#64748b">${Rain.custom() ? `${Rain.name(Rain.cur().h, Rain.cur().mm)}占警戒值` : `${Ahead.label()}強降雨時占警戒值`}</div>${SL_LV.map(x=>`<div>${['df', 'la'].filter(k=>_haz.on[k]).map(k=>sw(x[2][k], 1)).join('')}${x[1]}</div>`).join('')}` : ''));
+  if(A.length) H.push(`<div style="font-weight:700;margin-bottom:2px">坡地災害潛勢</div>${A.join('')}` + (_haz.on.df || _haz.on.la ? `<div style="margin-top:3px;color:#64748b">${Rain.lab()}占警戒值</div>${SL_LV.map(x=>`<div>${['df', 'la'].filter(k=>_haz.on[k]).map(k=>sw(x[2][k], 1)).join('')}${x[1]}</div>`).join('')}` : ''));
   if(_haz.flood) H.push(`<div style="font-weight:700;margin-bottom:2px">淹水潛勢</div>${_floodLegend()}${window.Scene && Scene.hazard === 'flood' && map.getZoom() >= 11 ? `<div><span style="display:inline-block;width:22px;height:0;border-top:4px solid #e07b00;vertical-align:middle;margin-right:6px"></span>會淹 0.3 公尺以上的路</div>` : ''}${window.View3D && View3D.V.on ? `<div><span style="display:inline-block;width:16px;height:10px;background:#e8432e;margin-right:6px;vertical-align:-1px"></span>沒有不淹水樓層的建物</div>` : ''}`);
   if(_haz.risk) H.push(`<div style="font-weight:700;margin-bottom:2px">村里坡地災害風險（${_haz.risk === 'a' ? Ahead.label() : '平時'}）</div><div>數字愈大愈要先留意</div><div>白色：沒有土石流或大規模崩塌保全戶</div>`);
   return H.join('<div style="height:5px"></div>');
@@ -2957,7 +2958,7 @@ function _rrMon(m){
 //  路段所在鄉鎮市區在預測時段內的 ETR2%（中間值～強降雨）；自訂雨量時改用這場雨占警戒值的比例
 function _rrHaz(no){
   const g = (((_debrisGeo && _debrisGeo.streams) || {})[no] || (_lsGeo || {})[no] || {}).i || {};
-  const t = TOWNSHIPS.find(t=>t.county === g.County01 && t.township.startsWith(g.Town01 || '—')), p = Rain.custom() ? (v=>v == null ? null : v * 100)(_slopeAt(no)) : null, e = Rain.custom() ? p == null ? null : [p, p, p] : Ahead.etr(t);
+  const t = TOWNSHIPS.find(t=>t.county === g.County01 && t.township.startsWith(g.Town01 || '—')), p = Rain.fc() || !Rain.src() ? null : (v=>v == null ? null : v * 100)(_slopeAt(no)), e = Rain.fc() || !Rain.src() ? Ahead.etr(t) : p == null ? null : [p, p, p];
   return [e ? e[2] >= 100 ? 3 : e[2] >= 70 ? 2 : e[2] >= 50 ? 1 : 0 : 0, e, t, g];
 }
 //  省道路段 → {pr 所在縣市 3 天的機率, d 機率最高的是第幾天, c 機率區間, k 縣市內順序, n 縣市內段數}；路段清單與後端不是同一版時回 null
@@ -3005,7 +3006,7 @@ function renderRoadRisk(){
     L.polyline(l, {pane:'rrPtPane', renderer:rend, color:c, weight:w, dashArray:dash || null, opacity:.95}).bindTooltip(tip, {sticky:true, direction:'top', className:'tr-tip'}).addTo(g);
   };
   if(_rr.on.haz) _rr.data.haz.map(x=>[x, _rrHaz(x[0])]).sort((a, b)=>a[1][0] - b[1][0]).forEach(([[no, n, , km, L0], [lv, e, t, f]])=>{
-    add(L0.map(ll), RR_COL[lv], `<b>${n || '未命名道路'}</b>　${km} 公里<br>${_zoneTxt([no])}<br>${(f.County01 || '') + (f.Town01 || '') + (f.Vill01 || '')}${e ? Rain.custom() ? `<br>${Rain.name(Rain.cur().h, Rain.cur().mm)}約占警戒值 ${Math.round(e[2])}%` : `<br>${Ahead.label()} ETR2% 最高 ${Math.round(e[1])}–${Math.round(e[2])}%` : ''}`, lv ? 5 : 3);
+    add(L0.map(ll), RR_COL[lv], `<b>${n || '未命名道路'}</b>　${km} 公里<br>${_zoneTxt([no])}<br>${(f.County01 || '') + (f.Town01 || '') + (f.Vill01 || '')}${e ? Rain.src() && !Rain.fc() ? `<br>${Rain.lab()}約占警戒值 ${Math.round(e[2])}%` : `<br>${Ahead.label()} ETR2% 最高 ${Math.round(e[1])}–${Math.round(e[2])}%` : ''}`, lv ? 5 : 3);
   });
   //  顏色＝所在縣市的機率區間；機率一成以上的縣市，前 5 順位加粗並標數字
   if(_rr.on.seg) (_rr.data.seg || []).map((s, i)=>[s, _rrSeg(i)]).sort((a, b)=>(b[1] ? b[1].k : 99) - (a[1] ? a[1].k : 99)).forEach(([s, v])=>{
@@ -3030,13 +3031,13 @@ const CP_IT = {
   life:['基礎維生設施', '#2b7fd9', '<path d="M7.5 3.500S3 9.3 3 12.300a4.5 4.5 0 0 0 9 0c0-3-4.5-8.8-4.5-8.800zM17.5 7l-5 8h3.300l-1.3 6.5 6-9h-3.500l2-5.500z"/>'],
 };
 const CP_K = Object.keys(CP_IT), CP_LV = {0:'達到標準', 1:'要確認', 2:'低於標準', 9:'沒有資料'};
-const CP_SC = [['f', '依預測時段的強降雨'], ['c', '自訂雨量']];
-const _cp = {on:false, get sc(){ return Rain.custom() ? 'c' : 'f'; }, data:null, layer:null, z:null};      // 情境和地圖上的雨量情境（rain.js）同一個
+const CP_SC = [['f', '依預測時段的強降雨'], ['c', '自訂雨量'], ['k', '經典案例']];
+const _cp = {on:false, get sc(){ return Rain.src() === 'k' ? 'k' : Rain.custom() ? 'c' : 'f'; }, data:null, layer:null, z:null};      // 情境和地圖上的雨量情境（rain.js）同一個
 //  要看第幾種情境：依預測時段（ahead.js）時取那一段的最高值，雨量還不到要撤離的回 -1
 const _cpIdx = k=>window.Drill ? Drill.idx(k) : Ahead.cap(k, TMAP[k]);
-const _cpName = ()=>_cp.sc === 'f' ? `${Ahead.label()}強降雨時` : Rain.name(Rain.cur().h, Rain.cur().mm);
+const _cpName = ()=>_cp.sc === 'f' ? `${Ahead.label()}強降雨時` : Rain.lab();
 //  → [收容, 後送, 物資, 交通, 維生] 的級別
-const _cpSt = k=>{ const e = _cp.data && _cp.data.t[k], i = _cpIdx(k); return !e ? [9, 9, 9, 9, 9] : i < 0 ? [0, 0, 0, 0, 0] : [...e.s[i]].map(Number); };
+const _cpSt = k=>{ const e = _cp.data && _cp.data.t[k], i = _cpIdx(k); if(!e) return [9, 9, 9, 9, 9]; if(i < 0) return [0, 0, 0, 0, 0]; const t = window.Effect && Effect.town(k), v = [...e.s[i]].map(Number); if(t) v[0] = t.lv; return v; };
 const _cpN = v=>(v >= 100 ? Math.round(v / 10) * 10 : v).toLocaleString();
 const _cpBadge = (k, lv, d = 24)=>{ const ic = CP_IT[k][2], c = lv ? CP_IT[k][1] : '#93a4b3', solid = lv === 2;      // 達到標準的用灰色，不搶眼
   return `<svg width="${d}" height="${d}" viewBox="0 0 32 32" style="flex:none;display:block" aria-label="${CP_IT[k][0]}：${CP_LV[lv]}"><circle cx="16" cy="16" r="14.5" fill="${solid ? c : '#fff'}" stroke="${solid ? '#fff' : c}" stroke-width="${lv === 9 ? 1.8 : solid ? 2 : lv ? 2.8 : 1.2}"${lv === 9 ? ' stroke-dasharray="3 3"' : ''}/>`
@@ -3047,8 +3048,8 @@ function _cpTxt(k, tw){
   if(i < 0) return `${Ahead.label()}的雨量不需要撤離`;
   if(k === 'shelter'){
     if(lv === 9) return e.need ? '有收容所沒寫適用災害或位置待確認，算進去才夠，要先確認' : '沒有收容所資料';
-    if(!e.need || !e.need[i][1]) return '這個雨量下不需要撤離';
-    const [a, b] = e.need[i]; return `估計 ${_cpN(a)}${a === b ? '' : `–${_cpN(b)}`} 人要收容，能用的收容所收得下 ${_cpN(e.cap[i])} 人`;
+    const t = window.Effect && Effect.town(tw); if(!t || !t.need[1]) return '這個雨量下不需要撤離';
+    const [a, b] = t.need; return `估計 ${_cpN(a)}${a === b ? '' : `–${_cpN(b)}`} 人要收容，能用的收容所收得下 ${_cpN(t.sh.all.cap)} 人`;
   }
   if(k === 'care'){
     const A = (e.ex || []).filter(x=>x[2][i]), no = A.filter(x=>x[3][i] === 0).length;
@@ -3063,12 +3064,12 @@ function _cpTxt(k, tw){
   const L = (e.life || [])[i] || []; return lv === 9 ? '沒有設施資料' : L.length ? `${L.slice(0, 3).map(x=>x.replace(/\(.?$/, '')).join('、')}${L.length > 3 ? `等 ${L.length} 處` : ''}會受影響` : '供水與變電設施都不受影響';
 }
 async function _cpLoad(){
-  if(_cp.data) return true;
+  await Effect.load(); if(_cp.data) return true;
   try{ _cp.data = await _loadJsonOnce('capacity.json', '整備量能'); return true; }catch(e){ _setOverlayMsg('整備量能資料尚未部署：缺 capacity.json'); return false; }
 }
 async function _cpSet(v, sc){
   _bindNewLayerMoves();
-  if(sc != null && sc !== _cp.sc) await Rain.mode(sc === 'f' ? 'fc' : 'c');
+  if(sc != null && sc !== _cp.sc) await Rain.mode(sc);
   if(v != null) _cp.on = v;
   await Promise.all([Ahead.load(), Rain.areas()]);
   if(_cp.on && !await _cpLoad()) _cp.on = false;
@@ -3131,7 +3132,7 @@ async function toggle3d(v){
 async function open3d(tw, haz, o){ const t = tw || (selected ? selected.county + selected.township : ''); await toggleImpact(true, {haz, ...o}); if(!window.Impact || !Impact.S.on) return; if(t) Impact.go(t); await toggle3d(true); if(t) Impact.go(t, true); }
 //  網址帶 ?3d=1&t=縣市鄉鎮&m=slope 進來時直接打開（bld3d.html 的舊網址會轉到這裡）
 window.addEventListener('load', ()=>{ const q = new URLSearchParams(location.search); if(!q.has('3d')) return; const t = (q.get('t') || '').replace(/^台/, '臺'), R = +q.get('r') || 0; const go = n=>{ if((typeof TOWNSHIPS === 'undefined' || !TOWNSHIPS.length) && n < 40) return setTimeout(()=>go(n + 1), 250); t ? open3d(t, q.get('m') === 'slope' ? 'slope' : 'flood', R ? {R} : {}) : toggle3d(true); }; setTimeout(()=>go(0), 900); });
-Ahead.on(()=>{ if(_cp.on) renderCapacity(); drawCapacity(); if(_haz.flood[0] === 'f' || _haz.risk === 'a') renderHazLayer(); if(_rr.on.haz || _fac.on.iso) renderRoadRisk(); _renderOverlayLegend(); if(window.Impact && Impact.ahead) Impact.ahead(); });
+Ahead.on(()=>{ if(_cp.on) renderCapacity(); drawCapacity(); if(_haz.flood[0] === 'f' || _haz.risk === 'a') renderHazLayer(); if(_rr.on.haz || _fac.on.iso) renderRoadRisk(); _renderOverlayLegend(); });
 async function drawCapacity(){
   const el = document.getElementById('body-cap'); if(!el || !secOpen.cap || !await _cpLoad()) return;
   await Ahead.load();
@@ -3204,7 +3205,7 @@ function _rrLegendHtml(){
   if(_rr.on.mon) H.push('<div style="font-weight:700;margin-bottom:2px">公路局監控路段與橋梁</div>' + RR_LV.slice(1).map((n, i)=>`<div>${_ln(RR_COL[i + 1], 5)}雨量已達${n}門檻</div>`).join('')
     + `<div>${_ln(RR_COL[2], 5, '5,4')}虛線：未來 72 小時可能達到</div><div>${_ln(RR_COL[0], 4)}未達預警門檻</div>`);
   if(_rr.on.seg) H.push('<div style="font-weight:700;margin-bottom:2px">省道落石坍方</div><div>縣市內至少一段傳出較嚴重災情的機率</div>' + [3, 2, 1, 0].map(k=>`<div>${_ln(PB_COL[k], k ? 5 : 3)}${PB_TX[k]}</div>`).join('') + '<div>粗線、數字（放大後顯示）：該縣市前 5 順位</div>');
-  if(_rr.on.haz) H.push(`<div style="font-weight:700;margin-bottom:2px">通過坡災影響範圍的路段</div><div>${Rain.custom() ? `${Rain.name(Rain.cur().h, Rain.cur().mm)}占警戒值` : `${Ahead.label()} ETR2%（強降雨）`}</div>` + [[3, '100% 以上'], [2, '70–100%'], [1, '50–70%'], [0, '不到 50%']].map(([k, n])=>`<div>${_ln(RR_COL[k], k ? 5 : 3)}${n}</div>`).join(''));
+  if(_rr.on.haz) H.push(`<div style="font-weight:700;margin-bottom:2px">通過坡災影響範圍的路段</div><div>${Rain.src() && !Rain.fc() ? `${Rain.lab()}占警戒值` : `${Ahead.label()} ETR2%（強降雨）`}</div>` + [[3, '100% 以上'], [2, '70–100%'], [1, '50–70%'], [0, '不到 50%']].map(([k, n])=>`<div>${_ln(RR_COL[k], k ? 5 : 3)}${n}</div>`).join(''));
   return H.join('<div style="height:5px"></div>');
 }
 // ★ 2026-11-08 路線改用各營運機構官方路線色（顏色存在 transport.json 每條線的 c 欄，
@@ -17501,12 +17502,14 @@ function toggleBlurRender(){
       id="scn-apply" onclick="scnApplyAndClose()">確定套用</button>
   </div>
 </div>
-<script src="rain-core.js?v=20270101a" onerror="console.warn('rain-core.js 載入失敗')"></script>
-<script src="rain.js?v=20270101a" onerror="console.warn('rain.js 載入失敗')"></script>
-<script src="places.js?v=20270101a" onerror="console.warn('places.js 載入失敗')"></script>
-<script src="drill.js?v=20270101a" onerror="console.warn('drill.js 載入失敗')"></script>
-<script src="exits.js?v=20270101a" onerror="console.warn('exits.js 載入失敗')"></script>
-<script src="scene.js?v=20270101a" onerror="console.warn('scene.js 載入失敗')"></script>
-<script src="layout.js?v=20270101a" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
+<script src="rain-core.js?v=20270101b" onerror="console.warn('rain-core.js 載入失敗')"></script>
+<script src="cases.js?v=20270101b" onerror="console.warn('cases.js 載入失敗')"></script>
+<script src="rain.js?v=20270101b" onerror="console.warn('rain.js 載入失敗')"></script>
+<script src="places.js?v=20270101b" onerror="console.warn('places.js 載入失敗')"></script>
+<script src="effect.js?v=20270101b" onerror="console.warn('effect.js 載入失敗')"></script>
+<script src="drill.js?v=20270101b" onerror="console.warn('drill.js 載入失敗')"></script>
+<script src="exits.js?v=20270101b" onerror="console.warn('exits.js 載入失敗')"></script>
+<script src="scene.js?v=20270101b" onerror="console.warn('scene.js 載入失敗')"></script>
+<script src="layout.js?v=20270101b" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
 </body>
 </html>

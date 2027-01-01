@@ -37,7 +37,7 @@ for k, e in T.items():
             if str(a) != s[0] and abs(c - hi) > 1 and abs(c - lo) > 1:
                 bad.append((k, i))
 ok(not bad, f'收容級別和人數一致 {bad[:3]}')
-ok(all(x <= y for e in T.values() if 'need' in e for a, b in zip(e['need'][1:], e['need'][2:]) for x, y in zip(a, b)) and all(a >= b for e in T.values() if 'cap' in e for a, b in zip(e['cap'], e['cap'][1:])), '雨量愈大，要收容的人只會變多、能用的收容所只會變少')
+ok(all(x <= y * 1.01 for e in T.values() if 'need' in e for a, b in zip(e['need'][1:], e['need'][2:]) for x, y in zip(a, b)) and all(a >= b for e in T.values() if 'cap' in e for a, b in zip(e['cap'], e['cap'][1:])), '雨量愈大，要收容的人只會變多（同時淹水又在坡地範圍內的人會扣掉重複，容許 1%）、能用的收容所只會變少')
 # 3. 後送：有任何一處沒有安全的路就是低於標準；算不出來的不能當成沒有路
 ok(all(s[1] == ('0' if not [x for x in e.get('ex', []) if x[2][i]] else '2' if any(x[3][i] == 0 for x in e['ex'] if x[2][i]) else '1') for e in T.values() for i, s in enumerate(e['s'])), '後送級別和各處路線一致')
 net = B.rd(C.NETF)

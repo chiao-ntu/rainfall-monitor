@@ -285,6 +285,6 @@ const round = ()=>{ if(!V.spin) return; clearTimeout(V.rt); V.rt = setTimeout(()
 //  2D 的風場粒子在 3D 要跟著視角轉：東西、南北分量 → 畫面方向
 const turn = (u, v)=>{ const b = gl.getBearing() * Math.PI / 180, c = Math.cos(gl.getPitch() * Math.PI / 180); return [u * Math.cos(b) + v * Math.sin(b), (v * Math.cos(b) - u * Math.sin(b)) * c]; }, pxPerKm = ()=>1000 / (156543 * Math.cos(gl.getCenter().lat * Math.PI / 180) / 2 ** (gl.getZoom() + 1));
 //  現在水面用的雨量（models.js 用來把泡在水裡的部分染色）
-const water = ()=>IS.on ? IS.haz === 'flood' ? [IS.h, IS.R] : null : window.Rain && Rain.custom() ? [Rain.cur().h, Rain.cur().mm] : null;
+const water = ()=>IS.on ? IS.haz === 'flood' ? [IS.h, IS.R] : null : window.Rain && Rain.custom() ? Rain.sim() : null;
 window.View3D = {V, high, water, named, flat, pace, Q, dbg:()=>({order, busy, t:[...tiles].map(([k, t])=>[k, !!t.ok, t.c.length, !!t.tex])}), turn, pxPerKm, toggle, sync, get gl(){ return gl; }, src};
 })();

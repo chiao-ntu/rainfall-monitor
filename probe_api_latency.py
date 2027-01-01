@@ -373,6 +373,8 @@ def ncdr_slow():
     #  套件固定版本、不執行安裝腳本
     out = _sub(['npm', 'install', '--silent', '--no-audit', '--no-fund', '--ignore-scripts', '--prefix', lib, 'puppeteer-core@24.43.1'], 180, X)
     out += _sub(['node', 'ncdr_obs.js'], 1200, X, NODE_PATH=os.path.join(lib, 'node_modules'))
+    if os.path.exists(os.path.join(HERE, 'warn_obs.js')):
+        out += _sub(['node', 'warn_obs.js'], 400, X, NODE_PATH=os.path.join(lib, 'node_modules'))      # 各鄉鎮市區淹水警戒值：全部取得後半年才重查一次
     return out + (_sub([sys.executable, 'ncdr_obs.py', '--check'], 180) if os.path.isdir(os.path.join(HERE, 'archive', 'ncdr')) else '')
 
 
@@ -386,7 +388,10 @@ def codis_slow():
     old = os.path.join(HERE, 'archive', 'obs', 'cwa_daily.npz')      # 2026-12-25 一度採用的他人整理檔：觀測只用官方直接查詢的，移除
     if os.path.exists(old):
         os.remove(old)
-    return _sub([sys.executable, 'codis_obs.py'], 1500)
+    out = _sub([sys.executable, 'codis_obs.py'], 1500)
+    if os.path.exists(os.path.join(HERE, 'case_more.py')):
+        out += _sub([sys.executable, 'case_more.py'], 1500) + _sub([sys.executable, 'cases.py'], 300)      # 經典案例：逐時雨量、土石流警戒補抓後重新彙整
+    return out
 
 
 def reforecast_slow():
@@ -403,8 +408,9 @@ def base_slow():
         out += _sub([sys.executable, 'infra_data.py'], 1800)
         out += _sub([sys.executable, 'flood_pack.py', 'tag'], 300)          # 收容所、醫療、長照等位置的淹水級別；設施資料沒有更新時直接略過
         out += _sub([sys.executable, 'bld_pack.py', 'slope'], 120)          # 3D 災害情境：各處影響範圍的警戒值
-        out += _sub([sys.executable, 'capacity.py'], 900)                   # 整備量能：哪一項先撐不住；設施、圖資沒變時只花幾秒
+        out += _sub([sys.executable, 'hazard.py'], 200)                     # 淹水、土石流、大規模崩塌各自的影響人口
         out += _sub([sys.executable, 'places.py'], 400)                      # 據點整併：同一個地方的不同身分合成一筆；來源沒變就不重做
+        out += _sub([sys.executable, 'capacity.py'], 900)                   # 整備量能：哪一項先撐不住；設施、圖資沒變時只花幾秒
         out += _sub([sys.executable, 'street_data.py'], 3000)               # 街道路網（步行、騎車、開車時間與避災路線）與有名稱的建物外框；每 60 天或圖資更新時重做
     return out
 
@@ -419,10 +425,10 @@ def orog_slow():
     return '' if _now().hour < 6 or done == _now().strftime('%Y-%m-%d') else _sub([sys.executable, 'orog.py'], 900)
 
 
-SLOW = (('歷史預報', hist_slow, 'hist_fc.py', ('archive/hist', 'archive/ens')), ('NCDR 測站日雨量', ncdr_slow, 'ncdr_obs.js', ('archive/ncdr',)),
-        ('CODiS 逐站日雨量', codis_slow, 'codis_obs.py', ('archive/obs',)), ('再預報', reforecast_slow, 'reforecast.py', ()),
+SLOW = (('歷史預報', hist_slow, 'hist_fc.py', ('archive/hist', 'archive/ens')), ('NCDR 測站日雨量', ncdr_slow, 'ncdr_obs.js', ('archive/ncdr', 'flood/warn.json', 'archive/base/warn.json')),
+        ('CODiS 逐站日雨量', codis_slow, 'codis_obs.py', ('archive/obs', 'cases.json')), ('再預報', reforecast_slow, 'reforecast.py', ()),
         ('迎風坡因子', orog_slow, 'orog.py', ('archive/verify/orog.json',)),
-        ('官方基礎資料', base_slow, 'base_data.py', ('archive/base', 'shelters.geojson', 'risk_vill.json', 'impact_geo.json', 'ask', 'facilities.json', 'road_risk.json', 'supply.json', 'road_curve.json', 'road_seg.json', 'net', 'capacity.json', 'flood/net.json', 'bld/slope.json')))
+        ('官方基礎資料', base_slow, 'base_data.py', ('archive/base', 'shelters.geojson', 'risk_vill.json', 'impact_geo.json', 'ask', 'facilities.json', 'road_risk.json', 'supply.json', 'road_curve.json', 'road_seg.json', 'net', 'capacity.json', 'hazard.json', 'flood/net.json', 'bld/slope.json')))
 
 
 def slow_jobs():
