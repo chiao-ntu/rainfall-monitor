@@ -44,7 +44,7 @@ ok(abs(H.near(E, '宜蘭縣蘇澳鎮', 24, 500) - T['宜蘭縣蘇澳鎮']['f'][6
 # ── 整備量能：三種災害分開算，合計扣掉重複 ──
 Z = CP.alerts(E)
 f, df, la, sl = CP.people(E, Z, '臺東縣金峰鄉', 0)
-ok(f == 0 and df > 300 and la > 300 and max(df, la) <= sl < df + la, f'同時在土石流與大規模崩塌範圍內的人只算一次（{df}＋{la} → {sl:.0f}）')
+ok(f[0] == 0 and df > 300 and la > 300 and max(df, la) <= sl < df + la, f'同時在土石流與大規模崩塌範圍內的人只算一次（{df}＋{la} → {sl:.0f}）')
 ok(CP.people(E, Z, '臺東縣金峰鄉', 200)[3] == 0, '雨量還沒達到警戒值，坡地不算')
 C = B.rd('capacity.json')
 ok(C == CP.build() and B.rd('ask/capacity.json') == C, 'capacity.json 是最新的')

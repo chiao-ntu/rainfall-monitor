@@ -5,7 +5,9 @@
      · 圖示與提示框 → 仍是原本的 DOM，只是位置改用 3D 投影計算。
    建物：平地用自寫的著色器（外牆畫出水位），坡地改用跟著地形起伏的立體建物。影響範圍的判斷與顏色都來自 impact.js。
    為什麼用 3D：把淹水深度和建物放在同一個畫面，比平面圖更容易看懂會淹到哪裡（Zhu et al. 2025, Progress in Disaster Science；Macchione et al. 2019, Environ. Model. Softw. 111, 510）。
-   地形：Mapzen Terrain Tiles，海面以下一律當成 0，不然雷達和雲圖會貼到海底去。
+   地形：內政部 20 公尺數值地形模型（dtm.bin），臺灣以外用 Terrain Tiles；海面以下一律當成 0，不然雷達和雲圖會貼到海底去。
+   高度：地形、建物、淹水深度都是一比一（公尺對公尺），不誇大；按「高度放大 2 倍」時三樣一起放大。
+   淹水：平地的水面由顯示卡直接算；坡地與縮小時，把「下到第幾級雨量才淹」當成高度圖交給地圖上色，拉雨量只換顏色，不重畫圖磚。
    效能：畫面卡住的主因不是建物，是移動一次之後，藏在底下的 2D 地圖把全部界線重算一遍，而且每個頂點都用 3D 地形投影去算（實測主執行緒停 3.8–4.6 秒）。所以
      · 3D 開著時，2D 的向量、圖磚一律不重算（quiet），回到 2D 才整張重來。
      · 畫面座標與地理位置的換算自己算（flat），不向顯示卡回讀；需要地形高度時直接查 DEM。
@@ -29,23 +31,25 @@ const rest = ()=>{ clearTimeout(Q.idle); if(Q.lv) Q.idle = setTimeout(()=>V.on &
 
 // ── 地形、換色與自訂圖磚的通道 ─────────────────────
 const canvas = (w, h)=>{ const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-async function pixels(url, sig, f){ const r = await fetch(url, {signal:sig}); if(!r.ok) throw new Error(`HTTP ${r.status}`); const im = await createImageBitmap(await r.blob(), {premultiplyAlpha:'none', colorSpaceConversion:'none'}), c = canvas(im.width, im.height), g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height); f(d.data); return {data:d}; }
-const DEMU = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/', demc = new Map();
+async function pixels(url, sig, f){ let q = url; if(typeof url === 'string'){ const r = await fetch(url, {signal:sig}); if(!r.ok) throw new Error(`HTTP ${r.status}`); q = await r.blob(); } const im = await createImageBitmap(q, {premultiplyAlpha:'none', colorSpaceConversion:'none'}), c = canvas(im.width, im.height), g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height); f(d.data); return {data:d}; }
+const demc = new Map();
 function protocols(){
-  maplibregl.addProtocol('dem', q=>{ const k = q.url.slice(6); let p = demc.get(k); if(!p){ p = pixels(DEMU + k, undefined, d=>{ for(let i = 0; i < d.length; i += 4) if(d[i] < 128){ d[i] = 128; d[i + 1] = d[i + 2] = 0; } }); demc.set(k, p); p.catch(()=>demc.delete(k)); if(demc.size > 220) demc.delete(demc.keys().next().value); } return p.then(async r=>({data:await createImageBitmap(r.data)})); });      // 地形和陰影用同一塊，只下載、解碼一次；每次給一份新的，因為用過的會被地圖收走
+  maplibregl.addProtocol('dem', q=>{ const k = q.url.slice(6); let p = demc.get(k); if(!p){ p = DTM.get(...k.replace('.png', '').split('/')).then(b=>pixels(b, undefined, d=>{ for(let i = 0; i < d.length; i += 4) if(d[i] < 128){ d[i] = 128; d[i + 1] = d[i + 2] = 0; } })); demc.set(k, p); p.catch(()=>demc.delete(k)); if(demc.size > 220) demc.delete(demc.keys().next().value); } return p.then(async r=>({data:await createImageBitmap(r.data)})); });      // 地形和陰影用同一塊，只下載、解碼一次；每次給一份新的，因為用過的會被地圖收走
+  //  淹水門檻（rain-core.js 的代碼）當成高度（Terrarium 編碼，1 公尺＝1 級），不會淹的給 60。代碼最多 26
+  maplibregl.addProtocol('fl3', async q=>{ const [h, k, z, x, y] = q.url.slice(6).split('/').map(Number), A = await FR.tile(h, z, x, y), n = FR.N1, D = new Uint8ClampedArray(n * 4); for(let i = 0; i < n; i++){ const v = A ? A[k * n + i] : 255; D[i * 4] = 128; D[i * 4 + 1] = v > 59 ? 60 : v; D[i * 4 + 3] = 255; } return {data:await createImageBitmap(new ImageData(D, 256, 256), {premultiplyAlpha:'none', colorSpaceConversion:'none'})}; });
   maplibregl.addProtocol('brown', (q, a)=>pixels('https://' + q.url.slice(8), a.signal, d=>{ for(let i = 0; i < d.length; i += 4){ const v = d[i + 3] * Math.max(0, Math.min(1, (1.4 * d[i] - .7 * d[i + 1] - .7 * d[i + 2]) / 255)); d[i] = 138; d[i + 1] = 89; d[i + 2] = 43; d[i + 3] = v; } }).then(async r=>({data:await createImageBitmap(r.data)})));      // 與 2D 的 hazBrown 濾鏡相同
   maplibregl.addProtocol('leaf', q=>new Promise((ok, no)=>{ const [id, z, x, y] = q.url.slice(7).split('/').map(Number), l = map._layers[id]; if(!l) return no(new Error('圖層已關閉')); const fin = (e, el)=>e ? no(e) : createImageBitmap(el).then(d=>ok({data:d}), no), el = l.createTile({x, y, z}, fin); if(l.createTile.length < 2) fin(null, el); }));
 }
 //  這附近是平地還是坡地：第 10 層地形圖磚（約 140 公尺一格）取 1.5 公里內的高低差
 const dem = new Map(); async function hilly(c){
   const n = 2 ** 10, X = lng2x(c.lng) * n, Y = lat2y(c.lat) * n, k = `10/${Math.floor(X)}/${Math.floor(Y)}`; let d = dem.get(k);
-  if(!d){ d = (async()=>{ const r = await fetch(`${DEMU}${k}.png`); if(!r.ok) throw new Error(`HTTP ${r.status}`); const im = await createImageBitmap(await r.blob(), {premultiplyAlpha:'none', colorSpaceConversion:'none'}), c = canvas(256, 256), g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(im, 0, 0); return g.getImageData(0, 0, 256, 256).data; })(); dem.set(k, d); d.catch(()=>dem.delete(k)); }
+  if(!d){ d = (async()=>{ const im = await createImageBitmap(await DTM.get(...k.split('/')), {premultiplyAlpha:'none', colorSpaceConversion:'none'}), c = canvas(256, 256), g = c.getContext('2d', {willReadFrequently:true}); g.drawImage(im, 0, 0); return g.getImageData(0, 0, 256, 256).data; })(); dem.set(k, d); d.catch(()=>dem.delete(k)); }
   try{ d = await d; }catch(e){ return false; } const x = (X % 1) * 256, y = (Y % 1) * 256; let a = 1e9, b = -1e9; for(let j = -10; j <= 10; j += 2) for(let i = -10; i <= 10; i += 2){ if(i * i + j * j > 104) continue; const u = Math.min(255, Math.max(0, Math.round(x + i))), v = Math.min(255, Math.max(0, Math.round(y + j))), q = (v * 256 + u) * 4, h = Math.max(0, d[q] * 256 + d[q + 1] + d[q + 2] / 256 - 32768); if(h < a) a = h; if(h > b) b = h; } return b - a > 70; }
 
 // ── 建立 ─────────────────────────────────
 const wmts = l=>[`https://wmts.nlsc.gov.tw/wmts/${l}/default/GoogleMapsCompatible/{z}/{y}/{x}`], NLSC = '內政部國土測繪中心';
 function make(){
-  div = document.createElement('div'); div.id = 'gl3d'; map.getContainer().prepend(div); protocols(); const D = {type:'raster-dem', tiles:['dem://{z}/{x}/{y}.png'], encoding:'terrarium', tileSize:256, maxzoom:14, attribution:'地形：Mapzen Terrain Tiles'}, c = map.getCenter();
+  div = document.createElement('div'); div.id = 'gl3d'; map.getContainer().prepend(div); protocols(); const D = {type:'raster-dem', tiles:['dem://{z}/{x}/{y}.png'], encoding:'terrarium', tileSize:256, maxzoom:DTM.max, attribution:'地形：' + DTM.src}, c = map.getCenter();
   gl = new maplibregl.Map({container:div, center:[c.lng, c.lat], zoom:map.getZoom() - 1, pitch:0, bearing:0, minZoom:3, maxZoom:18.6, maxPitch:78, attributionControl:false, fadeDuration:0, maxTileCacheZoomLevels:2, pixelRatio:BASE, canvasContextAttributes:{antialias:(devicePixelRatio || 1) < 1.5, powerPreference:'high-performance', preserveDrawingBuffer:false},
     style:{version:8, sources:{emap:{type:'raster', tiles:wmts('EMAP'), tileSize:256, maxzoom:19, attribution:NLSC}, photo:{type:'raster', tiles:wmts('PHOTO2'), tileSize:256, maxzoom:19, attribution:NLSC}, dem:D, shade:{...D}},
       sky:{'sky-color':'#0a2138', 'horizon-color':'#4d8fb5', 'fog-color':'#13293d', 'sky-horizon-blend':.7, 'horizon-fog-blend':.6, 'fog-ground-blend':.75},
@@ -125,12 +129,19 @@ function sync(){
     else if(l instanceof L.GridLayer || l instanceof L.ImageOverlay){ if(n === 'terrainPane' || n === 'terrainTopPane' || n === 'seaPane') continue; img.push([l, n, +id]); } }
   for(const n in G){ if(n === 'seaPane') continue; const Lr = G[n]; for(const l of Lr) if(!R.has(l._renderer)) R.set(l._renderer, drawn(l._renderer)); const ord = l=>R.get(l._renderer).get(l) || 0; Lr.sort((a, b)=>ord(a) - ord(b)); vector('V' + n, Lr, po(n)); const z = pz(n), hi = z >= 600; want.push(...[['f', .3], ['l', .4], ['d', .5]].map(([k, u])=>[z + u, `V${n}:${k}`]), [hi ? 1e4 + z : z + .6, `V${n}:c`]); }
   for(const n in src) if(src[n].v && !G[n.slice(1)]) drop(n);
-  const keep = new Set(); for(const [l, n, id] of img){ const op = (l.options.opacity == null ? 1 : +l.options.opacity) * po(n) * (window.Rain && l === Rain.lay && wave() ? .001 : 1), k = 'R' + id; if(!op) continue; keep.add(k); raster(k, l, op); want.push([pz(n) + .1 + (l.options.zIndex || 0) / 1e5, k]); }
+  const keep = new Set(); for(const [l, n, id] of img){ const op = (l.options.opacity == null ? 1 : +l.options.opacity) * po(n) * (window.Rain && l === Rain.lay && wave() ? .001 : 1), k = 'R' + id; if(!op) continue; if(window.Rain && l === Rain.lay && !Rain.per()){ if(wave()) continue; flood3((l.options.opacity == null ? 1 : +l.options.opacity) * po(n)).forEach((f, i)=>{ keep.add(f); want.push([pz(n) + .1 + i / 100, f]); }); continue; } keep.add(k); raster(k, l, op); want.push([pz(n) + .1 + (l.options.zIndex || 0) / 1e5, k]); }
   for(const n in src) if(!src[n].v && !keep.has(n)) drop(n);
   if(V.more) want.push(...V.more);      // scene.js 畫的道路與路名
   want.push([document.body.classList.contains('st-vap') ? 398.6 : 397, 'hill']);      // 地形陰影疊在鄉鎮著色之上，和 2D 的 terrainTopPane 同一個位置；看水氣時移到水氣上面，山才看得出來
   want.sort((a, b)=>a[0] - b[0]); const w = want.map(v=>v[1]).filter(k=>gl.getLayer(k)); if(w.join() !== have.join()){ have = w; for(const k of w) gl.moveLayer(k, (want.find(v=>v[1] === k) || [0])[0] >= 1e4 ? undefined : 'top'); }
 }
+//  自訂雨量的淹水圖：五種深度各一層，顏色只取決於「這一級淹不淹」
+function flood3(op){
+  const [h, mm] = Rain.sim(), l = FR.lvl(h, mm), N = [0, 1, 2, 3, 4].map(k=>`F${h}_${k}`), P = FLOOD_PAL.map(p=>p[1]), C = k=>['interpolate', ['linear'], ['elevation'], l + .44, l ? P[k] : 'rgba(0,0,0,0)', l + .56, 'rgba(0,0,0,0)'];
+  N.forEach((n, k)=>{ if(!src[n]){ gl.addSource(n, {type:'raster-dem', tiles:[`fl3://${h}/${k}/{z}/{x}/{y}`], encoding:'terrarium', tileSize:256, minzoom:7, maxzoom:13}); gl.addLayer({id:n, type:'color-relief', source:n, paint:{'color-relief-color':C(k), 'color-relief-opacity':['interpolate', ['linear'], ['zoom'], 12, op * .92, 14, op * .7]}}, 'top'); src[n] = {L:[n], l}; have = []; } else if(src[n].l !== l){ src[n].l = l; gl.setPaintProperty(n, 'color-relief-color', C(k)); } }); return N;
+}
+//  雨量改變（拉動中也會叫）：水面由顯示卡算；鋪在地形上的只換顏色
+let _rt = 0; function rain(){ if(!V.on || !ready()) return; gl.triggerRepaint(); if(wave()) return; if(Rain.per() || !Object.keys(src).some(n=>n[0] === 'F')){ clearTimeout(_rt); _rt = setTimeout(sync, 140); return; } const h = Rain.sim()[0]; if(!src[`F${h}_0`]) return sync(); flood3(1); }
 //  圖片類的來源移除時，函式庫不會釋放它的貼圖（雨量圖每換一次時段就是 11 MB），自己釋放
 function drop(n){ const s = src[n], q = gl.getSource(n), t = q && q.texture; s.L.forEach(k=>gl.getLayer(k) && gl.removeLayer(k)); if(q) gl.removeSource(n); if(t && t.destroy) t.destroy(); delete src[n]; have = []; }
 function vector(n, Lr, op){
@@ -203,7 +214,9 @@ void main(){ float vD = (dot(textureLod(uT, vP, 0.), uW) + dot(textureLod(uU, vP
 const mul = (m, x, y, s)=>{ const r = new Float32Array(16); for(let i = 0; i < 4; i++){ r[i] = m[i] * s; r[4 + i] = m[4 + i] * s; r[8 + i] = m[8 + i]; r[12 + i] = m[i] * x + m[4 + i] * y + m[12 + i]; } return r; };      // 以圖磚左上角為原點，避免單精度抖動
 //  → 八種雨量的權重。影響建物開著時看它的雨量；沒開時跟著地圖上的雨量情境（依預報時用畫面中心那個鄉鎮市區的雨量）
 const wave = ()=>V.flat && gl.getZoom() >= 13.6 && !!window.Rain && !!_haz.flood;
-const wet = ()=>{ if(IS.on) return IS.haz === 'flood' ? FR.weight(IS.h, IS.R) : new Float32Array(8); if(!window.Rain || !_haz.flood) return new Float32Array(8); if(Rain.custom()){ const c = Rain.cur(); return FR.weight(c.h, c.mm); } const c = gl.getCenter(), t = _townAtLatLng(c.lat, c.lng); return FR.weight(24, t ? Rain.eq24(t.county + t.township) : 0); };
+//  smooth＝畫水面時用：雨量改變後水位漸漸升降，不是直接跳過去
+let _wm = null; const ease = (h, mm, go)=>{ if(!go) return FR.weight(h, mm); if(!_wm || _wm[0] !== h || CALM) _wm = [h, mm]; else if(_wm[1] !== mm){ const d = mm - _wm[1]; _wm[1] = Math.abs(d) < 3 ? mm : _wm[1] + d * .2; gl.triggerRepaint(); } return FR.weight(h, _wm[1]); };
+const wet = go=>{ if(IS.on) return IS.haz === 'flood' ? ease(IS.h, IS.R, go) : new Float32Array(8); if(!window.Rain || !_haz.flood) return new Float32Array(8); if(Rain.custom()){ const c = Rain.flood(); return ease(c.h, c.mm, go); } const c = gl.getCenter(), t = _townAtLatLng(c.lat, c.lng); return ease(24, t ? Rain.eq24(t.county + t.township) : 0, go); };
 const city = {id:'city', type:'custom', renderingMode:'3d',
   onAdd(m, g){
     this.gl = g; const sh = (t, s)=>{ const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); if(!g.getShaderParameter(x, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(x)); return x; };
@@ -217,7 +230,7 @@ const city = {id:'city', type:'custom', renderingMode:'3d',
     for(const r of T.c) if(!r.vao && r.M){ r.vao = g.createVertexArray(); g.bindVertexArray(r.vao); r.vb = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, r.vb); g.bufferData(g.ARRAY_BUFFER, r.M.vtx, g.STATIC_DRAW); [[2, g.SHORT, 0], [2, g.UNSIGNED_SHORT, 4], [4, g.UNSIGNED_BYTE, 8], [4, g.UNSIGNED_BYTE, 12], [2, g.BYTE, 16], [2, g.UNSIGNED_BYTE, 18]].forEach(([n, t, o], i)=>{ g.enableVertexAttribArray(i); g.vertexAttribPointer(i, n, t, false, 20, o); }); r.ib = g.createBuffer(); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, r.ib); g.bufferData(g.ELEMENT_ARRAY_BUFFER, r.M.idx, g.STATIC_DRAW); r.n = r.M.idx.length; r.cut = r.M.cut; r.M = null; g.bindVertexArray(null); }
     if(T.w && !T.tex){ T.tex = T.w.map(w=>{ const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, 128, 128, 0, g.RGBA, g.UNSIGNED_BYTE, w); for(const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v); return t; }); T.w = null; } },
   free(T){ const g = this.gl; if(!g) return; for(const r of T.c) if(r.vao){ g.deleteVertexArray(r.vao); g.deleteBuffer(r.vb); g.deleteBuffer(r.ib); } if(T.tex) T.tex.forEach(t=>g.deleteTexture(t)); },
-  render(g, a){ if(!V.flat || gl.getZoom() < 13) return; const m = a.defaultProjectionData.mainMatrix, w = wet(), c = gl.getCenter(), k = maplibregl.MercatorCoordinate.fromLngLat(c, 1).z * V.ex, px = 156543 * Math.cos(c.lat * Math.PI / 180) / 2 ** (gl.getZoom() + 1), T0 = this.see(px); for(const [T] of T0) this.up(T); let tri = 0;
+  render(g, a){ if(!V.flat || gl.getZoom() < 13) return; const m = a.defaultProjectionData.mainMatrix, w = wet(true), c = gl.getCenter(), k = maplibregl.MercatorCoordinate.fromLngLat(c, 1).z * V.ex, px = 156543 * Math.cos(c.lat * Math.PI / 180) / 2 ** (gl.getZoom() + 1), T0 = this.see(px); for(const [T] of T0) this.up(T); let tri = 0;
     g.enable(g.DEPTH_TEST); g.depthFunc(g.LEQUAL); g.depthMask(true); g.disable(g.BLEND); g.disable(g.CULL_FACE); g.useProgram(this.B.p); g.uniform1f(this.B.u.uK, k); g.uniform4fv(this.B.u.uW, w.subarray(0, 4)); g.uniform4fv(this.B.u.uX, w.subarray(4)); g.uniform1f(this.B.u.uPx, px);
     for(const [T, q] of T0){ g.uniformMatrix4fv(this.B.u.uM, false, mul(m, T.x / N14, T.y / N14, 1 / N14)); for(const r of T.c) if(r.vao){ const h = q * [.8, 1.2, 1.8, 2.5][Q.lv] / V.ex; let f = 0; for(const [t, i] of r.cut) if(t <= h) f = i; g.bindVertexArray(r.vao); g.drawElements(g.TRIANGLES, r.n - f, g.UNSIGNED_INT, f * 4); tri += (r.n - f) / 3; } }      // 牆在畫面上不到一個像素高的就不畫，屋頂照畫
     if(w.some(v=>v)){ g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); g.depthMask(false); g.useProgram(this.W.p); g.uniform1i(this.W.u.uT, 0); g.uniform1i(this.W.u.uU, 1); g.uniform1f(this.W.u.uK, k); g.uniform4fv(this.W.u.uW, w.subarray(0, 4)); g.uniform4fv(this.W.u.uX, w.subarray(4)); g.uniform1f(this.W.u.uS, performance.now() / 1000 % 1000); g.uniform1f(this.W.u.uPx, px);
@@ -241,7 +254,7 @@ function relief(ex){
 }
 //  平地：建物貼著平面，關掉地形；坡地與縮小時：開地形
 let _gn = 0, _tx = null, _wv = false; async function ground(){
-  const n = ++_gn, z = gl.getZoom(); let flat = false; if(z >= 13 && !(IS.on && IS.haz === 'slope')) flat = !await hilly(gl.getCenter()); if(n !== _gn || !V.on) return; const ex = flat ? 0 : (z < 8.5 ? 2.4 : z < 11 ? 1.7 : 1.15) * (V.ex > 1 ? 1.5 : 1);
+  const n = ++_gn, z = gl.getZoom(); let flat = false; if(z >= 13 && !(IS.on && IS.haz === 'slope')) flat = !await hilly(gl.getCenter()); if(n !== _gn || !V.on) return; const ex = flat ? 0 : V.ex;
   if(V.flat !== flat){ V.flat = flat; _hc = null; near(); hills(); } if(ex !== _tx){ _tx = ex; relief(ex); } const wv = wave(); if(wv !== _wv){ _wv = wv; sync(); } if(gl.getLayer('sb')) gl.setLayoutProperty('sb', 'visibility', flat ? 'none' : 'visible');
 }
 const DASH = Array.from({length:14}, (_, i)=>{ const p = i / 14 * 7; return p < 3 ? [p, 4, 3 - p, 0] : [0, p - 3, 3, 7 - p]; });      // 讓虛線沿溪流往下游走
@@ -258,7 +271,7 @@ I.on(w=>{ if(!V.on) return; hour(); if(w === 'dur') return level(); if(w === 'ha
 // ── 控制鈕 ─────────────────────────────────
 const IC = {spin:'<path d="M20 12a8 8 0 1 1-2.500-5.800"/><path d="M20 3v4.500h-4.500"/>', x2:'<path d="M5 20V10h5v10M14 20V4h5v16M3 20h18"/>', base:'<path d="M4 6h16v12H4z"/><path d="m4 15 4-4 4 4 3-3 5 5"/>', north:'<path d="m12 3 4.500 16-4.500-3-4.500 3z"/>'};
 function ctl(){
-  if($('v3-ctl')) return; const e = document.createElement('div'); e.id = 'v3-ctl'; e.className = 'pn'; e.innerHTML = [['north', '回到正北俯視'], ['spin', '環繞'], ['x2', '高度加大'], ['base', '空拍底圖']].map(([k, t])=>`<button data-c="${k}" title="${t}" aria-label="${t}"${k === 'north' ? '' : ' aria-pressed="false"'}><svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg></button>`).join(''); map.getContainer().appendChild(e); L.DomEvent.disableClickPropagation(e);
+  if($('v3-ctl')) return; const e = document.createElement('div'); e.id = 'v3-ctl'; e.className = 'pn'; e.innerHTML = [['north', '回到正北俯視'], ['spin', '環繞'], ['x2', '高度放大 2 倍'], ['base', '空拍底圖']].map(([k, t])=>`<button data-c="${k}" title="${t}" aria-label="${t}"${k === 'north' ? '' : ' aria-pressed="false"'}><svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg></button>`).join(''); map.getContainer().appendChild(e); L.DomEvent.disableClickPropagation(e);
   e.onclick = q=>{ const b = q.target.closest('[data-c]'), k = b && b.dataset.c; if(!k) return; if(k === 'north') return gl.easeTo({bearing:0, pitch:gl.getPitch() < 20 ? 58 : 0, duration:CALM ? 0 : 700}); let v; if(k === 'spin'){ v = V.spin = !V.spin; v ? round() : gl.stop(); } if(k === 'x2'){ v = V.ex === 1; V.ex = v ? 2 : 1; if(gl.getLayer('nb')) gl.setPaintProperty('nb', 'fill-extrusion-height', ['*', ['get', 'h'], V.ex]); gl.setPaintProperty('sb', 'fill-extrusion-height', ['*', ['get', 'h'], V.ex]); _tx = null; ground(); gl.triggerRepaint(); } if(k === 'base'){ v = V.photo = !V.photo; gl.setLayoutProperty('photo', 'visibility', v ? 'visible' : 'none'); gl.setLayoutProperty('emap', 'visibility', v ? 'none' : 'visible'); } b.setAttribute('aria-pressed', v); };
 }
 
@@ -267,13 +280,13 @@ async function toggle(v){
   v = v == null ? !V.on : v; if(v === V.on || V.busy) return V.on; V.busy = true;
   try{
     if(v){
-      await I.base(); if(!gl){ quiet(); await make(); gl.addLayer(city, 'top'); if(window.Models) gl.addLayer(Models.layer, 'top'); gl.addSource('sb', {type:'geojson', data:{type:'FeatureCollection', features:[]}}); gl.addLayer({id:'sb', type:'fill-extrusion', source:'sb', minzoom:12.5, paint:{'fill-extrusion-color':'#e9edf1', 'fill-extrusion-height':['*', ['get', 'h'], V.ex], 'fill-extrusion-base':['*', ['get', 'b'], V.ex], 'fill-extrusion-opacity':1}}); gl.moveLayer('top', 'city');
+      await Promise.all([I.base(), DTM.ready]); if(!gl){ quiet(); await make(); gl.addLayer(city, 'top'); if(window.Models) gl.addLayer(Models.layer, 'top'); gl.addSource('sb', {type:'geojson', data:{type:'FeatureCollection', features:[]}}); gl.addLayer({id:'sb', type:'fill-extrusion', source:'sb', minzoom:12.5, paint:{'fill-extrusion-color':'#e9edf1', 'fill-extrusion-height':['*', ['get', 'h'], V.ex], 'fill-extrusion-base':['*', ['get', 'b'], V.ex], 'fill-extrusion-opacity':1}}); gl.moveLayer('top', 'city');
         gl.addSource('land', {type:'geojson', data:{type:'FeatureCollection', features:Object.values(IS.P).map(b=>({type:'Feature', properties:{}, geometry:{type:'MultiPolygon', coordinates:b[4].filter(r=>r.length > 3).map(r=>[[...r, r[0]]])}}))}}); gl.addLayer({id:'land', type:'fill', source:'land', maxzoom:13, paint:{'fill-color':'#41596b', 'fill-antialias':false, 'fill-opacity':['interpolate', ['linear'], ['zoom'], 11, 1, 13, 0]}}, 'emap'); }
       const c = P.getCenter.call(map), z = map.getZoom(); V.on = true; document.body.classList.add('is3d'); div.style.display = ''; gl.resize(); gl.jumpTo({center:[c.lng, c.lat], zoom:z - 1, pitch:0, bearing:0}); patch(true); if(window.Flow) Flow.redo(); ctl(); $('v3-ctl').style.display = ''; sync(); flowOn(); place(); poll = setInterval(()=>{ if(!document.hidden && !gl._dead) sync(); }, 260); level(); await ground(); near(); if(window.Places) Places.houses(); requestAnimationFrame(frame);
       const b = z < 13 ? {pitch:52, bearing:-14, zoom:z - 1 + (z < 9 ? .3 : 0), offset:[0, z < 9 && !SMALL ? 24 - (parseFloat(getComputedStyle(document.body).getPropertyValue('--D')) || 0) / 2 : 0]} : {pitch:60, bearing:-24}; CALM ? gl.jumpTo(b) : gl.easeTo({...b, duration:1500});
     }else{
       V.spin = false; gl.stop(); const e = document.querySelector('[data-c=spin]'); if(e) e.setAttribute('aria-pressed', false); if(!CALM) await new Promise(ok=>{ gl.once('moveend', ok); gl.easeTo({pitch:0, bearing:0, duration:600}); setTimeout(ok, 900); });
-      const c = gl.getCenter(), z = Math.round(Z()); V.on = false; clearInterval(poll); patch(false); document.body.classList.remove('is3d'); div.style.display = 'none'; $('v3-ctl').style.display = 'none'; document.querySelectorAll('.v3-off').forEach(q=>q.classList.remove('v3-off')); for(const k in map._layers) delete map._layers[k]._v3; for(const k in map._layers) delete map._layers[k]._v3p; P.setView.call(map, [c.lat, c.lng], z, {reset:true, animate:false}); for(const k in map._layers){ const l = map._layers[k]; if(l instanceof L.Renderer) l._reset(); } if(window.Flow) Flow.redo(); try{ _forceFullRedraw(); }catch(q){}
+      const c = gl.getCenter(), z = Math.round(Z()); V.on = false; clearInterval(poll); patch(false); document.body.classList.remove('is3d'); div.style.display = 'none'; $('v3-ctl').style.display = 'none'; document.querySelectorAll('.v3-off').forEach(q=>q.classList.remove('v3-off')); for(const k in map._layers) delete map._layers[k]._v3; for(const k in map._layers) delete map._layers[k]._v3p; P.setView.call(map, [c.lat, c.lng], z, {reset:true, animate:false}); for(const k in map._layers){ const l = map._layers[k]; if(l instanceof L.Renderer) l._reset(); } if(window.Flow) Flow.redo(); try{ _forceFullRedraw(); }catch(q){} if(window.Rain && Rain.lay && Rain.lay._old) Rain.lay.repaint();
     }
   }finally{ V.busy = false; }
   if(window.Scene) Scene.view(V.on);
@@ -286,5 +299,5 @@ const round = ()=>{ if(!V.spin) return; clearTimeout(V.rt); V.rt = setTimeout(()
 const turn = (u, v)=>{ const b = gl.getBearing() * Math.PI / 180, c = Math.cos(gl.getPitch() * Math.PI / 180); return [u * Math.cos(b) + v * Math.sin(b), (v * Math.cos(b) - u * Math.sin(b)) * c]; }, pxPerKm = ()=>1000 / (156543 * Math.cos(gl.getCenter().lat * Math.PI / 180) / 2 ** (gl.getZoom() + 1));
 //  現在水面用的雨量（models.js 用來把泡在水裡的部分染色）
 const water = ()=>IS.on ? IS.haz === 'flood' ? [IS.h, IS.R] : null : window.Rain && Rain.custom() ? Rain.sim() : null;
-window.View3D = {V, high, water, named, flat, pace, Q, dbg:()=>({order, busy, t:[...tiles].map(([k, t])=>[k, !!t.ok, t.c.length, !!t.tex])}), turn, pxPerKm, toggle, sync, get gl(){ return gl; }, src};
+window.View3D = {V, high, water, named, flat, pace, Q, dbg:()=>({order, busy, t:[...tiles].map(([k, t])=>[k, !!t.ok, t.c.length, !!t.tex])}), turn, pxPerKm, toggle, sync, rain, wave, get gl(){ return gl; }, src};
 })();

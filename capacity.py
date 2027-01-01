@@ -7,10 +7,10 @@
   · 一項不足不能靠別項補（水不夠，便當再多也沒用）。英國 NEWS2 病況評分也是單一項目達到最高分就要處理；加總等於假設各項可以互相替代（JRC/OECD 2008）。
   · 每項各有自己的門檻，取法地球限度（Steffen 等 2015, Science 347, 1259855）；門檻不自己訂，用已經有的標準。
 級別：0 達到標準、1 有條件（要確認）、2 低於標準、9 沒有資料（沒有資料不等於沒問題，一定要標出來）。
-  1. 避難收容量能：能用的室內收容所（適用水災或土石流、不淹水、不在土石流或大規模崩塌影響範圍）收得下多少人
-     需求＝撤離人數 × 會去收容所的比例。比例用 NCDR 2019（衛福部 2011–2018 年 37 場事件）：土石流三到五成、水災六到七成；高低兩端都算
-     撤離人數＝淹水、土石流、大規模崩塌三種影響人口分開算（hazard.py），合計時扣掉同時在兩種影響範圍內的人；
-     土石流與大規模崩塌只算雨量達到那裡警戒值的。who 是三種各自的人數
+  1. 避難收容量能：坡地災害（土石流、大規模崩塌）時，能用的室內收容所（適用土石流、不淹水、不在影響範圍）收得下多少人
+     需求＝影響範圍內的人（雨量達到那裡警戒值的才算，扣掉同時在兩種範圍內的）× 會去收容所的比例；比例用 NCDR 2019（衛福部 2011–2018 年 37 場事件）：土石流三到五成，高低兩端都算
+     水災不算收容需求：多半往樓上避就好（經濟部水災危險潛勢地區疏散撤離標準作業程序 113.05.27，安全避難處所包含同棟較高樓層），有需要的另外處理；
+     who 只記影響人數：[淹水 0.3 公尺以上, 土石流, 大規模崩塌, 淹水 1 公尺以上, 其中住平房的]
      收得下高端 → 0；連低端都收不下 → 2；中間 → 1；收容所沒寫適用災害、算進去就夠的 → 9（資料不全，不能說不足）
   2. 脆弱族群後送：會淹水或在影響範圍內的護理、長照、身障機構，以及有病患的易成孤島地區，有沒有安全的路到醫院
      安全＝不經過影響範圍，也不經過淹水 0.3 公尺以上的路（Pregnolato 等 2017）；有路 → 1（要提早安排），沒有路 → 2（雨下大之前就要走）
@@ -34,7 +34,7 @@ import hazard as HZ
 VER = 6                                                            # 算法或格式有改時換號，路線會自動重算
 RAIN = (200, 350, 500, 650, 800, 1000, 1200, 1500, 2000)       # 24 小時雨量（毫米）；650 以內是水利署的模擬，以上是 flood_rain.py 依地形推估
 IND = ('shelter', 'care', 'stock', 'road', 'life')
-DEB, FLD = (.3, .5), (.6, .7)                                      # 撤離後會去收容所的比例（土石流、水災）
+DEB = (.3, .5)                                                     # 坡地災害影響範圍內的人會去收容所的比例；水災不推估
 DAY0 = 10                                                          # 衛福部：離島與易成孤島地區
 DAYS = {'嘉義縣': (14, '嘉義縣地區災害防救計畫（115 年版）'), '宜蘭縣': (15, '宜蘭縣防災實務，公開文件待補')}      # 比衛福部嚴的才列；南投、高雄、臺中都是 10 日
 MEAL, WATER, OLD = 3, 7.5, 731                                     # 每人每天 3 人份（餐）、7.5 公升；物資資料超過 731 天不採用
@@ -54,14 +54,13 @@ def alerts(E):
 
 
 def people(E, Z, t, mm):
-    """24 小時下 mm 毫米時的影響人數 → (淹水, 土石流, 大規模崩塌, 坡地災害扣掉重複後的人數)；mm＝0：有效累積雨量已經達到警戒值、還沒有淹水"""
-    f = HZ.near(E, t, 24, mm) if mm else 0
+    """24 小時下 mm 毫米時的影響人數 → ((淹 0.3 公尺以上, 1 公尺以上, 其中住平房的), 土石流, 大規模崩塌, 坡地災害扣掉重複後的人數)；mm＝0：有效累積雨量已經達到警戒值、還沒有淹水"""
+    f1, h = (HZ.near(E, t, 24, mm, k) if mm else 0 for k in 'fh')
+    f = (max(f1, HZ.near(E, t, 24, mm, 'g')) if mm else 0, f1, h)      # 建物資料不完整的地方只有 1 公尺以上的推估
     df, la = (sum(n for n, a in L if not mm or a <= mm) for L in Z[t])
     x = (E['t'][t].get('x') or [0, 0, 0])
-    i = max((j for j, v in enumerate(E['step']['24']) if v <= mm), default=-1)
-    at = lambda v: v[i] if v and i >= 0 else 0
     la2 = la - min(df, la * x[2])                                  # 同時在土石流範圍內的
-    return f, df, la, max(0, df * (1 - at(x[0])) + la2 * (1 - at(x[1])))
+    return f, df, la, df + la2      # 同時會淹水的人一樣要收容，不扣掉
 
 
 def days(tw):
@@ -235,15 +234,15 @@ def build(net=None):
     Z = alerts(E)
     wt, Q, out = served(F.get('water') or [], names), stock(), {}
     for t in names:
-        H = [x for x in sh.get(t, ()) if x.get('ind') == '是' and x.get('cap') and not x.get('dz') and set(x.get('haz') or ()) & {'水災', '土石流'}]
+        H = [x for x in sh.get(t, ()) if x.get('ind') == '是' and x.get('cap') and not x.get('dz') and '土石流' in (x.get('haz') or ())]
         unk = sum(x.get('cap') or 0 for x in sh.get(t, ()) if x.get('ind') != '否' and (x.get('dz') or not x.get('haz') and not x.get('z')))      # 位置待確認的，淹不淹水說不準，和沒寫適用災害的一樣算在「要確認」
         L, e = iso.get(t, []), {'s': []}
         ip, no = sum(x['pop'] or 0 for x in L), sum(x['pop'] or 0 for x in L if x.get('out') != 0)
         need, cap, U, who = [], [], [], []
         for i in range(len(RAIN) + 1):
             w, df, la, sl = people(E, Z, t, RAIN[i - 1] if i else 0)
-            who.append([round(w), round(df), round(la)])
-            lo, hi = DEB[0] * sl + FLD[0] * w, DEB[1] * sl + FLD[1] * w
+            who.append([round(w[0]), round(df), round(la), round(w[1]), round(w[2])])
+            lo, hi = DEB[0] * sl, DEB[1] * sl
             c = sum(x['cap'] for x in H if not lv(x, i))
             need.append([round(lo), round(hi)])
             cap.append(c)
@@ -256,8 +255,10 @@ def build(net=None):
             f = [x for x in wt.get(t, []) + pw.get(t, []) if lv(x, i)]
             U.append(sorted({x['n'] for x in f}))
             e['s'].append([a, g, 9, 2 if no else 1 if L else 0, 1 if f else 0 if wt.get(t) or pw.get(t) else 9])
+        if max(max(x[:3]) for x in who):
+            e['who'] = who
         if max(h for _, h in need):
-            e['need'], e['cap'], e['who'] = need, cap, who
+            e['need'], e['cap'] = need, cap
         X = [[x[1], x[3], [int(x[3] == 'iso' or lv(x[4], i)) for i in range(len(RAIN) + 1)], [way(net, x, i) for i in range(len(RAIN) + 1)], (net['route'].get(f'{x[0]}|{x[1]}') or [None])[0], x[4].get('sick') or 0] for x in ex.get(t, ())]
         if X:
             e['ex'] = X

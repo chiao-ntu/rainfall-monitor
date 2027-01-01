@@ -17,9 +17,9 @@ const AH = global.Ahead = {S:{d:{f:{}}}, label:()=>'未來 72 小時', html:()=>
 const mkRain = v=>{ const c = /^(\d+)h(\d+)$/.exec(v || ''), T = {t:{甲:{24:[[1], [1], [1]]}}}; return {src:()=>/^f/.test(v || '') ? 'f' : /^k/.test(v || '') ? 'k' : c ? 'c' : '', cas:()=>/^k/.test(v || ''), lab:()=>c ? `${c[1]} 小時 ${(+c[2]).toLocaleString()} 毫米` : '未來 72 小時', fc:()=>/^f/.test(v || ''), custom:()=>!!c, cur:()=>c ? {h:+c[1], mm:+c[2]} : {h:24, mm:500}, name:(h, m)=>`${h} 小時 ${m.toLocaleString()} 毫米`, kind:(h, m)=>m > FRC.OFF[h] ? '依地形推估' : '水利署模擬', TR:T, area:k=>{ const q = AH.mm(k); return q && q[24][1] >= 200 ? 2 : 0; }, site:w=>FRC.cls(FRC.codes(w, 24), FRC.lvl(24, c ? +c[2] : 500))}; };
 const mk = haz=>{ global.Rain = mkRain(haz.flood); return new Function('_haz', 'showDebris', 'showLandslide', 'showDisaster', s.match(/const HAZ_POLY = [\s\S]*?const RISK_PAL[^\n]*\n/)[0] + s.match(/const HAZ_SWCB = [^\n]*\n/)[0] + s.match(/const SL_LV = [^\n]*\n/)[0] + fn('_floodLegend') + 'const window = {}, map = {getZoom:()=>8};' + fn('_hazSwatch') + fn('_hazMenuHtml') + fn('_hazLegendHtml') + '; const _hazAny = ()=>true; return [_hazMenuHtml(), _hazLegendHtml(), HAZ_POLY, HAZ_TILE, RISK_PAL, SL_LV];')(haz, true, false, false); };
 const m = mk({on:{df:true, sens:true}, flood:'24h500', risk:''}), m2 = mk({on:{}, flood:'', risk:'a', geo:{df:{}, ws:{}}});
-['土石流警戒', '大規模崩塌警戒', '二次災害高風險區', '土石流影響範圍', '大規模崩塌影響範圍', '山崩與地滑地質敏感區', '順向坡', '預測時段', '自訂雨量', '依預報', '依預測時段'].forEach(t=>ok(m[0].includes(t), '選單缺「' + t + '」'));
+['土石流提醒', '大規模崩塌提醒', '二次災害高風險區', '土石流影響範圍', '大規模崩塌影響範圍', '山崩與地滑地質敏感區', '順向坡', '預測時段', '自訂雨量', '依預報', '依預測時段'].forEach(t=>ok(m[0].includes(t), '選單缺「' + t + '」'));
 const sec = m[0].slice(m[0].indexOf('水保署'), m[0].indexOf('坡地地質潛勢'));
-ok(['土石流警戒', '大規模崩塌警戒', '二次災害高風險區', '土石流影響範圍'].every(t=>sec.includes(t)), '警戒、二次災害與影響範圍都在「水保署」分類下');
+ok(['土石流提醒', '大規模崩塌提醒', '二次災害高風險區', '土石流影響範圍'].every(t=>sec.includes(t)), '提醒、二次災害與影響範圍都在「水保署」分類下');
 ok(['bDebris', 'bLandslide', 'bDisaster'].every(b=>new RegExp('id="' + b + '"[^>]*display:none').test(s)), '原本三顆按鈕已收進選單');
 ok(m[1].includes('土石流影響範圍') && m[1].includes('24 小時 500 毫米') && m2[1].includes('未來 72 小時'), '圖例');
 ok((m2[0].match(/（圖資建立中）/g) || []).length === 2 && (mk({on:{}, flood:'', risk:'', noGeo:true})[0].match(/（圖資建立中）/g) || []).length === 4, '沒有圖資的項目要在選單上直接寫明，不讓人勾了沒反應');
@@ -65,7 +65,7 @@ ok(m[4].every((c, i)=>!i || lum(c) < lum(m[4][i - 1]) - 15), '風險色階由淺
   ok(new Set(a.K.map(x=>a.IT[x][1])).size === 5 && new Set(a.K.map(x=>a.IT[x][2])).size === 5 && !a.K.some(x=>/^#(0|1|2)[0-9a-f](7|8|9|a|b)[0-9a-f]4/.test(a.IT[x][1])), '五項各有自己的顏色與圖示，不用綠色');
   ok(a.bd('life', 2).includes('fill="#2b7fd9" stroke="#fff"') && a.bd('life', 1).includes('fill="#fff" stroke="#2b7fd9"') && a.bd('life', 9).includes('>?</text>') && !a.bd('life', 0).includes('#2b7fd9'), '實心低於標準、空心要確認、問號沒有資料、達標灰色');
   ok(/撐不到 1 天（水先用完），標準是 10 天/.test(a.tx('stock', k)) && /都沒有替代道路/.test(a.tx('road', k)) && /沒有數量資料；易成孤島地區照標準要備 25,788 人份（14 天）/.test(a.tx('stock', '嘉義縣阿里山鄉')), a.tx('stock', k));
-  AH.cap = x=>x === k ? 0 : -1; const b = M(null, 'f'); ok(b.st(k)[3] === 2 && b.st('嘉義縣民雄鄉').every(x=>x === 0) && b.tx('shelter', '嘉義縣民雄鄉') === '未來 72 小時的雨量不需要撤離', '依預報：預報到不了的不標');
+  AH.cap = x=>x === k ? 0 : -1; const b = M(null, 'f'); ok(b.st(k)[3] === 2 && b.st('嘉義縣民雄鄉').every(x=>x === 0) && b.tx('shelter', '嘉義縣民雄鄉') === '未來 72 小時的雨量，這裡沒有受影響', '依預報：預報到不了的不標');
   ok(D.t && Object.keys(D.t).every(t=>a.K.every(q=>{ const x = a.tx(q, t); return x && !/undefined|NaN|null/.test(x); })), '每個鄉鎮市區每一項都有說明'); }
 // 物資用幾人份，不用日份
 { const n1 = new Function(`${s.match(/const _needTxt = [^\n]+/)[0]}; return _needTxt;`)();

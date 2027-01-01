@@ -1,0 +1,21 @@
+/* push.js、line/push.mjs：三段內容只用該用的來源、ETR2% 跨級提醒、核准名單篩選 */
+const P = require('./push.js'); let ok = 0, bad = 0; const t = (n, c, x)=>{ c ? ok++ : bad++; console.log(`  ${c ? '✓' : '✗'} ${n}${c ? '' : '　' + JSON.stringify(x)}`); };
+const now = Date.parse('2027-08-20T13:40:00+08:00'), q = (a, n = 64)=>Array.from({length:n}, (_, i)=>a[Math.floor(i / 4)] / 4), T = [
+  {county:'宜蘭縣', township:'蘇澳鎮', alert_val:400, etr2_pct:72, slope_regions:[{village:'永春里', station:'蘇澳', etr2_pct:.72, alert:400}, {village:'永樂里', station:'永樂', etr2_pct:.93, alert:400}], cwa_win:[130, 50, 5, 0], pop_3h:[10, 10, 10, 10, 90, 90, 80, 70, 60, 50, 40, 30, 20, 20, 20, 20, 20, 20, 20, 20], qpf_ecmwf:q([90, 60, 40, 12, 0, 3, 5, 8, 1, 0, 0, 0, 0, 0, 0, 0]), qpf_gfs:q([50, 30, 0, 45, 0, 0, 2, 20, 1, 0, 0, 0, 0, 0, 0, 0]), qpf_blend:q([999, 999, 777, 777, 777, 777, 777, 777, 777, 777, 0, 0, 0, 0, 0, 0])},
+  {county:'宜蘭縣', township:'羅東鎮', etr2_pct:20, cwa_win:[40, 20, 2, 0], pop_3h:[], qpf_ecmwf:q([20, 10, 5, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), qpf_gfs:[]}], W = [[8, 20], [20, 32], [32, 44], [44, 56]].map(([a, b])=>({start:new Date(Date.parse('2027-08-20T00:00:00Z') + a * 36e5).toISOString().slice(0, 19), end:new Date(Date.parse('2027-08-20T00:00:00Z') + b * 36e5).toISOString().slice(0, 19)}));
+const D = {t:T, st:{a:{n:'蘇澳', c:'宜蘭縣', t:'蘇澳鎮', r:210}, b:{n:'羅東', c:'宜蘭縣', t:'羅東鎮', r:80}}, ow:{counties:{宜蘭縣:['豪雨']}, others:{}}, df:{x:{county:'宜蘭縣', town:'蘇澳鎮', off_level:'黃色'}}, ls:{}, cw:W, tf:{宜蘭縣:{蘇澳鎮:[{start:'2027-08-20T12:00:00+08:00', end:'2027-08-20T15:00:00+08:00', t:27}]}}, wf:{}, wv:{}, base:'2027-08-20T06:00:00', at:'2027-08-20T13:23:59', rd:{mon:{'臺9線100K~101K|一級監控路段':{tw:'宜蘭縣蘇澳鎮', lv:2}}}, fl:{at:now / 6e4 - 5, ok:1900, wet:1, top:[['宜蘭縣蘇澳鎮', '中山路', 42, 1]]}};
+const M = P.build(D, '宜蘭縣蘇澳鎮', now), [n, h, m] = M.S.map(s=>s.L.join('\n')); console.log(M.text, '\n');
+t('現在：測站、特報、警戒、感測器、路段都註明機關', /蘇澳 210 毫米（中央氣象署）|蘇澳 210 毫米/.test(n) && /中央氣象署發布中：豪雨特報/.test(n) && /農村水保署發布中：土石流黃色警戒（蘇澳鎮）/.test(n) && /中山路 0\.4 公尺（水利署、縣市政府）/.test(n) && /臺9線100K~101K（警戒）/.test(n), n);
+t('ETR2% 只用「提醒」', /提醒：有效累積雨量達農村水保署警戒值 50% 以上的有 蘇澳鎮 72%/.test(n), n);
+t('48 小時只寫氣象署的分級，沒有 FORMOSA 的數字', /今天白天 110–130 毫米/.test(h) && /今晚到明早 40–50 毫米/.test(h) && /沒有雨/.test(h) && !/999|249/.test(h), h);
+t('第 3 天以後寫範圍與來源，不用融合值', /8\/22（日） 0–40/.test(m) && /8\/23（一） 12–45/.test(m) && !/777|194/.test(m) && /歐洲中期天氣預報中心、美國國家海洋暨大氣總署/.test(M.S[2].src), m);
+t('縣市取雨最多的鄉鎮市區', /最多在蘇澳鎮/.test(P.build(D, '宜蘭縣', now).S[1].L[0]), P.build(D, '宜蘭縣', now).S[1].L[0]); t('註記與來源', M.text.includes('以上言論僅提供學術討論之用，氣象預報應以中央氣象署為準。'));
+t('不下命令、不發布警戒', !/撤離|離開|不要|請勿|FORMOSA.{0,6}警戒/.test(M.text), M.text);
+const e = P.etr(D, {}); t('跨過 90、70% 各列一次', e.n === 2 && /達 90%：宜蘭縣蘇澳鎮永樂里/.test(e.text) && /達 70%：宜蘭縣蘇澳鎮永春里/.test(e.text) && /警戒由農村發展及水土保持署發布/.test(e.text), e); t('同一級不重複提醒', P.etr(D, e.next).n === 0 && P.etr(D, e.next).text === ''); t('升到更高一級才再提醒', P.etr(D, {宜蘭縣蘇澳鎮永樂里:70, 宜蘭縣蘇澳鎮永春里:70}).n === 1);
+(async()=>{
+  const S = await import('./line/push.mjs'), id = c=>'U' + c.repeat(32), to = JSON.stringify([{id:id('a'), area:'宜蘭縣', what:['now']}, {id:id('b'), until:'2027-08-01'}, {id:'亂寫'}, {id:id('c'), area:'宜蘭縣蘇澳鎮', what:['now', 'etr']}]), out = [], f = async(u, o)=>{ out.push([u, JSON.parse(o.body), o.headers.authorization]); return {ok:true}; }, log = [];
+  t('名單：到期與格式不對的排除', S.people(to, now).length === 2); let r = await S.run('now', {LINE_TOKEN:'x', PUSH_TO:to}, D, {f, now, log:s=>log.push(s)}); t('只送給名單上、有訂這一段的人，內容依地區', r.n === 2 && out[0][1].to === id('a') && /宜蘭縣　/.test(out[0][1].messages[0].text) && /蘇澳鎮/.test(out[1][1].messages[0].text), out); t('記錄不寫代碼', !log.join().includes(id('a')), log);
+  out.length = 0; r = await S.run('all', {PUSH_TO:to}, D, {f, now, log:()=>0}); t('沒有權杖就不送', r.n === 0 && !out.length); r = await S.run('all', {LINE_TOKEN:'x'}, D, {f, now, log:()=>0}); t('沒有名單就不送', r.n === 0 && !out.length);
+  r = await S.run('etr', {LINE_TOKEN:'x', PUSH_TO:to}, D, {f, now, log:()=>0}); t('ETR2% 提醒只給訂閱的人，並記住級距', r.n === 1 && r.state['宜蘭縣蘇澳鎮永樂里'] === 90, r); out.length = 0; r = await S.run('now', {LINE_TOKEN:'x', PUSH_TO:to}, D, {f, now:now + 5 * 36e5, log:()=>0}); t('資料太舊不送', r.n === 0 && !out.length);
+  console.log(`推播：${ok}/${ok + bad}`); process.exit(bad ? 1 : 0);
+})();

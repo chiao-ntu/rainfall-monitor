@@ -60,18 +60,18 @@ const L = (c, t)=>({c, t});
       town:{'宜蘭縣大同鄉':[[33, 52, 13, 31], 0, 0, 0, 0, 0, 0], '花蓮縣秀林鄉':[0, 0, 0, 0, 0, 0, 0]}}};
     const S = {'宜蘭縣大同鄉':{stock:[1, ['大同鄉公所']], cvs:[2, []], super:[1, ['大同農會超市']], psvc:[1, ['台電某服務所']], res:[[3, 1, 2, 0, 4, 100], [['大同鄉公所', [3, 1, 2, 0, 4, 100]]]], reg:2}}, C = {town:{'宜蘭縣大同鄉':[1, 2, 30, 4, 0, 5]}}, Fa = {'宜蘭縣大同鄉':{iso:[['甲村', 10, 100, 5, 2, 1, ['x'], 'h', 1]]}};
     const L = async f=>f === 'formosa_now.json' ? X : f === 'ask/supply.json' ? S : f === 'road_curve.json' ? C : f === 'ask/fac.json' ? Fa : f === 'ask/road_seg.json' ? {asof:'v1', from:2018, reg:{cal:[[1, 1, 340, 0, 50], [1, 17, 15.7, 12, 35], [1, 37, 1.2, 30, 9], [1, 67, .4, 67, 7]], top:55}, s:[['臺20線', 155, 159.9, '臺東縣海端鄉', 146, 40, '2026-03-05'], ['臺8線', 75.3, 79.8, '臺中市和平區', 71, 27, '2026-09-04']]} : load(f), Q3 = q=>A.ask(q, L, null, '2026-09-01T07:00');
-    r = await Q3('哪些路可能會封'); ok(r.topic === 'road' && /臺7線1K~2K（大同鄉）雨量已經到警戒門檻/.test(r.text) && !/臺8線/.test(r.text) && /宜蘭縣大同鄉（三到五成）/.test(r.text), r.text);
-    r = await Q3('台8線'); ok(r.topic === 'road' && r.text.includes('到不了預警門檻') && r.text.includes('72 小時內最高約 20%'), r.text);
+    r = await Q3('哪些路可能會封'); ok(r.topic === 'road' && /臺7線1K~2K（大同鄉）雨量已經到公路局警戒門檻/.test(r.text) && !/臺8線/.test(r.text) && /宜蘭縣大同鄉（三到五成）/.test(r.text), r.text);
+    r = await Q3('台8線'); ok(r.topic === 'road' && r.text.includes('到不了公路局預警門檻') && r.text.includes('72 小時內最高約 20%'), r.text);
     r = await Q3('大同鄉道路'); ok(r.text.includes('道路坡災三到五成') && r.text.includes('9/1 06:00'), r.text);
     r = await Q3('大同鄉有超市嗎'); ok(r.topic === 'supply' && r.text.includes('便利商店 2 處') && r.text.includes('大同農會超市') && r.text.includes('食物跟水照標準各要備 3,000 人份。其中 1 處對外中斷時走不到超商、超市、五金行或加油站（100 人）') && r.text.includes('物資存放點有 1 處：大同鄉公所') && !/日份|公斤/.test(r.text), r.text);
     for(const [q, t] of [['900人份給10個人可以撐幾天', '可以撐 30 天'], ['900 人份，30 人', '可以撐 10 天'], ['1,800人份 100位民眾', '可以撐 6 天'], ['50人份給30個人', '不到 1 天'], ['100人，900人份，水1500公升', '水會先用完，所以實際只能撐 2 天'], ['100人，300人份，水3000公升', '食物會先用完，所以實際只能撐 1 天']]){ r = await Q3(q); ok(r.topic === 'last' && r.text.includes(t), q + ' → ' + r.text); }
     ok((await Q3('大同鄉要準備幾人份')).topic === 'supply', '沒有存量時照舊回答應備量');
     { const cd = JSON.parse(fs.readFileSync('ask/capacity.json', 'utf8')), L2 = async f=>{ if(f === 'archive/outlook.json') throw new Error('沒有逐段預報'); return L3(f); }, L3 = f=>f === 'ask/capacity.json' ? cd : f === 'formosa_now.json' ? {cap:{'嘉義縣東石鄉':3}} : L(f), Q4 = q=>A.ask(q, L2, null, '2026-09-01T08:00');
       for(const q of ['嘉義縣哪一項先撐不住', '民雄鄉500毫米撐得住嗎', '收容所夠不夠', '阿里山鄉物資夠不夠', '烏來有替代道路嗎', '整備量能怎麼算']) ok((await Q4(q)).topic === 'cap', q);
-      r = await Q4('烏來500毫米撐得住嗎'); ok(/低於標準，要先處理/.test(r.text) && /撐不到 1 天，水先用完，標準是 10 天/.test(r.text), r.text);
+      r = await Q4('烏來500毫米撐得住嗎'); ok(/【低於標準】/.test(r.text) && /撐不到 1 天，水先用完，標準是 10 天/.test(r.text), r.text);
       r = await Q4('阿里山鄉物資夠不夠'); ok(/沒有數量資料/.test(r.text) && !/收容/.test(r.text), '只問物資就只回物資 ' + r.text);
       r = await Q4('整備量能怎麼算'); ok(/不加總/.test(r.text) && /嘉義縣 14 天/.test(r.text) && /NCDR/.test(r.text), r.text);
-      r = await Q4('南投縣這幾天收容夠不夠'); ok(/還不需要撤離/.test(r.text), r.text);
+      r = await Q4('南投縣這幾天收容夠不夠'); ok(/雨量還沒有影響/.test(r.text), r.text);
       ok((await Q4('大同鄉收容所在哪')).topic === 'shelter', '找收容所不受影響'); }
     { const bt = JSON.parse(fs.readFileSync('bld/town.json', 'utf8')), rd = (o = {})=>({radar:{t:'2026-09-01T08:00:00+08:00', fc:18, towns:{'嘉義縣民雄鄉':[[2, 5], [10, 32], [0, .4]], '嘉義縣竹崎鄉':[[20, 45], [1, 2], [0, 0]], '屏東縣霧臺鄉':[[30, 60], [40, 80], [10, 30]]}, ...o}, vapor:{step:[['2026090114', 640, 20], ['2026090120', 1240, 60]]}});
       const Q5 = (q, m = rd(), now = '2026-09-01T08:12')=>A.ask(q, async f=>f === 'bld/town.json' ? bt : /live\/now\/meta/.test(f) ? m : L(f), null, now);
@@ -143,7 +143,7 @@ const L = (c, t)=>({c, t});
   await post([ev('問 南澳明天', {type:'group', groupId:'Cno', userId:'Uok'})]); ok(sent[0][1].messages[0].text.includes('尚未開放'), '群組要另外列入名單');
   await post([{type:'follow', replyToken:'x', source:U}]); ok(!sent.length, '其他事件不處理');
   // 歷史案例、短延時雨量
-  { const A = await Q('蘇澳以前最嚴重的是哪一場雨'), B = await Q('光復鄉歷史災情'), C = await Q('宜蘭市1小時下90毫米會怎樣'), D = await Q('宜蘭市下500毫米會怎樣'), x = r=>r.text || r; ok(/鳳凰颱風/.test(x(A)) && /梅姬颱風.*940 毫米/.test(x(A)) && /181\.5 毫米/.test(x(A)) && /樺加沙颱風/.test(x(B)), '以前最嚴重的幾場：每個地方不同'); ok(/在 1 小時內下 90 毫米，淹水範圍大約和 24 小時 350 毫米差不多/.test(x(C)) && /一級淹水警戒是 1 小時 50 毫米，已經超過/.test(x(C)) && !/小時內下/.test(x(D)) && /24 小時下 500 毫米/.test(x(D)), '1 小時雨量：換算後再回答，並對照當地警戒值'); }
+  { const A = await Q('蘇澳以前最嚴重的是哪一場雨'), B = await Q('光復鄉歷史災情'), C = await Q('宜蘭市1小時下90毫米會怎樣'), D = await Q('宜蘭市下500毫米會怎樣'), x = r=>r.text || r; ok(/鳳凰颱風/.test(x(A)) && /梅姬颱風.*940 毫米/.test(x(A)) && /181\.5 毫米/.test(x(A)) && /樺加沙颱風/.test(x(B)), '以前最嚴重的幾場：每個地方不同'); ok(/在 1 小時內下 90 毫米，淹水範圍大約和 24 小時 350 毫米差不多/.test(x(C)) && /一級淹水警戒值是 1 小時 50 毫米，已經超過/.test(x(C)) && !/小時內下/.test(x(D)) && /24 小時下 500 毫米/.test(x(D)), '1 小時雨量：換算後再回答，並對照當地警戒值'); }
   // 免費方案每次只有 10 毫秒運算時間
   const T0 = process.cpuUsage(); for(let i = 0; i < 40; i++) await Q('哪裡風險最高'); const c = process.cpuUsage(T0); console.log(`風險查詢平均運算 ${((c.user + c.system) / 40e3).toFixed(1)} 毫秒`);
   console.log(`${n - bad}/${n} 通過`); process.exit(bad ? 1 : 0);

@@ -1,0 +1,52 @@
+/* FORMOSA 說：自己有哪些功能、怎麼看、直接打開
+   每一項：k 代號、n 名稱、re 會怎麼問、t 說明（能看到什麼、怎麼看）、go 打開、fig 附的圖（figs.js 的種類）、url 另開的頁面
+   match(問題, 有沒有地名) → {…} 或 null：問「怎麼看、在哪、是什麼、打開」才當成在問功能；「蘇澳淹水」這種是在問資料，不攔 */
+(function(){
+'use strict';
+const $ = i=>document.getElementById(i), on = (i, v = true)=>{ const b = $(i); if(b && b.classList.contains('on') !== v) b.click(); }, sec = k=>()=>{ document.body.classList.contains('no-sb') && $('sb-toggle') && $('sb-toggle').click(); if(innerWidth <= 1000 && window._u2sheet) _u2sheet('sb'); if(!secOpen[k]) toggleSec(k); const e = $('arrow-' + k) || $('body-' + k); setTimeout(()=>e && e.scrollIntoView({block:'start', behavior:'smooth'}), 60); }, menu = i=>()=>{ const b = $(i); if(b) setTimeout(()=>b.click(), 30); }, flood = async m=>{ await Rain.mode(m); };
+const town = f=>()=>{ if(!selected){ const t = [...TOWNSHIPS].sort((a, b)=>(b.etr2_pct || 0) - (a.etr2_pct || 0))[0]; if(t) focusTownship(t.county, t.township); } f(); };      // 要先有鄉鎮市區才看得到的圖：沒選時先帶到目前 ETR2% 最高的地方
+const F = [
+  ['rain', '累積雨量圖', /累積雨量圖?|雨量圖|降雨預報圖|qpf/, '各鄉鎮市區的雨量，過去看觀測、未來看預報。下面的時間列可以選逐時、6 小時、逐日，按 ▶ 會一格一格播放。未來 48 小時用中央氣象署的預報，之後是各國模式的融合。', ()=>on('bRain'), ['terr']],
+  ['etr', 'ETR2% 圖', /etr2?%?(圖|是什麼|怎麼看)?|有效累積雨量/, 'ETR2% 是有效累積雨量占農村水保署土石流警戒值的比例，100% 就是到警戒值。我用它提醒哪裡的坡地要多留意，警戒由農村水保署發布。', ()=>on('bEtr'), ['etr']],
+  ['margin', '警戒餘裕', /警戒餘裕|餘裕|還差多少雨/, '離農村水保署的警戒值還差多少雨量，往前看 12 小時、往後看 36 小時。線愈靠近上面的 0，表示剩下的空間愈少。', town(sec('margin')), ['margin', 'etr']],
+  ['hyeto', '雨量組體圖', /組體圖|逐時雨量圖?|雨量組體/, '一根柱子是一小時的雨，線是 ETR2%。看得出雨集中在哪幾個小時、ETR2% 什麼時候最高。', town(sec('hyeto2')), ['hyeto', 'daily']],
+  ['daily', '逐日雨量', /逐日雨量圖?|每天的雨量圖/, '未來兩週每天的雨量與 ETR2%。前面幾天比較可靠，愈後面看趨勢就好。', town(sec('daily')), ['daily']],
+  ['ctown', '縣市內各鄉鎮比較', /各鄉鎮(比較|排行|排名)|鄉鎮排行/, '同一個縣市裡，哪個鄉鎮市區雨最多、哪個離警戒值最近。左邊細條是地形分類。', town(sec('countytowns')), ['county', 'countyMargin']],
+  ['elev', '雨量與地形', /(雨量|降雨).{0,3}(地形|海拔)|地形雨(量)?圖?|海拔與雨量/, '把測站高度和雨量放在一起看，知道雨集中在山區還是平地。', town(sec('elevrain')), ['elev', 'terr']],
+  ['rank', '測站雨量排行', /測站(雨量)?排(行|名)|雨量排(行|名)/, '哪一個測站雨下最多。', sec('rank'), ['top']],
+  ['short', '短時監測', /短時(監測|預報|降雨)|未來(三|3)小時|雷達外推|水氣(通量|圖|剖面)/, '未來 3 小時的雨會往哪裡移動，加上衛星雲圖和水氣通量。適合看接下來一兩個小時。', ()=>on('bShort'), ['top']],
+  ['wind', '風力預測', /風力(預測)?圖|風場|流線|風力預測/, '顏色是蒲福風級，地圖上的線表示風往哪裡吹、愈密風愈強。點鄉鎮市區可以看逐時和逐日。', ()=>on('bWind'), ['wind', 'windh']],
+  ['temp', '氣溫', /氣溫(預測)?圖/, '逐日和逐時氣溫。', ()=>on('bTemp'), ['temp', 'temph']], ['wave', '浪高', /浪高(預測)?圖/, '沿海鄉鎮市區的浪高預測。', ()=>on('bWave'), ['wave', 'waveh']],
+  ['ty', '颱風', /颱風(路徑)?圖|颱風路徑/, '颱風的觀測路徑和各國預報路徑，可以和雨量疊在一起看。', ()=>on('bTyphoon'), ['cases']],
+  ['flood', '淹水情境', /淹水(潛勢|情境|模擬|圖)|自訂雨量|雨量(情境|推估)|情境列/, '拉雨量看會淹到哪裡、多深、影響多少人。1、3、6、12、24 小時都可以選，也能套用歷史案例或未來的預報。點地圖上任何一點，會畫出那裡的地面多高、水到哪裡。', ()=>flood('c'), ['curve', 'map:fl']],
+  ['case', '歷史降雨案例', /(歷史|經典)(降雨)?案例|以前的颱風/, '2000 年以來對在地影響大的颱風、共伴效應、梅雨，直接套用當時的雨量，看現在會影響哪些地方。', ()=>flood('k'), ['cases', 'rec']],
+  ['drill', '兵推', /兵推|兵棋推演|hseep|msel|情境手冊|狀況卡/, '自己定雨量、雨怎麼下、哪裡淹多深，我排出時間軸，產出演習計畫、情境手冊、情境圖資、引導手冊、事件清單、狀況卡和檢討改善計畫。', ()=>flood('x'), ['map', 'rec']],
+  ['slope', '坡地災害範圍', /(土石流|大規模崩塌|坡地|坡災).{0,3}(範圍|潛勢|圖)|災害潛勢/, '農村水保署公告的土石流與大規模崩塌影響範圍，點下去看警戒值、保全戶數。', ()=>Scene.pick('debris'), ['slope', 'map:sl']],
+  ['imp', '影響建物', /影響(的)?建物|建物清單|哪些房子/, '哪些房子會淹、淹多深，或在坡地災害影響範圍內，可以下載清單。', ()=>{ if(!Impact || !Impact.S.on) toggleImpact(); }, ['vill']],
+  ['cap', '整備量能', /整備(量能)?|量能/, '收容、機構與病患、物資、對外交通、維生設施，哪一項在這個雨量下不夠用。', town(sec('cap')), ['cap', 'shel']],
+  ['shel', '避難收容所', /(收容所|避難所)(圖|圖層|在哪裡看|怎麼看)/, '收容所的位置、能收多少人、適用哪一種災害。顏色分成水災與土石流、水災與地震、只有地震。', ()=>Scene.user('f:shelter', true), ['shel']],
+  ['fac', '公共設施', /公共設施|圖層.{0,3}(醫院|學校)|物資(點|圖)/, '醫院、學校、消防、警察、長照機構、超市、加油站、水電通訊據點。點圖示看電話和周圍會不會淹。', menu('bFac'), ['sup']],
+  ['road', '道路與路況', /(道路|路況|公路局).{0,4}(提醒|圖|監控|功能)|監控路段/, '公路局監控路段離預警門檻還差多少，以及在坡地災害、淹水範圍內的路。', sec('road'), ['road']], ['trans', '交通圖層', /交通圖(層)?|捷運圖|火車圖/, '公路、鐵路、高鐵、捷運和車站出入口。', menu('bTrans'), ['road']],
+  ['sens', '淹水感測器', /淹水感測(器)?|感測器/, '水利署與縣市的淹水感測器，現在哪裡量到積水、多深。', ()=>Scene.user('sens', true), []],
+  ['d3', '3D 檢視', /3d|立體|三維/, '地形、建物、淹水深度都是一比一。平地可以看到水淹到建物第幾層，點一下會立一根水位標尺。按住右鍵拖曳可以轉方向。', ()=>open3d(selected ? selected.county + selected.township : ''), ['curve']],
+  ['loc', '定位與路線', /定位|我的位置|附近(與|和)?路線|避災路線|導航|路線規劃/, '找到你在哪裡，列出附近的收容所、醫院、物資，以及避開災害範圍的走法和時間。位置只在你的裝置上用。', ()=>Places.locate(), []],
+  ['ver', '預報校驗', /校驗|驗證|準(不準|確度)|命中率/, '每天把前一天的預報和中央氣象署的觀測對答案，看哪個模式、哪種天氣報得準。', null, [], 'verify.html'], ['cwa', '和氣象署對照', /(和|跟|與)?氣象署(的)?(對照|比較|時段)/, '用氣象署 08–20、20–08 時的時段，把我的雨量和氣象署的圖放在一起比。', ()=>CwaWin.open(), []],
+  ['push', '推播預覽', /推播|圖文懶人包|傳給(特定)?人員/, '依時間軸分三段：現在的官方觀測、未來 48 小時轉述氣象署的預報、第 3 天以後各國模式的逐日範圍。可以複製文字、下載圖文。', ()=>_lib('push.js').then(()=>Push.open()), ['cwa48', 'mrange']],
+  ['src', '資料來源', /資料來源|資料(從)?哪裡來|參考文獻/, '每一種資料來自哪個機關、多久更新一次、用了哪些研究。', ()=>$('bSrc').click(), []], ['model', '切換模式', /(切換|換|選)(預報)?模式|融合|ai模式|傳統物理/, '時間列下面可以選融合、傳統物理模式或 AI 模式。平常看融合就好，想知道各國模式差多少再切換。', null, ['daily']],
+  ['range', '自訂時段與色階', /自訂(範圍|時段|色階)|色階(級距)?/, '「範圍」自己選起訖時間，「色階級距」自己定每一段的顏色門檻。', ()=>$('bCust').click(), []], ['csv', '下載資料', /下載.{0,4}(資料|csv|圖)|匯出/, '工具選單裡可以下載目前時段各鄉鎮市區的數值，也有空白地圖可以自己上色。', menu('u2ToolMenu'), []]
+].map(([k, n, re, t, go, fig, url])=>({k, n, re, t, go, fig:fig || [], url}));
+const OPEN = /打開|開啟|開一下|打開來|帶我(去)?看|切到|切換到|我要看|給我看|叫出|顯示/, HOW = /怎麼|如何|在哪|哪裡(可以)?看|是什麼|什麼是|做什麼|幹嘛|功能|有沒有|能不能|可不可以|可以.*嗎|會不會|介紹|用法|教我|說明|看得到|支援/;
+function match(q0, place){
+  const q = q0.toLowerCase().replace(/\s/g, ''); if(/(有|會)(哪些|什麼)功能|功能(列表|清單|有哪些|介紹)|你(會|能|可以)(做)?(什麼|哪些)|能做什麼|怎麼用(你|formosa)|^功能$/.test(q)) return {all:1};
+  const o = OPEN.test(q), h = HOW.test(q); let b = null; for(const f of F){ const m = q.match(f.re); if(m && (!b || m[0].length > b.l)) b = {f, l:m[0].length}; } if(!b) return null; const bare = q.replace(b.f.re, '').replace(/[的圖嗎呢啊喔？?！!。，,]/g, '').length === 0;
+  if(!(o || (h && !place) || bare && !place)) return null; if(/安全|會不會淹|會淹嗎|多少人|幾毫米|多大/.test(q) && !o) return null; return {f:b.f, open:o};
+}
+const list = ()=>F.map(f=>f.n), get = k=>F.find(f=>f.k === k || f.n === k);
+function run(f){ try{ const r = f.url ? window.open(f.url, '_blank', 'noopener') : f.go && f.go(); if(r && r.catch) r.catch(e=>console.warn('功能', f.k, e.message)); }catch(e){ console.warn('功能', f.k, e.message); } }
+//  回答資料問題時，要附哪些圖：第一個是最直接的那一張
+const EV = {rain:p=>p.t ? ['daily', 'hyeto', 'cases'] : p.c ? ['county', 'terr'] : ['terr'], all:p=>p.t ? ['hyeto', 'daily', 'margin'] : ['county', 'countyMargin'], go:()=>['daily', 'temp'], wind:()=>['wind', 'windh'], temp:()=>['temp', 'temph'], wave:()=>['wave', 'waveh'], margin:p=>p.t ? ['margin', 'hyeto'] : p.c ? ['countyMargin'] : ['etr'], alert:p=>p.t ? ['hyeto', 'margin', 'map:sl'] : p.c ? ['countyEtr', 'countyMargin'] : ['etr'],
+  flood:p=>p.t ? ['map:fl', 'vill', 'curve'] : ['terr'], shelter:()=>['shel', 'map:df'], case:()=>['cases', 'rec'], risk:()=>['map:sl', 'slope'], road:()=>['road'], how:()=>['road'], cap:()=>['cap', 'shel', 'sup'], start:p=>p.t ? ['hyeto', 'daily'] : ['terr'], now3:p=>p.c ? ['top', 'countyObs'] : ['top'], obs:p=>p.t ? ['hyeto', 'top'] : p.c ? ['countyObs', 'top'] : ['top'], supply:()=>['sup', 'map:fl'], hosp:()=>['map:fl'], building:()=>['vill', 'map:fl'], ty:()=>['cases'], warn:()=>['rain24', 'top'], spot:()=>['map', 'hyeto', 'rec'], sens:()=>['top'], why:()=>['daily'], help:()=>['terr', 'etr']},
+  KN = {rain:['rain24'], etr:['etr'], dfwarn:['etr'], dfsign:['etr'], slide2:['etr'], flood:['deep'], car:['deep'], wind:['bft'], ty:['cases'], tyk:['bft'], hot:['temp'], cold:['temp'], src:['terr']};
+const evid = (topic, p, r)=>{ const f = topic === 'know' ? KN[r && r.id] : EV[topic] && EV[topic](p || {}); return f ? [...new Set(f)].slice(0, 3) : []; };
+window.Feats = {F, match, list, get, run, evid};
+})();

@@ -5,7 +5,7 @@
 'use strict';
 const km = (a, b)=>Math.hypot((a[0] - b[0]) * 111.32 * Math.cos((a[1] + b[1]) * Math.PI / 360), (a[1] - b[1]) * 110.57);
 let W = null, no = 0; const wait = new Map();
-const call = (job, arg)=>new Promise((ok, bad)=>{ try{ if(!W){ W = new Worker('route-worker.js?v=20270101b'); W.onmessage = e=>{ const p = wait.get(e.data.id); if(!p) return; wait.delete(e.data.id); e.data.e ? p[1](new Error(e.data.e)) : p[0](e.data.r); }; W.onerror = e=>{ for(const p of wait.values()) p[1](new Error('路線計算無法啟動')); wait.clear(); W = null; }; } const id = ++no; wait.set(id, [ok, bad]); W.postMessage({id, job, arg}); }catch(e){ bad(e); } });
+const call = (job, arg)=>new Promise((ok, bad)=>{ try{ if(!W){ W = new Worker('route-worker.js?v=20270102a'); W.onmessage = e=>{ const p = wait.get(e.data.id); if(!p) return; wait.delete(e.data.id); e.data.e ? p[1](new Error(e.data.e)) : p[0](e.data.r); }; W.onerror = e=>{ for(const p of wait.values()) p[1](new Error('路線計算無法啟動')); wait.clear(); W = null; }; } const id = ++no; wait.set(id, [ok, bad]); W.postMessage({id, job, arg}); }catch(e){ bad(e); } });
 
 // ── 時間 ────────────────────────────────
 const MODE = {walk:'步行', moto:'騎車', car:'開車'}, KEYS = ['walk', 'moto', 'car'], EST = {walk:4.3, moto:24, car:24};

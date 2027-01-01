@@ -97,9 +97,9 @@ for s in _P['s']:
     for r in s[6]:
         if r[0] == _k:
             x = _S[r[1]]
-            if x.get('ind') == '是' and x.get('cap') and not x.get('dz') and {'水災', '土石流'} & set(x.get('haz') or ()):
+            if x.get('ind') == '是' and x.get('cap') and not x.get('dz') and '土石流' in (x.get('haz') or ()):
                 _cap.setdefault(x['cty'] + x['twn'], []).append({'cap': x['cap'], 'w': s[4], 'z': x.get('z')})
-ok(len(_cap) > 300 and all(e['cap'] == [sum(x['cap'] for x in _cap.get(t, ()) if not CP.lv(x, i)) for i in range(_N + 1)] for t, e in _C['t'].items() if 'cap' in e), '收得下的人數：據點資料與整備量能算出來的一樣')
+ok(len(_cap) > 200 and all(e['cap'] == [sum(x['cap'] for x in _cap.get(t, ()) if not CP.lv(x, i)) for i in range(_N + 1)] for t, e in _C['t'].items() if 'cap' in e), '收得下的人數（適用土石流的收容所）：據點資料與整備量能算出來的一樣')
 ok(all((_S[r[1]].get('w') or '') == s[4] for s in _P['s'] for r in s[6] if r[0] == _k) and PL.back(_P) == 0, '收容所圖資、影響建物與據點資料的門檻相同；重跑不會再變')
 _A = B.rd('ask/flood.json')['t']
 ok(all(x[2] == (w or '')[:5] for t, e in _A.items() for x, w in zip(e.get('s', {}).get('shelter', []), [p['w'] for p in _S if p['cty'] + p['twn'] == t and p.get('w')])), 'FORMOSA 說用的也是同一個值')

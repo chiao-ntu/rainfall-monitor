@@ -761,15 +761,26 @@
   },
   {
    "g": "底圖與行政區",
-   "n": "3D 地形起伏",
+   "n": "3D 地形與地面高度",
+   "org": "內政部 20 公尺數值地形模型",
+   "k": "gov",
+   "u": "2026 年版",
+   "url": "https://data.gov.tw/dataset/178729",
+   "note": "3D 檢視的地形、點選位置的海拔與剖面；高度一比一，不誇大",
+   "f": [
+    "dtm.bin"
+   ],
+   "h": []
+  },
+  {
+   "g": "底圖與行政區",
+   "n": "3D 地形起伏（臺灣本島、金門以外）",
    "org": "Terrain Tiles（臺灣為美國 NASA SRTM 高程）",
    "k": "via",
    "u": "不變",
    "url": "https://registry.opendata.aws/terrain-tiles/",
    "note": "只用來呈現立體感，不參與任何計算",
-   "f": [
-    "now/"
-   ],
+   "f": [],
    "h": [
     "s3.amazonaws.com"
    ]
@@ -863,7 +874,8 @@
    "line.me",
    "den.ncdr.nat.gov.tw",
    "news.pts.org.tw",
-   "www.cna.com.tw"
+   "www.cna.com.tw",
+   "earth.google.com"
   ],
   "網站運作": [
    "raw.githubusercontent.com",

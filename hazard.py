@@ -6,8 +6,11 @@
 混在一起算會看不出誰要先走。同一個人可能同時在兩種影響範圍內，所以合計時扣掉重複的部分，不直接相加
 （多重災害要分別評估再處理重疊：Kappes et al. 2012, Natural Hazards 64, 1925；Gill & Malamud 2014, Reviews of Geophysics 52, 680）。
 
-  · 淹水：每棟建物周圍的淹水深度（bld/list）× 那個村里平均一棟住多少人。人口依建物分配：Maantay & Maroko 2009, Applied Geography 29, 111。
-    淹 1 公尺以上算需要離開（臺中市收容所設置要點規劃收容所用的淹水深度）；0.3 公尺以上另外算，是出入受影響的人。
+  · 淹水：每棟建物周圍的淹水深度（bld/list）× 那一棟住多少人。村里人口依樓層數分到每一棟，樓愈高住愈多人
+    （體積法：Lwin & Murayama 2009, Transactions in GIS 13, 401；人口依建物分配：Maantay & Maroko 2009, Applied Geography 29, 111）。
+    淹 0.3 公尺以上算受影響；1 公尺以上另外算（一樓待不住）；其中平房沒有不淹水的樓層，再單獨列出來，因為水災多半往樓上避就好，
+    沒有樓上可以去的人才需要另外想辦法（安全避難處所包含垂直疏散到同棟較高樓層：經濟部水災危險潛勢地區疏散撤離標準作業程序，113.05.27；
+    Haynes et al. 2009, Environmental Hazards 8, 291）。水災不推估收容人數。
   · 土石流：水保署的保全住戶 × 那個村里平均一戶幾人。
   · 大規模崩塌：水保署大規模崩塌潛勢區的保全戶數 × 那個村里平均一戶幾人。
 警戒值會隨地震、災害調整，所以不寫在這裡，由 bld/slope.json 提供。
@@ -16,9 +19,10 @@ hazard.json：
   step  各延時的雨量級距（同 bld/town.json）
   t     {鄉鎮市區: {
           p    人口
-          v    {村里: [人口, 65 歲以上％, 建物棟數]}
+          v    {村里: [人口, 65 歲以上％, 建物棟數, 樓層數合計]}
           f    淹 1 公尺以上的人數，依 step 的 24、12、6 小時接在一起
           g    淹 0.3 公尺以上的人數
+          h    淹 1 公尺以上、住在平房（沒有不淹水的樓層）的人數；沒有高度資料的建物不算在這裡
           df   {村里: [保全戶, 人]}
           la   {潛勢區編號: [聚落, 保全戶, 人, 村里]}
           x    重疊比例：[[土石流影響範圍內的建物，各級雨量同時淹 1 公尺以上的比例], [大規模崩塌的], 大規模崩塌同時在土石流範圍內的比例]；全是 0 就不寫 }}
@@ -33,8 +37,9 @@ import sys
 import base_data as B
 import flood_rain as FR
 
-FEW, MOST = 100, 160                                                # 不到 100 棟的鄉鎮市區（建物資料不完整）改用道路長度加權；一棟最多算 160 人
-BLD = os.path.join('bld', 'vill.json')                               # 每個村里的建物棟數：建物資料（bld_pack.py）有更新時才要重做
+FEW, MOST, UNK = 100, 80, 2                                         # 不到 100 棟的鄉鎮市區（建物資料不完整）改用道路長度加權；一層最多算 80 人（全臺村里的第 99 百分位數是 77）；沒有高度資料的當作 2 層
+FLOOR = 3.3                                                         # 一層樓的高度（公尺），同 impact.js
+BLD = os.path.join('bld', 'vill.json')                               # 每個村里的 [建物棟數, 樓層數合計]（全部建物，bld/list 只有可能受影響的）：建物資料（bld_pack.py）有更新時才要重做
 
 
 def blist(c, np):
@@ -45,7 +50,7 @@ def blist(c, np):
     h, u = json.loads(b[4:4 + n]), gzip.decompress(b[4 + n:])
     m = h['n']
     at = lambda t, o: np.frombuffer(u, t, m, o * m)
-    return h, at('<u2', 0), at('<u2', 14), at('<u2', 16), {hr: np.stack([at('u1', 18 + i * 5 + k) for k in range(5)], 1) for i, hr in enumerate(FR.HS)}
+    return h, at('<u2', 0), at('<u2', 10), at('<u2', 14), at('<u2', 16), {hr: np.stack([at('u1', 18 + i * 5 + k) for k in range(5)], 1) for i, hr in enumerate(FR.HS)}
 
 
 def build():
@@ -63,7 +68,7 @@ def build():
         for n, i in (code.get(t) or {}).items():
             p = P.get(i or '')
             if p:
-                v[n] = [p[0], p[2], sum(k for a, k in (nb.get(t) or {}).items() if clean(a) == n)]
+                v[n] = [p[0], p[2], *(sum(k[j] for a, k in (nb.get(t) or {}).items() if clean(a) == n) for j in (0, 1))]
         O[t] = {'p': sum(x[0] for x in v.values()), 'v': v}
     hhsize = lambda t, n: next((r['n'] / max(r['h'], 1) for r in R if r['c'] + r['t'] == t and r['v'] == n), None) or (lambda p: p[0] / max(p[1], 1) if p else 2.5)(P.get((code.get(t) or {}).get(n) or ''))
     for r in R:
@@ -80,10 +85,11 @@ def build():
     for c in sorted(set(T0['c'].values())):
         if not os.path.exists(os.path.join(B.HERE, 'bld', 'list', f'{c}.bin')):
             continue
-        h, vi, a, b, th = blist(c, np)
+        h, vi, hu, a, b, th = blist(c, np)
         vill = [(x[0], clean(x[1])) for x in h['vill']]
-        #  一棟平均住幾人：用那個村里的。建物資料有缺的村里會算出不合理的數字，上限 160 人（全臺村里的第 99 百分位數是 143 人）
-        w = np.array([(lambda q: min(MOST, q[0] / q[2]) if q and q[2] else 0)((O.get(t) or {'v': {}})['v'].get(n)) for t, n in vill])[vi]
+        #  一棟住幾人＝村里人口 × 這一棟的樓層數 ÷ 全村里樓層數合計。建物資料有缺的村里會算出不合理的數字，所以有上限
+        fl = np.where(hu > 0, np.maximum(1, np.rint(hu / 2 / FLOOR)), UNK)
+        w = np.array([(lambda q: min(MOST, q[0] / q[3]) if q and q[3] else 0)((O.get(t) or {'v': {}})['v'].get(n)) for t, n in vill])[vi] * fl
         tw = {}
         for i, (t, _) in enumerate(vill):
             tw.setdefault(t, []).append(i)
@@ -91,8 +97,8 @@ def build():
             if t not in O or (T0['t'].get(t) or [0])[0] < FEW:
                 continue
             m = np.isin(vi, I)
-            ww, A, L = w[m], a[m] > 0, b[m] > 0
-            f, g, xd, xl = [], [], [], []
+            ww, A, L, low = w[m], a[m] > 0, b[m] > 0, (hu[m] > 0) & (np.rint(hu[m] / 2 / FLOOR) <= 1)
+            f, g, hh, xd, xl = [], [], [], [], []
             for hr in FR.HS:
                 D = th[hr][m]
                 for mm in step[str(hr)]:
@@ -100,9 +106,12 @@ def build():
                     d1, d0 = D[:, 2] <= l, D[:, 0] <= l
                     f.append(int(round(ww[d1].sum())))
                     g.append(int(round(ww[d0].sum())))
+                    hh.append(int(round(ww[d1 & low].sum())))
                     xd.append(round(float((d1 & A).sum() / max(A.sum(), 1)), 2))
                     xl.append(round(float((d1 & L).sum() / max(L.sum(), 1)), 2))
             O[t]['f'], O[t]['g'] = f, g
+            if any(hh):
+                O[t]['h'] = hh
             x = [xd if any(xd) else 0, xl if any(xl) else 0, round(float((A & L).sum() / max(L.sum(), 1)), 2)]
             if any(x):
                 O[t]['x'] = x

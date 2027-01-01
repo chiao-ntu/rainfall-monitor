@@ -106,7 +106,7 @@ function spread(a){
 // ── 卡片：桌機固定在右側，手機從下方拉起；都要按 × 或再點一次才關 ───────
 const px = k=>parseFloat(getComputedStyle(document.body).getPropertyValue(k)) || 0;
 const body = document.body; let re_ = null, sheet = null, ring = null, cardKey = '', nearG = null, offs = [];
-function closeCard(){ cardKey = ''; re_ = null; pick(null); if(window.Exits) Exits.clear(); if(sheet) sheet.classList.remove('on'); body.classList.remove('pc-on'); mark(null); dots(null); if(window.Route) Route.clear(); map.getContainer().classList.remove('has-pin'); }
+function closeCard(){ if(window.Gauge) Gauge.stop(); cardKey = ''; re_ = null; pick(null); if(window.Exits) Exits.clear(); if(sheet) sheet.classList.remove('on'); body.classList.remove('pc-on'); mark(null); dots(null); if(window.Route) Route.clear(); map.getContainer().classList.remove('has-pin'); }
 //  桌機的卡片蓋在右側清單上，地圖中間整片留給地圖；清單收起、或「FORMOSA 說」開著時，移到旁邊
 function place_(){ if(sheet) sheet.classList.toggle('away', px('--R') < 200 || !!($('ask') && $('ask').classList.contains('on'))); }
 //  畫面上沒被面板和卡片蓋住的範圍
@@ -147,25 +147,27 @@ function shelterRows(p){
 //  各類別沿用原本的內容（_facTip、_trPointTip），標題和共同的淹水、坡災資訊放在卡片最上面，不重複
 const strip = (h, tw)=>h.replace(/<div class="kv"><span class="lb">位置<\/span><span class="vl">([^<]*)<\/span><\/div>/g, (m, v)=>v.trim() === tw ? '' : m).replace(/^<div class="tt">.*?<\/div>/, '').replace(/<div class="zz">.*?<\/div>/g, '');
 const SV_KEY = '';      // 填入 Google Maps Embed API 金鑰（限定本網站網址使用）後，街景直接顯示在頁面裡；沒填就開 Google 地圖的街景
-const SV = c=>`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${LL(c)}`;
+const SV = c=>`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${LL(c)}`, GE = c=>`https://earth.google.com/web/@${LL(c)},0a,350d,35y,0h,60t,0r`;      // Google 地球：都會區有實景拍攝的建物外觀
 function street(c, name){ let e = $('pl-sv'); if(e) e.remove(); e = document.createElement('div'); e.id = 'pl-sv'; e.innerHTML = `<div class="hd"><b>${esc(name)}</b><button aria-label="關閉">×</button></div><iframe title="街景" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" src="https://www.google.com/maps/embed/v1/streetview?key=${SV_KEY}&location=${LL(c)}&fov=90"></iframe>`; document.body.appendChild(e); e.querySelector('button').onclick = ()=>e.remove(); }
 const TAB = {info:'資料', near:'附近', way:'路線'};
 /* o＝{key, c:[經度, 緯度], t 名稱, sub 次標題, ic 圖示, warn 災害提示, info(容器) 填資料的函式, s 據點, me 我的位置, acc 誤差} */
 function show(o, tab, tog){
   if(tog && cardKey === o.key){ closeCard(); return null; } const T = [o.info && 'info', 'near', 'way'].filter(Boolean); tab = tab || T[0];
-  const el = card(`<div class="pc-t">${o.ic || ''}<div><b>${esc(o.t)}</b><small>${o.sub || ''}</small></div></div><div class="pc-eta" hidden></div>${o.warn || ''}`
+  const el = card(`<div class="pc-t">${o.ic || ''}<div><b>${esc(o.t)}</b><small>${o.sub || ''}</small></div></div><div class="pc-eta" hidden></div>${o.warn || ''}<div class="pc-gg" hidden></div>`
     + `<div class="pc-tabs" role="tablist">${T.map(k=>`<button role="tab" data-t="${k}">${TAB[k]}</button>`).join('')}</div>${T.map(k=>`<div class="pc-p" data-p="${k}" role="tabpanel" hidden></div>`).join('')}`
-    + `<div class="pc-a">${SV_KEY ? '<button data-a="sv">街景</button>' : `<a href="${SV(o.c)}" target="_blank" rel="noopener noreferrer">街景</a>`}<button data-a="3d">${is3() ? '放大看' : '看 3D'}</button><button data-a="ask">FORMOSA 說</button><button data-a="copy">複製</button></div>`, [o.c[1], o.c[0]], null, o.key); if(!el) return null;
+    + `<div class="pc-a">${SV_KEY ? '<button data-a="sv">街景</button>' : `<a href="${SV(o.c)}" target="_blank" rel="noopener noreferrer">街景</a>`}<a href="${GE(o.c)}" target="_blank" rel="noopener noreferrer">實景</a><button data-a="3d">${is3() ? '放大看' : '看 3D'}</button><button data-a="ask">FORMOSA 說</button><button data-a="copy">複製</button></div>`, [o.c[1], o.c[0]], null, o.key); if(!el) return null;
   const P = k=>el.querySelector(`[data-p="${k}"]`), done = {}, go = k=>{ T.forEach(x=>{ P(x).hidden = x !== k; const b = el.querySelector(`[data-t="${x}"]`); b.setAttribute('aria-selected', x === k); }); if(k !== 'way' && window.Route) Route.clear(); if(k !== 'near') dots(null); else if(o.near) dots(o.near); if(k === 'way'){ wayTab(P(k), o, el); return; } if(done[k]) return; done[k] = 1; k === 'info' ? o.info(P(k)) : nearTab(P(k), o, el, go); };
   o.go = go; re_ = k=>{ done.near = 0; o.safe = null; if(k !== 'info') go(k); }; el.querySelectorAll('[data-t]').forEach(b=>b.onclick = ()=>go(b.dataset.t)); const on = (k, f)=>{ const b = el.querySelector(`[data-a="${k}"]`); if(b) b.onclick = f; };
   on('sv', ()=>street(o.c, o.t)); on('copy', e=>copy(e.target, el)); on('3d', ()=>{ if(is3()) return View3D.gl.flyTo({center:o.c, zoom:Math.max(17, View3D.gl.getZoom()), pitch:62, duration:900}); map.setView([o.c[1], o.c[0]], Math.max(17, map.getZoom()), {animate:false}); toggle3d(true); });
   on('ask', ()=>{ if(PHONE()) closeCard(); if(!$('ask').classList.contains('on')) askToggle(); o.me ? askSend('我這裡安全嗎') : askSend(`${/^選取|^地圖上/.test(o.t) ? '這裡' : o.t}安全嗎`, {i:o.s ? o.s.i : null, c:o.c, n:o.t}); });
   if(!o.me && here && window.Route && km(here.c, o.c) > .06) Route.times(here.c, [o.c]).then(t=>{ const e = el.querySelector('.pc-eta'); if(e && t[0] && t[0].car < 5 * 3600){ e.innerHTML = `從我的位置　${Route.line(t[0])}`; e.hidden = false; } });
-  go(tab); return el;
+  gauge(el, o.c); go(tab); return el;
 }
+//  水位尺：看淹水情境時，卡片上面畫出這裡的地面高度與水深（gauge.js）
+function gauge(el, c){ const b = el.querySelector('.pc-gg'), t = _townAtLatLng(c[1], c[0]); if(!b || !t || !_haz.flood || !Rain.src()) return; _lib('gauge.js').then(()=>el.isConnected && Gauge.mount(b, c, t.county + t.township)).catch(e=>console.warn('水位尺', e.message)); }
 function open(s, tog, tab){
   const ks = [...new Set(s.r.map(r=>r.k))], fl = flood(s.fl, s.tw), dz = s.r.find(r=>r.k === 'shelter' && r.x && r.x[3]), el = show({key:'s' + s.i, c:s.c, s, t:s.n, sub:`${esc(s.tw)}　${ks.map(k=>K[k][0]).join('、')}`, ic:glyph(s.r[0].k, 34, {n:s.n, c:s.col}, s.r[0]),
-    warn:(s.z ? `<div class="pc-w slope">${_zoneTxt(s.z)}${ks.includes('shelter') ? '，坡地災害時不要用這裡' : ''}</div>` : '') + (fl ? `<div class="pc-w wet">${fl}</div>` : '') + (dz ? '<div class="pc-w">位置待確認</div>' : ''),
+    warn:(s.z ? `<div class="pc-w slope">${_zoneTxt(s.z)}${ks.includes('shelter') ? '，不適用坡地災害' : ''}</div>` : '') + (fl ? `<div class="pc-w wet">${fl}</div>` : '') + (dz ? '<div class="pc-w">位置待確認</div>' : ''),
     info:box=>{ box.innerHTML = s.r.map((r, i)=>`<div class="pc-s" data-r="${i}">${s.r.length > 1 ? `<div class="pc-h">${glyph(r.k, 18, {n:r.n || s.n}, r)}${K[r.k][0]}${r.n && r.n !== s.n ? `<small>${esc(r.n)}</small>` : ''}</div>` : ''}<div class="pc-d"></div></div>`).join('');
       s.r.forEach(async(r, i)=>{ const d = box.querySelector(`[data-r="${i}"] .pc-d`); try{ if(r.k === 'iso' || r.k === 'tribe') await Promise.all([_rrLoad(), _loadDebrisGeo(), _loadLsGeo()]).catch(()=>0); const f = await raw(s, r); if(r.k === 'st_mrt' && f && window.Exits && d.isConnected) setTimeout(()=>Exits.select(f, d), 0); d.innerHTML = !f ? '名冊已更新，找不到這一筆' : r.k === 'shelter' ? shelterRows(f) : TRK.includes(r.k) ? strip(_trPointTip(r.k, f, (_tr.data && _tr.data.line_color) || {}), s.tw) : strip(_facTip(r.k, f), s.tw); links(d, [s.c[1], s.c[0]]); }catch(e){ d.textContent = '這一段讀不到，稍後再點一次'; console.warn('據點', e.message); } }); }}, tab, tog); if(!el) return;
   open_ = s; if(ring){ ring._v3h = s.h || 0; if(![...M.values()].some(m=>m.s.length === 1 && m.s[0] === s)) ring.setIcon(L.divIcon({className:'pl-ring pl-ri', iconSize:[46, 46], html:glyph(s.r[0].k, 28, {n:s.n, c:s.col}, s.r[0])})); }      /* 那一類沒有打開時，也看得出是什麼 */
@@ -243,7 +245,7 @@ async function nearTab(box, o, el, go){
   const nm = a.t.county + a.t.township, e = window.Ahead && Ahead.etr(a.t), r = window.Ahead && Ahead.rain(nm), w1 = window.Ahead ? Ahead.first(a.t) : {}; if(!o.s) el.querySelector('.pc-t small').textContent = nm + a.v + (o.acc ? `　誤差約 ${o.acc < 1000 ? Math.round(o.acc) + ' 公尺' : (o.acc / 1000).toFixed(1) + ' 公里'}` : '');
   let g = null, A = []; const list_ = ()=>A = [...a.safe, ...(g || []), a.hosp, a.fire, a.police].filter(Boolean), sec = (t, L)=>L.length ? `<div class="pc-h">${t}</div>${L.map(x=>item(x, A.indexOf(x))).join('')}` : '';
   const paint = ()=>{ box.innerHTML = (o.s ? '' : (a.z.length ? `<div class="pc-w slope">${_zoneTxt(a.z)}</div>` : '') + (a.fl ? `<div class="pc-w wet">${flood(a.fl, nm)}</div>` : '') + (!a.z.length && a.fl === '' ? '<div class="pc-w good">不在坡地災害影響範圍，24 小時下到 2,000 毫米也不會淹水</div>' : ''))
-      + (window.Ahead ? `<div class="pc-d">${row(Ahead.label(), `24 小時雨量最多約 ${r == null ? '—' : r < 10 ? '不到 10' : Math.round(r / 5) * 5} 毫米${e ? `，ETR2% 最高 ${Math.round(e[0])}–${Math.round(e[2])}%` : ''}`)}${row('最快達警戒', w1.etr)}${row('最快淹水', a.fl ? w1.flood : '')}</div>` : '')
+      + (window.Ahead ? `<div class="pc-d">${row(Ahead.label(), `24 小時雨量最多約 ${r == null ? '—' : r < 10 ? '不到 10' : Math.round(r / 5) * 5} 毫米${e ? `，ETR2% 最高 ${Math.round(e[0])}–${Math.round(e[2])}%` : ''}`)}${row('最快達警戒值', w1.etr)}${row('最快淹水', a.fl ? w1.flood : '')}</div>` : '')
       + (a.safe.length ? sec('收容所', [...a.safe].sort((p, q)=>p.t.walk - q.t.walk)) : '<div class="pc-h">收容所</div><div class="pc-n">40 公里內沒有適合的</div>') + (g ? sec('物資', g) : '<div class="pc-h">物資</div><div class="pc-n">讀取中…</div>') + sec('救護與治安', [a.hosp, a.fire, a.police].filter(Boolean));
     box.querySelectorAll('[data-i]').forEach(b=>b.onclick = ()=>{ const s = A[+b.dataset.i].s; if(map.getZoom() < 16) map.setView([s.c[1], s.c[0]], 17); open(s); }); box.querySelectorAll('[data-go]').forEach(b=>b.onclick = ()=>{ const s = A[+b.dataset.go].s; o.way = {a:{c:o.c, n:o.t}, b:{c:s.c, n:s.n}, mode:(o.way && o.way.mode) || 'walk'}; go('way'); }); };
   //  收容所與救護單位先出來；物資的圖資比較大，讀到再補上，不讓人空等

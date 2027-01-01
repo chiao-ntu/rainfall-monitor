@@ -8,7 +8,7 @@
 (function(){
 'use strict';
 const {HS, DUR, MM, NO, TS, N1, ZT, OFF, WRA, EQ, lvl, snap, codes, cls, tile} = FR, $ = i=>document.getElementById(i), is3 = ()=>!!(window.View3D && View3D.V.on), PHONE = ()=>innerWidth <= 1000;
-const S = {h:24, mm:500, hi:true, sm:'f', ev:-1, base:{h:24, mm:500}}, U = {min:false, x:null, y:null}, hooks = []; try{ const v = JSON.parse(localStorage.getItem('formosa-rain') || 'null'); if(v && MM[v.h]){ S.h = v.h; S.mm = snap(v.h, v.mm); } Object.assign(U, JSON.parse(localStorage.getItem('formosa-rs') || '{}')); }catch(e){}
+const S = {h:24, mm:500, hi:true, sm:'f', ev:-1, win:null, base:{h:24, mm:500}}, U = {min:false, x:null, y:null}, hooks = []; try{ const v = JSON.parse(localStorage.getItem('formosa-rain') || 'null'); if(v && MM[v.h]){ S.h = v.h; S.mm = snap(v.h, v.mm); } Object.assign(U, JSON.parse(localStorage.getItem('formosa-rs') || '{}')); }catch(e){}
 //  沒有開淹水、只看坡地災害影響範圍或影響建物時，同一個情境列照樣控制（S.sm：c 自訂、f 依預報、k 案例）
 let run = 0;      // 播放中
 const imp = ()=>!!(window.Impact && Impact.S.on), slope = ()=>!!(_haz.on.df || _haz.on.la) || imp(), src = ()=>_haz.flood ? _haz.flood[0] === 'f' ? 'f' : _haz.flood[0] === 'k' ? 'k' : 'c' : slope() ? S.sm : '';
@@ -16,15 +16,17 @@ const custom = ()=>src() === 'c', fc = ()=>src() === 'f', cas = ()=>src() === 'k
 const key = (h = S.h, mm = S.mm)=>`${h}h${mm}`, parse = v=>{ const m = /^(\d+)h(\d+)$/.exec(v || ''); return m && MM[m[1]] ? {h:+m[1], mm:+m[2]} : null; };
 //  現在用的情境；沒有開的時候以 24 小時 500 毫米計（路線、附近收容所要有一個基準）
 const cur = ()=>{ if(!custom()) return S.base; const q = !run && parse(_haz.flood); return q || {h:S.h, mm:S.mm}; };
+//  淹水用的那一段雨：兵推可以自訂雨的時間分布，集中的一小時可能比整場的總量淹得更廣（S.win，由 exercise.js 比較過再放進來）；坡地災害看的仍是總量
+const flood = ()=>S.win && custom() && !run ? S.win : cur();
 //  這個雨量的圖是怎麼來的
 const kind = (h, mm)=>mm > OFF[h] ? '依地形推估' : EQ[h] ? '由 6 小時模擬換算' : WRA[h].includes(mm) ? '水利署模擬' : mm < WRA[h][0] ? '由水利署模擬往下推' : '水利署模擬內插';
 const name = (h, mm)=>`${h} 小時 ${Math.round(mm).toLocaleString()} 毫米`;
 //  情境的名字，接在「…會淹 0.5–1 公尺」前面也讀得通
-const lab = ()=>cas() ? window.Cases && Cases.name(S.ev) || '案例' : fc() ? `${Ahead.label()}${_haz.flood === 'fc' ? '預報雨量' : '強降雨時'}` : name(cur().h, cur().mm);
+const lab = ()=>cas() ? window.Cases && Cases.name(S.ev) || '案例' : fc() ? `${Ahead.label()}${_haz.flood === 'fc' ? '預報雨量' : '強降雨時'}` : name(cur().h, cur().mm) + (S.win && custom() && S.win.h !== cur().h ? `，最大 ${name(S.win.h, S.win.mm)}` : '');
 
 // ── 每個鄉鎮市區現在是多少雨 ───────────────────────
 //  → [{h, l 級數, mm}…]；依預報、案例時各種延時都看。1、3 小時已經換成 6 小時
-function town(k, hi = _haz.flood !== 'fc', ahead){ if(!ahead && cas()) return window.Cases ? Cases.town(S.ev, k) : []; if(!ahead && !fc()){ const c = cur(), [h, mm] = FR.sim(c.h, c.mm); return [{h, l:lvl(h, mm), mm}]; } const q = Ahead.mm(k); return q ? HS.map(h=>{ const mm = q[h][hi ? 1 : 0]; return {h, l:lvl(h, mm), mm}; }).filter(x=>x.l) : []; }
+function town(k, hi = _haz.flood !== 'fc', ahead){ if(!ahead && cas()) return window.Cases ? Cases.town(S.ev, k) : []; if(!ahead && !fc()){ const c = flood(), [h, mm] = FR.sim(c.h, c.mm); return [{h, l:lvl(h, mm), mm}]; } const q = Ahead.mm(k); return q ? HS.map(h=>{ const mm = q[h][hi ? 1 : 0]; return {h, l:lvl(h, mm), mm}; }).filter(x=>x.l) : []; }
 //  設施、收容所的門檻字串 → 目前情境下的級別 0–5
 const site = (w, k)=>w ? town(k).reduce((m, t)=>Math.max(m, cls(codes(w, t.h), t.l)), 0) : 0;
 //  淹水面積（平方公里）：d＝0：0.3 公尺以上、1：0.5、2：1 公尺以上
@@ -46,7 +48,7 @@ function idmap(c, n){
 }
 const mini = L.Browser.retina ? 2 : 1;
 async function draw(cv, c, gen){
-  const f = per(), c0 = cur(), T = f ? null : {h:FR.sim(c0.h, c0.mm)[0], mm:FR.sim(c0.h, c0.mm)[1]}, hs = f ? HS : [T.h], over = Math.max(0, c.z - ZT), F = 2 ** over, z = c.z - over, x = c.x >> over, y = c.y >> over, n = cv.width;
+  const f = per(), c0 = flood(), T = f ? null : {h:FR.sim(c0.h, c0.mm)[0], mm:FR.sim(c0.h, c0.mm)[1]}, hs = f ? HS : [T.h], over = Math.max(0, c.z - ZT), F = 2 ** over, z = c.z - over, x = c.x >> over, y = c.y >> over, n = cv.width;
   if(f && !cv._id) cv._id = idmap(c, n) || 'none'; if(f && cv._id === 'none') return; let lv = null;      // 依預報：每個鄉鎮市區自己的級數
   if(f){ const need = new Set(cv._id); lv = new Map(); for(const t of towns()) if(need.has(t.i)) lv.set(t.i, Object.fromEntries(town(t.k).map(q=>[q.h, q.l]))); }
   const use = hs.filter(h=>!f || [...lv.values()].some(v=>v[h])), A = await Promise.all(use.map(h=>tile(h, z, x, y))); if(cv._gen !== gen) return;
@@ -65,7 +67,8 @@ async function draw(cv, c, gen){
 const Layer = L.GridLayer.extend({
   createTile(c, done){ const cv = document.createElement('canvas'); cv.width = cv.height = c.z > ZT ? TS * mini : TS; cv._c = {x:c.x, y:c.y, z:c.z}; cv._gen = 1; draw(cv, cv._c, 1).then(()=>done(null, cv), e=>{ console.warn('淹水潛勢', e.message); if(!Layer.bad){ Layer.bad = 1; _setOverlayMsg('淹水潛勢圖資載入失敗，請再點一次'); setTimeout(()=>{ Layer.bad = 0; _setOverlayMsg(''); }, 6000); } done(e, cv); }); return cv; },
   //  雨量改變：同一批圖磚重畫，不重新下載
-  repaint(){ this._ver = (this._ver || 0) + 1; for(const t of Object.values(this._tiles)){ const cv = t.el; cv._gen++; if(per() !== !!cv._id) cv._id = null; draw(cv, cv._c, cv._gen).catch(()=>{}); } if(is3() && View3D.sync){ View3D.gl.triggerRepaint(); clearTimeout(this._s3); this._s3 = setTimeout(()=>View3D.sync(), 140); } }
+  repaint(){ this._ver = (this._ver || 0) + 1; if(is3() && View3D.rain){ this._old = 1; View3D.rain(); return; }      // 3D 開著時底下的 2D 看不到，不重畫；回到 2D 再補
+    this._old = 0; for(const t of Object.values(this._tiles)){ const cv = t.el; cv._gen++; if(per() !== !!cv._id) cv._id = null; draw(cv, cv._c, cv._gen).catch(()=>{}); } }
 });
 let lay = null; const layer = ()=>lay = new Layer({pane:'hazPane', zIndex:200, minNativeZoom:7, maxNativeZoom:20, maxZoom:22, updateWhenZooming:false, className:'fl-tile', attribution:'經濟部水利署、內政部數值地形'});
 //  滑鼠位置的深度級別 → {k, h, mm} 或 null（資料還在路上時回 null，下一次移動就有）
@@ -93,6 +96,8 @@ async function mode(m){
   stop(); if(m === 'x'){ await _lib('exercise.js'); return Exer.open(); } m = m === 'fc' ? 'f' : m; if(m === 'k'){ await Cases.load(); if(S.ev < 0) S.ev = Cases.best(where()); } const v = m === 'f' ? S.hi ? 'fch' : 'fc' : m === 'k' ? 'k' + S.ev : key(S.h, snap(S.h, S.mm));
   if(!_haz.flood && slope()){ S.sm = m; live(); return; } return Scene.user('flood', v);
 }
+//  兵推：雨集中在某一段時，淹水改用那一段；null＝回到總量
+function peak(v){ const a = JSON.stringify(S.win); S.win = v; if(a !== JSON.stringify(v) && custom()) live(); }
 //  選一場案例
 const event = i=>{ S.ev = +i; return mode('k'); };
 
@@ -107,7 +112,7 @@ function track(h){
   const M = MM[h], n = M.length - 1, p = spotOf(h, OFF[h]), w = where(), A = h <= 6 && w.length > 3 && window.Warn ? Warn.of(w, h) : null, big = M[n] > 1000 ? 500 : M[n] > 500 ? 200 : 100;
   const T = EQ[h] ? M.filter(v=>v % (h === 1 ? 50 : 100) === 0 || v === M[0]) : M.filter(v=>WRA[h].includes(v) || v % big === 0 && v > OFF[h]);
   for(let i = 1; i < T.length; i++) if(spotOf(h, T[i]) - spotOf(h, T[i - 1]) < 6) T.splice(T[i] === OFF[h] ? i - 1 : i, 1), i--;      // 靠太近的刻度只留一個
-  return `<div class="rs-t"><i style="width:${p}%"></i><u style="left:${p}%"></u>${A ? `<em style="left:${spotOf(h, A[0])}%" title="一級淹水警戒 ${A[0]} 毫米：易淹水的村里開始淹"></em>` : ''}${T.map(v=>`<b${v % 1000 && v !== OFF[h] && v !== T[0] && v !== M[n] ? ' class="mi"' : v !== OFF[h] && v !== T[0] && v !== M[n] ? ' class="md"' : ''} style="left:${spotOf(h, v)}%">${v}</b>`).join('')}${marks(h).map(q=>`<s style="left:${spotOf(h, q[0])}%" title="${q[1]} ${q[0].toLocaleString()} 毫米（${q[2]}）"></s>`).join('')}</div>`;
+  return `<div class="rs-t"><i style="width:${p}%"></i><u style="left:${p}%"></u>${A ? `<em style="left:${spotOf(h, A[0])}%" title="水利署一級淹水警戒值 ${A[0]} 毫米：易淹水的村里開始淹"></em>` : ''}${T.map(v=>`<b${v % 1000 && v !== OFF[h] && v !== T[0] && v !== M[n] ? ' class="mi"' : v !== OFF[h] && v !== T[0] && v !== M[n] ? ' class="md"' : ''} style="left:${spotOf(h, v)}%">${v}</b>`).join('')}${marks(h).map(q=>`<s style="left:${spotOf(h, q[0])}%" title="${q[1]} ${q[0].toLocaleString()} 毫米（${q[2]}）"></s>`).join('')}</div>`;
 }
 const IC = {grip:'<svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="4" r="1.600"/><circle cx="9" cy="4" r="1.600"/><circle cx="3" cy="10" r="1.600"/><circle cx="9" cy="10" r="1.600"/><circle cx="3" cy="16" r="1.600"/><circle cx="9" cy="16" r="1.600"/></g></svg>', up:'<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 13l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg>', dn:'<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 7l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
 const TABS = [['c', '自訂'], ['f', '預報'], ['k', '案例'], ['x', '兵推']];
@@ -138,7 +143,7 @@ function bar(){
   const n0 = el.querySelector('.rs-n'); if(n0) n0.textContent = lab();
   if(c && !U.min){ const r = el.querySelector('.rs-r input'), n = el.querySelector('input[type=number]'), i = spotOf(S.h, S.mm) / 100 * (M.length - 1); if(Math.abs(+r.value - i) > .01) r.value = Math.round(i); r.setAttribute('aria-valuetext', `${Math.round(S.mm)} 毫米`); if(document.activeElement !== n) n.value = Math.round(S.mm);
     const k = el.querySelector('.rs-k'), e = _haz.flood && S.mm > OFF[S.h], past = marks(S.h).find(q=>Math.abs(q[0] - S.mm) <= Math.max(5, S.mm * .05)), A = S.h <= 6 && w.length > 3 && window.Warn ? Warn.of(w, S.h) : null; k.className = 'rs-k' + (e ? ' est' : '');
-    const T = [past ? `<b>${past[1]}</b> ${past[0].toLocaleString()} 毫米（${past[2]}）` : _haz.flood || imp() ? `<i></i>${kind(S.h, Math.round(S.mm))}` : '只算這場雨', A ? S.mm >= A[0] ? `<b>${w.slice(3)}達到一級淹水警戒</b>（${A[0]} 毫米）` : `${w.slice(3)}一級淹水警戒 ${A[0]} 毫米` : '']; k.innerHTML = T.filter(Boolean).map(x=>`<span>${x}</span>`).join(''); el.querySelector('.rs-pl').textContent = run ? '❚❚' : '▶'; }
+    const T = [past ? `<b>${past[1]}</b> ${past[0].toLocaleString()} 毫米（${past[2]}）` : _haz.flood || imp() ? `<i></i>${kind(S.h, Math.round(S.mm))}` : '只算這場雨', A ? S.mm >= A[0] ? `<b>${w.slice(3)}達到水利署一級淹水警戒值</b>（${A[0]} 毫米）` : `${w.slice(3)}一級淹水警戒 ${A[0]} 毫米` : '']; k.innerHTML = T.filter(Boolean).map(x=>`<span>${x}</span>`).join(''); el.querySelector('.rs-pl').textContent = run ? '❚❚' : '▶'; }
   if(window.Drill) Drill.chips(el.querySelector('.rs-p'), U.min);
 }
 const css = document.createElement('style'); css.textContent = `#rs{position:absolute;box-sizing:border-box;z-index:1100;left:calc(var(--L,340px) + 66px);right:calc(var(--R,350px) + 56px);top:70px;margin:0 auto;max-width:640px;background:rgba(7,20,33,.93);border:1px solid #1e4d70;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.4),inset 0 1px 0 rgba(120,200,255,.08);color:#e3eef8;padding:7px 9px 8px;font-family:"Noto Sans TC",system-ui,sans-serif;font-size:13px}#rs[hidden],#rs [hidden]{display:none}#rs.mv{right:auto;margin:0;width:min(640px,calc(100% - 16px))}#rs.min{max-width:560px;padding:4px 7px;border-radius:24px}#rs.min.mv{width:auto}
@@ -158,5 +163,5 @@ const css = document.createElement('style'); css.textContent = `#rs{position:abs
 @media (max-width:1000px){#rs,.rs-h{touch-action:none}.rs-l,.rs-p,.rs-f{touch-action:pan-y}}
 @media (max-width:640px){#rs::before{content:'';display:block;width:38px;height:4px;border-radius:2px;background:#2f5a78;margin:0 auto 5px}#rs.min::before{display:none}}
 @media (max-width:380px){.rs-g button{padding:11px 8px}.rs-v span{display:none}.rs-d{font-size:11px;gap:2px 3px}.rs-d i{width:13px;margin-left:3px}}`; document.head.appendChild(css);
-window.Rain = {S, U, way, set, step, dur, mode, event, cur, custom, fc, cas, per, src, lab, kind, name, town, site, area, areas, eq24, layer, at, bar, parse, key, where, play, stop, MM, OFF, on:f=>hooks.push(f), tell, sim:()=>{ const c = cur(); return FR.sim(c.h, c.mm); }, get TR(){ return TR; }, get running(){ return !!run; }, get lay(){ return lay; }, get el(){ return el; }};
+window.Rain = {S, U, way, set, step, dur, mode, event, cur, custom, fc, cas, per, src, lab, kind, name, town, site, area, areas, eq24, layer, at, bar, parse, key, where, play, stop, MM, OFF, on:f=>hooks.push(f), tell, flood, peak, sim:()=>{ const c = flood(); return FR.sim(c.h, c.mm); }, get TR(){ return TR; }, get running(){ return !!run; }, get lay(){ return lay; }, get el(){ return el; }};
 })();

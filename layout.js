@@ -253,16 +253,17 @@ body.imp-near #colorbar{display:none!important}
 
   // ── 工具 ──
   const bSrc = el('button', 'b', '資料來源'); bSrc.id = 'bSrc';                                    // 點了才載入 sources.js
-  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20261231a', onload:go})); };
-  const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), bSrc, btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv')]);
+  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20270102a', onload:go})); };
+  const bPush = el('button', 'b', '推播預覽'); bPush.id = 'bPush'; bPush.onclick = ()=>{ hide($('u2ToolMenu')); _lib('push.js').then(()=>Push.open()).catch(e=>console.warn('推播預覽', e.message)); };
+  const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), bPush, bSrc, btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv')]);
 
   // ── 看什麼：指標（累積雨量、ETR2%…）與疊加的圖層 ──
   const base = drop('u2BaseMenu', '底圖', ['bHimawari', 'himaBand', 'bTerrain', 'bWindField', 'bDarkSea', 'bTownName', 'bBlurRender'].map($));
   const typh = drop('u2TyMenu', '颱風', ['bTyphoon', 'bMty'].map($));
   const A = el('div', 'u2-row u2-a'), modes = el('div', 'bg seg'), lay = el('div', 'bg');
   ['bRain', 'bEtr', 'bRisk', 'bWarn', 'bWind', 'bWave', 'bTemp'].forEach(k=>$(k) && modes.appendChild($(k)));
-  const lsb = el('button', 'b on', '警戒'); lsb.id = 'u2-lsb'; lsb.onclick = ()=>{ lsb.classList.toggle('on', !document.body.classList.toggle('no-lsb')); inset(); };
-  const LAY = [[lsb, 'lsb', '警戒'], [$('bShort'), 'short', '短時監測'], [$('bImpact'), 'imp', '影響建物'], [$('bAr6'), 'haz', '災害潛勢'], [typh, 'ty', '颱風'], [$('bFac'), 'fac', '公共設施'], [$('bTrans'), 'road', '交通'], [base, 'base', '底圖']];
+  const lsb = el('button', 'b on', '提醒'); lsb.id = 'u2-lsb'; lsb.onclick = ()=>{ lsb.classList.toggle('on', !document.body.classList.toggle('no-lsb')); inset(); };
+  const LAY = [[lsb, 'lsb', '提醒'], [$('bShort'), 'short', '短時監測'], [$('bImpact'), 'imp', '影響建物'], [$('bAr6'), 'haz', '災害潛勢'], [typh, 'ty', '颱風'], [$('bFac'), 'fac', '公共設施'], [$('bTrans'), 'road', '交通'], [base, 'base', '底圖']];
   const seg3 = el('span', 'seg'); seg3.id = 'u2-v3'; seg3.setAttribute('role', 'group'); seg3.setAttribute('aria-label', '檢視方式'); ['b2d', 'b3d'].forEach(k=>seg3.appendChild($(k)));
   const mwrap = el('div', 'u2-modes'); mwrap.appendChild(modes);
   if(phone){ LAY.slice(1).forEach(([b])=>b && lay.appendChild(b)); A.append($('countyPick'), modes, el('span', 'u2-sep'), lay); main.appendChild(seg3); }
@@ -309,7 +310,7 @@ body.imp-near #colorbar{display:none!important}
     fold.onclick = ()=>{ const c = document.body.classList.toggle('u2-fold'); fold.textContent = c ? '▴' : '▾'; fold.setAttribute('aria-label', c ? '展開時間列' : '收合時間列'); };
     let auto = false; new MutationObserver(()=>{ const i = document.body.classList.contains('imp-on'); if(i !== auto){ auto = i; if(document.body.classList.contains('u2-fold') !== i) fold.click(); } }).observe(document.body, {attributes:true, attributeFilter:['class']});      // 看影響建物時，時間列收成一列
   }
-  if(!phone && window.innerWidth < 1280) lsb.onclick();                      // 螢幕較窄：警戒面板先收著，按左側「警戒」打開
+  if(!phone && window.innerWidth < 1280) lsb.onclick();                      // 螢幕較窄：提醒面板先收著，按左側「提醒」打開
   old.forEach(r=>{ if(r !== wrap && r.id !== 'cust-ctrl' && r.id !== 'custom-scale-editor') r.style.display = 'none'; });
   inset();
   //  縮放到縣市、路段時避開面板；固定尺寸的動畫（animate:false）不受影響
@@ -353,7 +354,8 @@ body.imp-near #colorbar{display:none!important}
     if(k === 'sb' && !same) setTimeout(()=>{ try{ selected ? updateInfo(selected) : updateAllDistrictCharts(); }catch(e){} }, 60);      // 面板剛打開才有寬度，圖要重畫
   }
   function mark(){ const k = $('ask').classList.contains('on') ? 'ask' : SHEET.find(s=>document.body.classList.contains('u2s-' + s)) || 'map'; [...nav.children].forEach(b=>b.classList.toggle('on', b.dataset.k === k)); }
-  [['map', '地圖'], ['ctrl', '圖層與時間'], ['lsb', '警戒'], ['sb', '鄉鎮'], ['ask', 'FORMOSA 說']].forEach(([k, t])=>{ const b = el('button', '', `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>${t}`); b.dataset.k = k; b.onclick = ()=>open(k); nav.appendChild(b); });
+  [['map', '地圖'], ['ctrl', '圖層與時間'], ['lsb', '提醒'], ['sb', '鄉鎮'], ['ask', 'FORMOSA 說']].forEach(([k, t])=>{ const b = el('button', '', `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>${t}`); b.dataset.k = k; b.onclick = ()=>open(k); nav.appendChild(b); });
+  window._u2sheet = k=>{ if(!document.body.classList.contains('u2s-' + k)) open(k); };      // FORMOSA 說要打開某個面板時用
   document.body.appendChild(nav);
   new MutationObserver(mark).observe($('ask'), {attributes:true, attributeFilter:['class']});
   mark();
