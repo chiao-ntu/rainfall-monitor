@@ -260,7 +260,7 @@ body.imp-near #colorbar{display:none!important}
 
   // ── 工具 ──
   const bSrc = el('button', 'b', '資料來源'); bSrc.id = 'bSrc';                                    // 點了才載入 sources.js
-  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20270102d', onload:go})); };
+  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20270102e', onload:go})); };
   const bPush = el('button', 'b', '推播預覽'); bPush.id = 'bPush'; bPush.onclick = ()=>{ hide($('u2ToolMenu')); _lib('push.js').then(()=>Push.open()).catch(e=>console.warn('推播預覽', e.message)); };
   const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), bPush, bSrc, btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv')]);
 

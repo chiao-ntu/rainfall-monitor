@@ -39,10 +39,10 @@
      若本地檔缺失，下面的 onerror 會自動退回 CDN，不會直接開天窗。 -->
 <link rel="stylesheet" href="vendor/leaflet.css"/>
 <script src="vendor/leaflet.js"></script>
-<script src="flow.js?v=20270102d"></script>
-<script src="route.js?v=20270102d"></script>
-<script src="windmap.js?v=20270102d"></script>
-<script src="ahead.js?v=20270102d"></script>
+<script src="flow.js?v=20270102e"></script>
+<script src="route.js?v=20270102e"></script>
+<script src="windmap.js?v=20270102e"></script>
+<script src="ahead.js?v=20270102e"></script>
 <script src="cwa_win.js?v=20261231c"></script>
 <script src="stn_rain.js?v=20261231c"></script>
   <script>
@@ -1442,7 +1442,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2027-01-02T09:00Z';
+const FORMOSA_BUILD = '2027-01-02T12:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -17579,15 +17579,15 @@ function toggleBlurRender(){
       id="scn-apply" onclick="scnApplyAndClose()">確定套用</button>
   </div>
 </div>
-<script src="rain-core.js?v=20270102d" onerror="console.warn('rain-core.js 載入失敗')"></script>
-<script src="cases.js?v=20270102d" onerror="console.warn('cases.js 載入失敗')"></script>
-<script src="rain.js?v=20270102d" onerror="console.warn('rain.js 載入失敗')"></script>
-<script src="places.js?v=20270102d" onerror="console.warn('places.js 載入失敗')"></script>
-<script src="effect.js?v=20270102d" onerror="console.warn('effect.js 載入失敗')"></script>
-<script src="drill.js?v=20270102d" onerror="console.warn('drill.js 載入失敗')"></script>
-<script src="exits.js?v=20270102d" onerror="console.warn('exits.js 載入失敗')"></script>
-<script src="scene.js?v=20270102d" onerror="console.warn('scene.js 載入失敗')"></script>
-<script src="layout.js?v=20270102d" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
-<script src="fx.js?v=20270102d" onerror="console.warn('fx.js 載入失敗')"></script>
+<script src="rain-core.js?v=20270102e" onerror="console.warn('rain-core.js 載入失敗')"></script>
+<script src="cases.js?v=20270102e" onerror="console.warn('cases.js 載入失敗')"></script>
+<script src="rain.js?v=20270102e" onerror="console.warn('rain.js 載入失敗')"></script>
+<script src="places.js?v=20270102e" onerror="console.warn('places.js 載入失敗')"></script>
+<script src="effect.js?v=20270102e" onerror="console.warn('effect.js 載入失敗')"></script>
+<script src="drill.js?v=20270102e" onerror="console.warn('drill.js 載入失敗')"></script>
+<script src="exits.js?v=20270102e" onerror="console.warn('exits.js 載入失敗')"></script>
+<script src="scene.js?v=20270102e" onerror="console.warn('scene.js 載入失敗')"></script>
+<script src="layout.js?v=20270102e" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
+<script src="fx.js?v=20270102e" onerror="console.warn('fx.js 載入失敗')"></script>
 </body>
 </html>
