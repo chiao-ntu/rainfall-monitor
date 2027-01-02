@@ -39,10 +39,10 @@
      若本地檔缺失，下面的 onerror 會自動退回 CDN，不會直接開天窗。 -->
 <link rel="stylesheet" href="vendor/leaflet.css"/>
 <script src="vendor/leaflet.js"></script>
-<script src="flow.js?v=20270102f"></script>
-<script src="route.js?v=20270102f"></script>
-<script src="windmap.js?v=20270102f"></script>
-<script src="ahead.js?v=20270102f"></script>
+<script src="flow.js?v=20270102g"></script>
+<script src="route.js?v=20270102g"></script>
+<script src="windmap.js?v=20270102g"></script>
+<script src="ahead.js?v=20270102g"></script>
 <script src="cwa_win.js?v=20261231c"></script>
 <script src="stn_rain.js?v=20261231c"></script>
   <script>
@@ -62,7 +62,7 @@
 body{font-family:'Microsoft JhengHei',sans-serif;background:#0c1822;color:#dde8f2;height:100vh;display:flex;flex-direction:column;overflow:hidden}
 #hdr{background:#091520;border-bottom:1px solid #1a3348;padding:6px 14px;display:flex;align-items:center;gap:8px;flex-shrink:0;flex-wrap:wrap}
 #hdr h1{font-size:12px;font-weight:700;color:#6bc8e8}
-#hdr .sub{font-size:10px;color:#3a6080}
+#hdr .sub{font-size:10px;color:#7f9db6}
 .tag{border-radius:3px;padding:2px 7px;font-size:10px;border:1px solid}
 .tag.agency{background:#0e2a42;border-color:#1e5070;color:#6bc8e8}
 .tag.sim{background:#1a2a0a;border-color:#3a6010;color:#8ad040}
@@ -81,7 +81,7 @@ body.panel-full #lsb{ padding:0 12px; box-sizing:border-box }
 /* 全螢幕時表格與圖表同步限寬，欄位才不會拉開 */
 body.panel-full table{ max-width:1100px }
 body.panel-full canvas{ max-width:1100px }
-.cl{font-size:10px;color:#3a6080;white-space:nowrap}
+.cl{font-size:10px;color:#7f9db6;white-space:nowrap}
 .bg{display:flex;gap:2px;flex-wrap:wrap}
 .dd-menu{display:none;position:fixed;z-index:5000;background:#061220;border:1px solid #1a4060;border-radius:4px;
   padding:5px 8px;min-width:170px;max-width:320px;max-height:70vh;overflow-y:auto;font-size:11px;color:#cfe4f5;
@@ -407,7 +407,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
          margin-bottom:3px">
       <button class="b" id="bPlay" onclick="toggleAnim()"
         style="border-color:#3a8a5a;color:#7ee8a8;padding:1px 9px">▶ 播放</button>
-      <span style="font-size:10px;color:#5a7a95">幀距</span>
+      <span style="font-size:10px;color:#7f9db6">幀距</span>
       <select id="anim-step" onchange="_animRebuild()"
         style="font-size:10px;padding:1px 4px;background:#061220;color:#cfe4f5;
         border:1px solid #1a4060;border-radius:3px">
@@ -415,7 +415,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
         <option value="30">30 分鐘</option>
         <option value="10">10 分鐘</option>
       </select>
-      <span style="font-size:10px;color:#5a7a95">速度</span>
+      <span style="font-size:10px;color:#7f9db6">速度</span>
       <select id="anim-fps"
         style="font-size:10px;padding:1px 4px;background:#061220;color:#cfe4f5;
         border:1px solid #1a4060;border-radius:3px">
@@ -429,7 +429,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
         text-align:right"></span>
     </div>
     <div class="sl-wrap" style="width:100%;justify-content:flex-end;gap:6px">
-      <span style="font-size:10px;color:#5a7a95">精度</span>
+      <span style="font-size:10px;color:#7f9db6">精度</span>
       <select id="cust-step" onchange="setCustStep(this.value)"
         style="font-size:10px;padding:1px 4px;background:#061220;color:#cfe4f5;
         border:1px solid #1a4060;border-radius:3px">
@@ -491,7 +491,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
   <div class="ctrl-row" id="model-row-wrap" style="display:none">
     <div class="bg" id="model-row">
       
-      <span style="color:#4a6a8a;font-size:10px;margin:0 3px 0 0">融合校正</span>
+      <span style="color:#7f9db6;font-size:10px;margin:0 3px 0 0">融合校正</span>
       <button class="b model-btn on" id="mBlend" onclick="setModel('blend')"
         style="border-color:#c8a45a;color:#f0c878">FORMOSA</button>
       <button class="b model-btn" id="mFc" onclick="setModel('fc')" style="border-color:#8a6a3a;color:#f0c878">F-c</button><button class="b" onclick="openFcPanel()" style="padding:1px 5px;border-color:#8a6a3a;color:#f0c878">✎</button>
@@ -499,7 +499,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       <button class="b model-btn"    id="mCwaf"  onclick="setModel('cwaf')">CWA+F</button>
       <button class="b model-btn hi-btn"    id="mHi"    onclick="setModel('hi')">強降雨</button>
       <button class="b model-btn lo-btn"    id="mLo"    onclick="setModel('lo')">弱降雨</button>
-      <span style="color:#4a6a8a;font-size:10px;margin:0 3px">｜傳統物理</span>
+      <span style="color:#7f9db6;font-size:10px;margin:0 3px">｜傳統物理</span>
       <button class="b model-btn"    id="mCwa"   onclick="setModel('cwa')">CWA</button>
       <button class="b model-btn"    id="mWrf"   onclick="setModel('wrf')">CWA WRF</button>
       <button class="b model-btn"    id="mJma"   onclick="setModel('jma')">JMA</button>
@@ -512,7 +512,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       <button class="b model-btn" id="mKma"  onclick="setModel('kma')">KMA</button>
       <button class="b model-btn" id="mBom"  onclick="setModel('bom')">BOM</button>
       <button class="b model-btn" id="mCma"  onclick="setModel('cma')">CMA</button>
-      <span style="color:#4a6a8a;font-size:10px;margin:0 3px">｜AI</span>
+      <span style="color:#7f9db6;font-size:10px;margin:0 3px">｜AI</span>
       <button class="b model-btn"    id="mAifs"  onclick="setModel('aifs')"
         style="border-color:#7a5a9a;color:#c8a8e8">EC-AIFS</button>
       <button class="b model-btn"    id="mAigfs" onclick="setModel('aigfs')"
@@ -823,11 +823,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
           <input id="rank-from" type="number" min="1" value="1" onchange="renderRankList()"
             style="width:44px;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;
             border:1px solid #1a4060;border-radius:3px">
-          <span style="font-size:11px;color:#5a7a95">–</span>
+          <span style="font-size:11px;color:#7f9db6">–</span>
           <input id="rank-to" type="number" min="1" value="20" onchange="renderRankList()"
             style="width:52px;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;
             border:1px solid #1a4060;border-radius:3px">
-          <span id="rank-total" style="font-size:10px;color:#5a7a95"></span>
+          <span id="rank-total" style="font-size:10px;color:#7f9db6"></span>
           <select id="rank-zone" onchange="renderRankList()"
             style="flex:1;min-width:90px;font-size:11px;padding:3px;
             background:#061220;color:#cfe4f5;border:1px solid #1a4060;border-radius:3px">
@@ -870,11 +870,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
           <input id="ct-from" type="number" min="1" value="1" onchange="drawCountyTowns()"
             style="width:44px;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;
             border:1px solid #1a4060;border-radius:3px">
-          <span style="font-size:11px;color:#5a7a95">–</span>
+          <span style="font-size:11px;color:#7f9db6">–</span>
           <input id="ct-to" type="number" min="1" value="20" onchange="drawCountyTowns()"
             style="width:52px;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;
             border:1px solid #1a4060;border-radius:3px">
-          <span id="ct-total" style="font-size:10px;color:#5a7a95"></span>
+          <span id="ct-total" style="font-size:10px;color:#7f9db6"></span>
         </div>
         <div style="display:flex;gap:3px;margin-bottom:5px">
           <select id="ct-zone" onchange="drawCountyTowns()" style="flex:1;min-width:110px;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;border:1px solid #1a4060;border-radius:3px">
@@ -921,11 +921,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
           <input id="margin-from" type="number" min="1" value="1" onchange="drawEtrWaterfall(selected)"
             style="width:44px;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;
             border:1px solid #1a4060;border-radius:3px">
-          <span style="font-size:11px;color:#5a7a95">–</span>
+          <span style="font-size:11px;color:#7f9db6">–</span>
           <input id="margin-to" type="number" min="1" value="20" onchange="drawEtrWaterfall(selected)"
             style="width:52px;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;
             border:1px solid #1a4060;border-radius:3px">
-          <span id="margin-total" style="font-size:10px;color:#5a7a95"></span>
+          <span id="margin-total" style="font-size:10px;color:#7f9db6"></span>
         </div>
         <div style="display:flex;gap:3px;margin-bottom:5px">
           <select id="margin-zone" onchange="drawEtrWaterfall(selected)" style="flex:1;min-width:110px;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;border:1px solid #1a4060;border-radius:3px">
@@ -940,7 +940,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
              控制列沿用給預測達標時間使用 -->
 
         <!-- ETR2 瀑布圖：逐時段的累積與折減（選鄉鎮後才有意義） -->
-        <canvas id="cv-waterfall" style="width:100%;height:300px;display:block;
+        <canvas id="cv-waterfall" style="width:100%;height:340px;display:block;
           background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-waterfall', event)"
           onmousemove="showChartTooltip(event,'cv-waterfall')"
@@ -952,7 +952,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
         <span>雨量與地形分佈</span><span class="sec-arrow" id="arrow-etrphase">▸</span>
       </div>
       <div class="sec-body" id="body-etrphase" style="display:none">
-        <canvas id="cv-etrphase" style="width:100%;height:200px;display:block;
+        <canvas id="cv-etrphase" style="width:100%;height:250px;display:block;
           background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-etrphase', event)"></canvas>
       </div>
@@ -962,7 +962,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
         <span>海拔與雨量</span><span class="sec-arrow" id="arrow-elevrain">▸</span>
       </div>
       <div class="sec-body" id="body-elevrain" style="display:none">
-        <canvas id="cv-elevrain" style="width:100%;height:200px;display:block;
+        <canvas id="cv-elevrain" style="width:100%;height:250px;display:block;
           background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-elevrain', event)"></canvas>
       </div>
@@ -977,14 +977,14 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
         <div id="daily-all">
 
         <canvas id="cv-all-daily" width="280" height="130"
-          style="width:100%;height:130px;display:block;background:#060f18;border-radius:3px;cursor:zoom-in"
+          style="width:100%;height:214px;display:block;background:#060f18;border-radius:3px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-all-daily', event)"
           onmousemove="showChartTooltip(event,'cv-all-daily')"
           onmouseleave="hideChartTooltip()"></canvas>
         </div>
         <div id="daily-town" style="display:none">
 
-        <canvas id="cv" style="width:100%;height:90px;display:block;background:#060f18;border-radius:3px;cursor:zoom-in"
+        <canvas id="cv" style="width:100%;height:204px;display:block;background:#060f18;border-radius:3px;cursor:zoom-in"
           onclick="toggleChartZoom('cv', event)"
           onmousemove="showChartTooltip(event,'cv')" onmouseleave="hideChartTooltip()"></canvas>
         </div>
@@ -1006,21 +1006,16 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
         <div id="hyeto-all">
 
         <canvas id="cv-all-hyeto" width="280" height="130"
-          style="width:100%;height:130px;display:block;background:#040c14;border-radius:3px;cursor:zoom-in"
+          style="width:100%;height:220px;display:block;background:#040c14;border-radius:3px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-all-hyeto', event)"
           onmousemove="showChartTooltip(event,'cv-all-hyeto')"
           onmouseleave="hideChartTooltip()"></canvas>
         </div>
         <div id="hyeto-town" style="display:none">
 
-        <canvas id="cv-district-hyeto" width="260" height="100" style="width:100%;height:100px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
+        <canvas id="cv-district-hyeto" width="260" height="100" style="width:100%;height:204px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-district-hyeto', event)"
           onmousemove="showChartTooltip(event,'cv-district-hyeto')" onmouseleave="hideChartTooltip()"></canvas>
-        <div style="display:flex;gap:8px;margin-top:4px;font-size:9px;color:#5a8aaa;flex-wrap:wrap">
-          <span><span style="display:inline-block;width:8px;height:8px;background:#4a7ab0;margin-right:3px"></span>觀測(日)</span>
-          <span><span style="display:inline-block;width:8px;height:8px;background:#6ad8f0;margin-right:3px"></span>QPF預測(6h)</span>
-          <span><span style="display:inline-block;width:14px;height:2px;background:#ff9933;margin-right:3px;vertical-align:middle"></span>ETR2%</span>
-        </div>
         </div>
       </div>
     </div>
@@ -1049,11 +1044,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
           <input id="sr-from" type="number" min="1" value="1" onchange="drawStnRankChart(selected)"
             style="width:44px;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;
             border:1px solid #1a4060;border-radius:3px">
-          <span style="font-size:11px;color:#5a7a95">–</span>
+          <span style="font-size:11px;color:#7f9db6">–</span>
           <input id="sr-to" type="number" min="1" value="20" onchange="drawStnRankChart(selected)"
             style="width:52px;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;
             border:1px solid #1a4060;border-radius:3px">
-          <span id="sr-total" style="font-size:10px;color:#5a7a95"></span>
+          <span id="sr-total" style="font-size:10px;color:#7f9db6"></span>
         </div>
         <div style="display:flex;gap:3px;margin-bottom:5px">
           <select id="sr-zone" onchange="drawStnRankChart(selected)" style="flex:1;min-width:110px;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;border:1px solid #1a4060;border-radius:3px">
@@ -1084,11 +1079,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
           <input id="sl-from" type="number" min="1" value="1" onchange="renderStationList()"
             style="width:44px;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;
             border:1px solid #1a4060;border-radius:3px">
-          <span style="font-size:11px;color:#5a7a95">–</span>
+          <span style="font-size:11px;color:#7f9db6">–</span>
           <input id="sl-to" type="number" min="1" value="20" onchange="renderStationList()"
             style="width:52px;font-size:11px;padding:3px;background:#061220;color:#cfe4f5;
             border:1px solid #1a4060;border-radius:3px">
-          <span id="sl-total" style="font-size:10px;color:#5a7a95"></span>
+          <span id="sl-total" style="font-size:10px;color:#7f9db6"></span>
         </div>
       </div>
     </div>
@@ -1104,15 +1099,15 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       </div>
       <div class="sec-body" id="body-windday" style="display:none">
         <div style="font-size:10px;color:#9fc8e8;margin:2px 0 1px">平均風</div>
-        <canvas id="cv-wind-day" style="width:100%;height:150px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
+        <canvas id="cv-wind-day" style="width:100%;height:176px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-wind-day', event)"
           onmousemove="showChartTooltip(event,'cv-wind-day')" onmouseleave="hideChartTooltip()"></canvas>
         <div style="font-size:10px;color:#9fc8e8;margin:6px 0 1px">陣風</div>
-        <canvas id="cv-wind-day-gust" style="width:100%;height:150px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
+        <canvas id="cv-wind-day-gust" style="width:100%;height:176px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-wind-day-gust', event)"
           onmousemove="showChartTooltip(event,'cv-wind-day-gust')" onmouseleave="hideChartTooltip()"></canvas>
         <div style="font-size:10px;color:#9fc8e8;margin:6px 0 1px">陣風推估</div>
-        <canvas id="cv-wind-day-est" style="width:100%;height:150px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
+        <canvas id="cv-wind-day-est" style="width:100%;height:176px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-wind-day-est', event)"
           onmousemove="showChartTooltip(event,'cv-wind-day-est')" onmouseleave="hideChartTooltip()"></canvas>
       </div>
@@ -1123,15 +1118,15 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       </div>
       <div class="sec-body" id="body-windhr" style="display:none">
         <div style="font-size:10px;color:#9fc8e8;margin:2px 0 1px">平均風</div>
-        <canvas id="cv-wind-hr" style="width:100%;height:150px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
+        <canvas id="cv-wind-hr" style="width:100%;height:176px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-wind-hr', event)"
           onmousemove="showChartTooltip(event,'cv-wind-hr')" onmouseleave="hideChartTooltip()"></canvas>
         <div style="font-size:10px;color:#9fc8e8;margin:6px 0 1px">陣風</div>
-        <canvas id="cv-wind-hr-gust" style="width:100%;height:150px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
+        <canvas id="cv-wind-hr-gust" style="width:100%;height:176px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-wind-hr-gust', event)"
           onmousemove="showChartTooltip(event,'cv-wind-hr-gust')" onmouseleave="hideChartTooltip()"></canvas>
         <div style="font-size:10px;color:#9fc8e8;margin:6px 0 1px">陣風推估</div>
-        <canvas id="cv-wind-hr-est" style="width:100%;height:150px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
+        <canvas id="cv-wind-hr-est" style="width:100%;height:176px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-wind-hr-est', event)"
           onmousemove="showChartTooltip(event,'cv-wind-hr-est')" onmouseleave="hideChartTooltip()"></canvas>
       </div>
@@ -1142,11 +1137,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       </div>
       <div class="sec-body" id="body-wave" style="display:none">
         <div style="font-size:10px;color:#9fc8e8;margin:2px 0 1px">逐日（各日最大）</div>
-        <canvas id="cv-wave-day" style="width:100%;height:150px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
+        <canvas id="cv-wave-day" style="width:100%;height:176px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-wave-day', event)"
           onmousemove="showChartTooltip(event,'cv-wave-day')" onmouseleave="hideChartTooltip()"></canvas>
         <div style="font-size:10px;color:#9fc8e8;margin:6px 0 1px">逐時</div>
-        <canvas id="cv-wave-hr" style="width:100%;height:150px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
+        <canvas id="cv-wave-hr" style="width:100%;height:176px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-wave-hr', event)"
           onmousemove="showChartTooltip(event,'cv-wave-hr')" onmouseleave="hideChartTooltip()"></canvas>
       </div>
@@ -1157,11 +1152,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       </div>
       <div class="sec-body" id="body-temp" style="display:none">
         <div style="font-size:10px;color:#9fc8e8;margin:2px 0 1px">逐日（各日最高）</div>
-        <canvas id="cv-temp-day" style="width:100%;height:150px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
+        <canvas id="cv-temp-day" style="width:100%;height:176px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-temp-day', event)"
           onmousemove="showChartTooltip(event,'cv-temp-day')" onmouseleave="hideChartTooltip()"></canvas>
         <div style="font-size:10px;color:#9fc8e8;margin:6px 0 1px">逐時</div>
-        <canvas id="cv-temp-hr" style="width:100%;height:150px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
+        <canvas id="cv-temp-hr" style="width:100%;height:176px;display:block;background:#040c14;border-radius:4px;cursor:zoom-in"
           onclick="toggleChartZoom('cv-temp-hr', event)"
           onmousemove="showChartTooltip(event,'cv-temp-hr')" onmouseleave="hideChartTooltip()"></canvas>
       </div>
@@ -1192,7 +1187,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
       </div>
       <div class="sec-body" id="body-blend" style="display:none">
         <div id="blend-detail" style="font-size:11px;color:#cfe4f5;line-height:1.7"></div>
-        <div style="font-size:9px;color:#3a6080;margin-top:6px">
+        <div style="font-size:9px;color:#7f9db6;margin-top:6px">
           方法依據：NOAA National Blend of Models、Met Office IMPROVER。<br>
           CMPF：Calibrated Multi-source Precipitation Forecast</div>
       </div>
@@ -1442,7 +1437,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2027-01-02T18:00Z';
+const FORMOSA_BUILD = '2027-01-02T21:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -1573,11 +1568,11 @@ function _etrHistHtml(curSet){
       <span style="cursor:pointer;text-decoration:underline dotted;color:#8ab8d8"
         onclick="focusTownship('${county}','${township}')">${county} ${township}</span>
       <span><span style="color:${col};font-weight:700">${pct}%</span>
-      <span style="color:#5a7a9a;font-size:9px">（${dt.getMonth()+1}/${dt.getDate()}）</span></span>
+      <span style="color:#7f9db6;font-size:9px">（${dt.getMonth()+1}/${dt.getDate()}）</span></span>
     </div>`;
   });
   if(rows.length > shown.length)
-    h += `<div style="color:#4a6a8a;font-size:9px;padding:2px 6px">…共 ${rows.length} 處，其餘略</div>`;
+    h += `<div style="color:#7f9db6;font-size:9px;padding:2px 6px">…共 ${rows.length} 處，其餘略</div>`;
   h += '</div>';
   return h;
 }
@@ -1624,7 +1619,7 @@ function updateEtrAlertPanel(){
   Object.values(byDistrict).forEach(cMap=>Object.entries(cMap).forEach(([c,items])=>items.forEach(x=>curSet.add(c+'|'+x.township))));
 
   if(!Object.keys(byDistrict).length){
-    body.innerHTML = '<div style="color:#3a6080;font-size:10px;padding:4px 0">' + (window._dataGenAt ? '目前沒有達 50% 的' : NO_LIVE) + '</div>'
+    body.innerHTML = '<div style="color:#7f9db6;font-size:10px;padding:4px 0">' + (window._dataGenAt ? '目前沒有達 50% 的' : NO_LIVE) + '</div>'
       + _etrHistHtml(curSet);
     _prevEtrSet = curSet;
     return;
@@ -3222,13 +3217,13 @@ async function drawCapacity(){
     const A = i < 0 ? [] : (e.ex || []).filter(x=>x[2][i]);
     if(A.length) h += `<div style="font-size:11px;color:#8ab0cc;margin:7px 0 2px;border-top:1px solid #12324a;padding-top:5px">受影響機構與有醫療需求的易成孤島地區，到最近醫院的路</div>` + A.map(x=>{
       const v = x[3][i], n0 = x[4]; return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;padding:1px 0"><span>${x[0].replace(tw, '')}${x[5] ? `（病患 ${x[5]} 人）` : ''}</span><span style="white-space:nowrap;color:${v ? '#cfe4f5' : '#ffd9a0'}">${v < 0 ? '離道路太遠，算不出來' : !v ? '沒有安全的路' : n0 != null && v > n0 + 1 ? `改走別條路，開車 ${Route.dur(v / 35 * 3600)}` : `開車 ${Route.dur(v / 35 * 3600)}`}</span></div>`; }).join('');
-    const q = e.stock; if(q && q.length > 2) h += `<div style="font-size:10px;color:#5a7a95;margin-top:5px">物資：${q[5]}（${q[4].split('-').map((v, i)=>+v + [' 年', ' 月', ' 日'][i]).join(' ')}），食物 ${q[6].toLocaleString()} 人份、水 ${q[7].toLocaleString()} 公升</div>`;
+    const q = e.stock; if(q && q.length > 2) h += `<div style="font-size:10px;color:#7f9db6;margin-top:5px">物資：${q[5]}（${q[4].split('-').map((v, i)=>+v + [' 年', ' 月', ' 日'][i]).join(' ')}），食物 ${q[6].toLocaleString()} 人份、水 ${q[7].toLocaleString()} 公升</div>`;
   }else{
     const K = Object.keys(_cp.data.t).filter(k=>!c || k.startsWith(c));
     h += CP_K.map((k, n)=>{ const at = v=>K.filter(x=>_cpSt(x)[n] === v), lo = at(2), un = at(9).length, m = at(1).length;
       return row(k, lo.length ? 2 : m ? 1 : un === K.length ? 9 : 0, lo.length ? `${lo.length} 個鄉鎮市區低於標準` : '沒有低於標準的', `${lo.length ? lo.slice(0, 8).map(x=>`<a href="javascript:void 0" style="color:#7ec8ff;text-decoration:none" onclick="focusTownship('${x.slice(0, 3)}','${x.slice(3)}')">${c ? x.slice(3) : x}</a>`).join('、') + (lo.length > 8 ? '…' : '') + '<br>' : ''}<span style="color:#6f8ca3">要確認 ${m} 個${un ? `，沒有資料 ${un} 個` : ''}</span>`); }).join('');
   }
-  el.innerHTML = h + '<div style="font-size:10px;color:#5a7a95;margin-top:6px;line-height:1.5">五項各看各的，不加總：飲用水不足時，食物再多也無法彌補。收容人數依歷年颱風的收容比例推估；物資日數以衛福部與縣市規定較嚴的為準。</div>';
+  el.innerHTML = h + '<div style="font-size:10px;color:#7f9db6;margin-top:6px;line-height:1.5">五項各看各的，不加總：飲用水不足時，食物再多也無法彌補。收容人數依歷年颱風的收容比例推估；物資日數以衛福部與縣市規定較嚴的為準。</div>';
 }
 
 //  道路災害潛勢的說法：過去颱風同樣雨量的日子，有通報的鄉鎮市區比例（下緣、上緣，%）→ 幾成
@@ -3237,32 +3232,32 @@ async function drawRoadWarn(){
   const e = document.getElementById('body-road'); if(!e || !secOpen.road) return;
   await _rrLoad();
   const R = _roadNow(), c = selected ? selected.county : _pickedCounty || '', tw = selected ? selected.county + selected.township : '';
-  if(!R){ e.innerHTML = '<div style="color:#5a7a95;font-size:11px;padding:8px 4px">道路資料準備中</div>'; return; }
+  if(!R){ e.innerHTML = '<div style="color:#7f9db6;font-size:11px;padding:8px 4px">道路資料準備中</div>'; return; }
   const M = (_rr.data.mon || []).map(m=>[m, ..._rrMon(m)]).filter(x=>x[3] && (!c || (tw ? x[0].tw === tw : x[0].tw.startsWith(c))));
   const pk = q=>Math.max(...q.f.map(x=>x ? x[2] : 0), ...q.p.map(x=>x || 0));
   M.sort((a, b)=>b[1] - a[1] || b[2] - a[2] || pk(b[3]) - pk(a[3]));
   const bar = (v, w, lv, up)=>`<div style="position:relative;height:9px;background:#0a1826;border-radius:2px;overflow:hidden"><i style="position:absolute;left:0;top:0;bottom:0;width:${Math.min(100, w)}%;background:${RR_COL[Math.max(lv, up)]};opacity:.45"></i><i style="position:absolute;left:0;top:0;bottom:0;width:${Math.min(100, v)}%;background:${RR_COL[lv]}"></i></div>`;      // 顏色＝級別，長度＝占預警門檻的比例
   let h = `<div style="font-size:11px;color:#8ab0cc;margin:2px 0 4px">公路局監控路段離公路局預警門檻多近（深色＝目前，淺色＝未來 72 小時最高）</div>`;
   h += M.length ? M.slice(0, 8).map(([m, lv, up, q])=>{ const i = q.p.findIndex((x, i)=>x != null || q.f[i]), v = q.p[i] || 0, w = Math.max(v, q.f[i] ? q.f[i][2] : 0);
-    return `<div style="margin:0 0 5px;cursor:pointer;font-size:11px" onclick="_rrGo('${m.n}|${m.lv}')"><div style="display:flex;justify-content:space-between;gap:6px"><span>${m.n}<span style="color:#5a7a95">　${m.tw.slice(3)}</span></span><b style="color:${lv ? RR_COL[lv] : up ? RR_COL[up] : '#8ab0cc'};white-space:nowrap">${lv ? '已達' + RR_LV[lv] : up ? '可能達' + RR_LV[up] : w + '%'}</b></div>${bar(v, w, lv, up)}</div>`; }).join('')
-    : `<div style="font-size:11px;color:#5a7a95;padding:2px 0 6px">${tw ? selected.township : c}沒有公路局監控路段</div>`;
+    return `<div style="margin:0 0 5px;cursor:pointer;font-size:11px" onclick="_rrGo('${m.n}|${m.lv}')"><div style="display:flex;justify-content:space-between;gap:6px"><span>${m.n}<span style="color:#7f9db6">　${m.tw.slice(3)}</span></span><b style="color:${lv ? RR_COL[lv] : up ? RR_COL[up] : '#8ab0cc'};white-space:nowrap">${lv ? '已達' + RR_LV[lv] : up ? '可能達' + RR_LV[up] : w + '%'}</b></div>${bar(v, w, lv, up)}</div>`; }).join('')
+    : `<div style="font-size:11px;color:#7f9db6;padding:2px 0 6px">${tw ? selected.township : c}沒有公路局監控路段</div>`;
   const G = (_rr.data.seg || []).map((s, i)=>[s, _rrSeg(i), i]).filter(x=>x[1]);
   if(G.length){
     //  三天 × 縣市：格子顏色＝機率區間；沒選縣市時只列有一天到一成以上的
     const Cs = Object.entries(R.prob).filter(([k, v])=>c ? k === c : Math.max(...v) >= PB_CUT[0]).sort((a, b)=>Math.max(...b[1]) - Math.max(...a[1]));
-    const cell = v=>{ const k = _pbCls(v); return `<span style="background:${k ? PB_COL[k] : 'transparent'};color:${k === 1 ? '#1a1a1a' : k ? '#fff' : '#5a7a95'};border-radius:2px;padding:2px 0;text-align:center">${PB_TX[k]}</span>`; };
+    const cell = v=>{ const k = _pbCls(v); return `<span style="background:${k ? PB_COL[k] : 'transparent'};color:${k === 1 ? '#1a1a1a' : k ? '#fff' : '#7f9db6'};border-radius:2px;padding:2px 0;text-align:center">${PB_TX[k]}</span>`; };
     h += `<div style="font-size:11px;color:#8ab0cc;margin:7px 0 3px;border-top:1px solid #12324a;padding-top:5px">縣市內省道傳出較嚴重落石坍方的機率</div>`
-      + (Cs.length ? `<div style="display:grid;grid-template-columns:52px repeat(3,1fr);gap:3px;font-size:11px;align-items:center"><span></span>${[0, 1, 2].map(n=>`<span style="text-align:center;color:#5a7a95">${_rrDay(n)}</span>`).join('')}${Cs.map(([k, v])=>`<span>${k}</span>${v.map(cell).join('')}`).join('')}</div>` : c ? `<div style="font-size:11px;color:#5a7a95">${c}沒有落石坍方紀錄較多的省道</div>` : '<div style="font-size:11px;color:#5a7a95">未來 3 天各縣市都在一成以下</div>');
+      + (Cs.length ? `<div style="display:grid;grid-template-columns:52px repeat(3,1fr);gap:3px;font-size:11px;align-items:center"><span></span>${[0, 1, 2].map(n=>`<span style="text-align:center;color:#7f9db6">${_rrDay(n)}</span>`).join('')}${Cs.map(([k, v])=>`<span>${k}</span>${v.map(cell).join('')}`).join('')}</div>` : c ? `<div style="font-size:11px;color:#7f9db6">${c}沒有落石坍方紀錄較多的省道</div>` : '<div style="font-size:11px;color:#7f9db6">未來 3 天各縣市都在一成以下</div>');
     const X = c ? G.filter(x=>tw ? x[0].tw === tw : x[0].tw.startsWith(c)).sort((a, b)=>a[1].k - b[1].k).slice(0, 5) : [];
     if(X.length) h += `<div style="font-size:11px;color:#8ab0cc;margin:6px 0 2px">${tw ? selected.township : c}路段順序（${_rrDay(X[0][1].d)}）</div>`
-      + X.map(([s, v, i])=>`<div style="display:flex;gap:6px;font-size:11px;padding:1px 0;cursor:pointer" onclick="_rrSegGo(${i})"><b style="min-width:16px;text-align:right">${v.k}</b><span>${_segName(s)}<span style="color:#5a7a95">　${s.tw.slice(3)}</span></span></div>`).join('');
+      + X.map(([s, v, i])=>`<div style="display:flex;gap:6px;font-size:11px;padding:1px 0;cursor:pointer" onclick="_rrSegGo(${i})"><b style="min-width:16px;text-align:right">${v.k}</b><span>${_segName(s)}<span style="color:#7f9db6">　${s.tw.slice(3)}</span></span></div>`).join('');
   }
   const T = Object.entries(R.town || {}).filter(([k])=>!c || (tw ? k === tw : k.startsWith(c)));
   const top = i=>T.map(([k, D0])=>{ const D = D0.map(d=>d || [0, 0, 0, 0]), j = D.slice(0, 3).reduce((b, d, n)=>d[i + 1] > D[b][i + 1] ? n : b, 0); return [k, j, D[j][i], D[j][i + 1]]; }).filter(x=>x[3] >= 15 || tw).sort((a, b)=>b[3] - a[3] || b[2] - a[2]).slice(0, tw ? 1 : 5);
   [['道路坡災（落石、坍方、土石流）', 0], ['道路積淹水', 2]].forEach(([n, i])=>{ const L = top(i);
     h += `<div style="font-size:11px;color:#8ab0cc;margin:7px 0 3px;border-top:1px solid #12324a;padding-top:5px">未來 3 天${n}</div>`
-      + (L.length ? L.map(([k, j, a, b])=>`<div style="display:flex;justify-content:space-between;font-size:11px;padding:1px 0"><span>${tw ? k.slice(3) : c ? k.slice(3) : k}　<span style="color:#5a7a95">${_rrDay(j)}</span></span><b>${_roadOdds(a, b)}</b></div>`).join('') : '<div style="font-size:11px;color:#5a7a95">各鄉鎮市區都很少</div>'); });
-  h += '<div style="font-size:10px;color:#5a7a95;margin-top:6px;line-height:1.5">幾成：過去颱風期間，下到同樣雨量的鄉鎮市區有多少比例傳出災情（消防署災情案件與氣象署雨量）。' + (G.length && _rr.reg ? `<br>省道機率：由公路局 ${_rr.segy} 年以來的災情與氣象署雨量算出，路段順序看同一天的雨量與過去出事的次數。` : '') + '</div>';
+      + (L.length ? L.map(([k, j, a, b])=>`<div style="display:flex;justify-content:space-between;font-size:11px;padding:1px 0"><span>${tw ? k.slice(3) : c ? k.slice(3) : k}　<span style="color:#7f9db6">${_rrDay(j)}</span></span><b>${_roadOdds(a, b)}</b></div>`).join('') : '<div style="font-size:11px;color:#7f9db6">各鄉鎮市區都很少</div>'); });
+  h += '<div style="font-size:10px;color:#7f9db6;margin-top:6px;line-height:1.5">幾成：過去颱風期間，下到同樣雨量的鄉鎮市區有多少比例傳出災情（消防署災情案件與氣象署雨量）。' + (G.length && _rr.reg ? `<br>省道機率：由公路局 ${_rr.segy} 年以來的災情與氣象署雨量算出，路段順序看同一天的雨量與過去出事的次數。` : '') + '</div>';
   e.innerHTML = h;
 }
 async function _rrGo(key){                                                  // 面板點路段：打開圖層並移過去
@@ -3821,7 +3816,7 @@ function renderStationLayer(){
       const v = a.r;
       const col = (v != null)
         ? (RAIN_SCALE.find(b2=>v < b2.max) || RAIN_SCALE[RAIN_SCALE.length-1]).color
-        : '#5a7a95';
+        : '#7f9db6';
       const r = z >= 12 ? 8 : z >= 10 ? 6.5 : z >= 8 ? 5 : 3.5;
       if(near && !vb.contains([a.la, a.lo])) return;
       const m = near ? L.marker([a.la, a.lo], {pane:'stnPane', keyboard:false, icon:L.divIcon({className:'', iconSize:[34, 20], html:`<span style="display:block;height:20px;box-sizing:border-box;border:1.5px solid #0a1a28;border-radius:10px;background:${v != null ? col : '#cfd8df'};color:${v != null && _lum(col) < 120 ? '#fff' : '#0a1a28'};font:700 11px/17px system-ui,sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.4)">${v != null ? v >= 10 ? Math.round(v) : v : '—'}</span>`})}).addTo(_stnLayer) : L.circleMarker([a.la, a.lo], {
@@ -3855,7 +3850,7 @@ function renderStationLayer(){
       const v = (st.daily_rain || [])[0];
       const col = (v != null)
         ? (RAIN_SCALE.find(b2=>v < b2.max) || RAIN_SCALE[RAIN_SCALE.length-1]).color
-        : '#5a7a95';
+        : '#7f9db6';
       // 縮放越大點越大；zoom 小時縮到最小避免糊成一片
       const r = z >= 12 ? 8 : z >= 10 ? 6.5 : z >= 8 ? 5 : 3.5;
       const m = L.circleMarker([st.lat, st.lng], {
@@ -4768,7 +4763,7 @@ function _fcRender(){
   const body = document.getElementById('fc-body');
   if(!body || !_fcCfg) return;
   _fcMarkDirty();
-  const bcol = b => b == null ? '#5a7a95'
+  const bcol = b => b == null ? '#7f9db6'
     : (b >= 0.8 && b < 1.25) ? '#7ee8a8' : (b >= 0.4 && b < 2.5) ? '#f0c878' : '#ff7070';
   let h = `<table style="border-collapse:collapse">
     <tr><th style="text-align:left;padding:3px 6px">模式</th>`
@@ -5111,16 +5106,18 @@ function drawStnRankChart(t, canvasId){
   const isZoom = (canvasId === 'chart-zoom-canvas');
   // ★ 放大時要給足高度，否則畫布只有 220px 而容器很大，
   //   其餘區域就是一片黑（其他圖表都有依 isZoom 調整，這裡漏了）。
+  if(!isZoom) _rowsFit(cv, rows.length, 72);
   const F = _fitCanvas(cv, 300, isZoom ? 820 : 220);
   const ctx = F.ctx, CW = F.w, CH = F.h;
   if(!rows.length){
-    ctx.fillStyle = '#5a7a95'; ctx.font = `${isZoom?18:11}px sans-serif`;
+    ctx.fillStyle = '#7f9db6'; ctx.font = `${isZoom?18:12}px sans-serif`;
     ctx.fillText('此鄉鎮無雨量站資料', 12, 24);
     return;
   }
   const fs = isZoom ? 16 : 10;
   const pL = isZoom ? 190 : 78, pR = isZoom ? 60 : 26;
-  const pT = isZoom ? 40 : 16, pB = isZoom ? 74 : 40;   // 底部留白給圖例
+  const _sc = (_srM === 'etr') ? ETR_SCALE : RAIN_SCALE;
+  const pT = isZoom ? 40 : 8, pB = (isZoom ? 74 : 42) + _scaleLegendH(ctx, CW, _sc, fs, isZoom);   // 底部留白給圖例
   const iw = CW - pL - pR, ih = CH - pT - pB;
   const vMax = Math.max(10, Math.ceil(Math.max(...rows.map(r=>r.v)) * 1.15 / 10) * 10);
   const hits = [];
@@ -5129,14 +5126,14 @@ function drawStnRankChart(t, canvasId){
 
   // 格線與刻度
   ctx.strokeStyle = '#12283c'; ctx.lineWidth = 1;
-  ctx.fillStyle = '#5a7a95'; ctx.font = `${fs}px sans-serif`;
+  ctx.fillStyle = '#7f9db6'; ctx.font = `${fs}px sans-serif`;
   ctx.textAlign = 'center';
   const step = vMax <= 50 ? 10 : vMax <= 200 ? 50 : 100;
   for(let v = 0; v <= vMax; v += step){
     ctx.beginPath(); ctx.moveTo(X(v), pT); ctx.lineTo(X(v), pT + ih); ctx.stroke();
-    ctx.fillText(String(v), X(v), CH - pB + fs + 2);
+    const last = v + step > vMax; ctx.textAlign = last ? 'right' : 'center';      // 單位接在最後一個刻度後面，不和圖例疊在一起
+    ctx.fillText(v + (last ? (_srM === 'etr' ? '%' : ' mm') : ''), X(v) + (last ? 10 : 0), CH - pB + fs + 2);
   }
-  ctx.fillText('累積雨量 (mm)', pL + iw/2, CH - 3);
 
   // 每列：站名 + 導引線 + 點
   ctx.textAlign = 'right';
@@ -5153,7 +5150,7 @@ function drawStnRankChart(t, canvasId){
     ctx.strokeStyle = '#0a1a28'; ctx.lineWidth = 1;
     ctx.strokeRect(pL, y - bh/2, Math.max(1, X(r.v) - pL), bh);
     // ★ 左緣地形色條（與鄉鎮排行一致，方便辨識測站所在地形）
-    ctx.fillStyle = TERRAIN_COLORS[r.zone || _stnZone(r.st)] || '#5a7a95';
+    ctx.fillStyle = TERRAIN_COLORS[r.zone || _stnZone(r.st)] || '#7f9db6';
     ctx.fillRect(pL - 6, y - bh/2, 3, bh);
     // 數值
     ctx.fillStyle = '#cfe4f5'; ctx.textAlign = 'left';
@@ -5169,8 +5166,7 @@ function drawStnRankChart(t, canvasId){
     cv._stnBound = true;
     cv.addEventListener('click', ev=>{
       if(ev.ctrlKey || ev.metaKey) return;   // Ctrl＝強制放大
-      const rc = cv.getBoundingClientRect();
-      const my = ev.clientY - rc.top;
+      const my = _cvPt(cv, ev).y;
       let best = null;
       (cv._stnHits || []).forEach(h=>{ if(Math.abs(h.y - my) <= h.h) best = h; });
       if(best && best.st && best.st.lat != null){
@@ -5183,7 +5179,7 @@ function drawStnRankChart(t, canvasId){
   // ★ 色階依指標：雨量→RAIN_SCALE、ETR2%→ETR_SCALE（與地圖一致）
   const _SCALE = (_srM === 'etr') ? ETR_SCALE : RAIN_SCALE;
   _drawScaleLegend(ctx, CW, CH, _SCALE, fs, isZoom, null);
-  try{ _drawTerrainLegend(ctx, pL, CH - 4, fs); }catch(e){}
+  try{ _drawTerrainLegend(ctx, CW, CH - 4, fs); }catch(e){}
   if(isZoom){
     ctx.fillStyle = '#6bc8e8'; ctx.font = 'bold 20px sans-serif';
     ctx.textAlign = 'center';
@@ -5199,14 +5195,24 @@ function drawStnRankChart(t, canvasId){
 // ★ 高解析螢幕的清晰度：canvas 的 width/height 是「像素緩衝區」大小，
 //   若只設成 CSS 尺寸，瀏覽器會在 2x 螢幕上把它拉伸 → 線條與文字發糊。
 //   正確做法是緩衝區乘上 devicePixelRatio，再把繪圖座標系縮回 CSS 尺寸。
-function _fitCanvas(cv, fallbackW, fallbackH){
+//  ★ 2027-01-02：右側面板的圖，畫布像素和顯示大小各寫各的（例如 1440×340 顯示成 302×100），字被壓扁、縮到只剩 4～6 像素。
+//    凡是小圖一律從這裡取得畫布：座標＝顯示大小，不會再有兩份尺寸；面板裡的圖另外放大 SB_K 倍，字才看得清楚。
+//    cv._vw 是作圖座標的寬，滑鼠提示換算位置時用它。
+const SB_K = 1.25;
+//  滑鼠在圖上的作圖座標：顯示大小和作圖座標不一定一樣，量點選位置一律用這支
+const _cvPt = (cv, ev)=>{ const r = cv.getBoundingClientRect(), k = (cv._vw || r.width) / Math.max(1, r.width); return {x:(ev.clientX - r.left) * k, y:(ev.clientY - r.top) * k}; };
+//  面板裡的長條排行：幾列就給幾列的高度，不把字擠在一起
+const _rowsFit = (cv, n, extra)=>{ if(cv.closest && cv.closest('#sb')) cv.style.height = Math.round((Math.max(1, n) * 15.5 + extra) * SB_K) + 'px'; };
+function _fitCanvas(cv, fallbackW, fallbackH, k){
   const dpr = Math.min(3, window.devicePixelRatio || 1);
-  const w = cv.offsetWidth || fallbackW || 300;
-  const h = cv.offsetHeight || fallbackH || 200;
-  cv.width = Math.round(w * dpr);
-  cv.height = Math.round(h * dpr);
+  const K = k || (cv.closest && cv.closest('#sb') ? SB_K : 1);
+  const w = (cv.offsetWidth || fallbackW || 300) / K;
+  const h = (cv.offsetHeight || fallbackH || 200) / K;
+  cv.width = Math.round(w * K * dpr);
+  cv.height = Math.round(h * K * dpr);
+  cv._vw = w; cv._dw = cv.offsetWidth; cv._dh = cv.offsetHeight;
   const ctx = cv.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);   // 之後都用 CSS 座標作圖
+  ctx.setTransform(dpr * K, 0, 0, dpr * K, 0, 0);   // 之後都用 CSS 座標作圖
   ctx.clearRect(0, 0, w, h);
   // ★ 實填深色背景：canvas 未填背景時是「透明」，
   //   複製或另存成圖片時透明區會被貼成白底，深色主題的圖就變成白底黑字難看。
@@ -5216,28 +5222,36 @@ function _fitCanvas(cv, fallbackW, fallbackH){
   return {ctx, w, h};
 }
 
-// 共用：在畫布底部畫一列色階圖例
-function _drawScaleLegend(ctx, CW, CH, bands, fs, isZoom, note){
+// 共用：在畫布底部畫色階圖例。寫不下就先省略單位，還是寫不下就分兩列，不超出圖的兩側。
+function _scaleLegendRows(ctx, CW, bands, fs, isZoom){
   ctx.font = `${fs}px sans-serif`;
-  const items = bands.slice(0, isZoom ? 8 : 6);
-  const T = b=>b.label || String(b.max), full = items.reduce((a, b)=>a + ctx.measureText(T(b)).width + (isZoom ? 30 : 18), 0);
-  const lab = b=>full > CW - 8 ? b.s || T(b).replace(/ ?mm/, '') : T(b);           // 圖太窄時省略單位或用短說明，色塊與文字才不會超出兩側
-  const wU = items.map(b=>ctx.measureText(lab(b)).width
-                        + (isZoom ? 30 : 18));
-  let lx = (CW - wU.reduce((a, b)=>a + b, 0)) / 2;
+  const items = bands.slice(0, isZoom ? 8 : 6), gap = isZoom ? 30 : 18;
+  const T = b=>b.label || String(b.max), sum = a=>a.reduce((x, r)=>x + r.w, 0);
+  const mk = f=>items.map(b=>({c:b.color, t:f(b), w:ctx.measureText(f(b)).width + gap}));
+  let a = mk(T);
+  if(sum(a) > CW - 8) a = mk(b=>b.s || T(b).replace(/ ?mm/, ''));
+  if(sum(a) <= CW - 4) return [a];
+  const h = Math.ceil(a.length / 2); return [a.slice(0, h), a.slice(h)];
+}
+const _scaleLegendH = (ctx, CW, bands, fs, isZoom)=>(_scaleLegendRows(ctx, CW, bands, fs, isZoom).length - 1) * (fs + 5);      // 比一列多出來的高度，留邊時要加上
+function _drawScaleLegend(ctx, CW, CH, bands, fs, isZoom, note, dot){
+  const rows = _scaleLegendRows(ctx, CW, bands, fs, isZoom);
   // note 為 null 時仍要留出下一行給呼叫端（例如地形色塊列）
-  const ly = CH - (isZoom ? (note ? 26 : 24) : (note ? 15 : 14));
-  items.forEach((b, i)=>{
-    ctx.fillStyle = b.color;
-    ctx.fillRect(lx, ly - fs * 0.8, isZoom ? 12 : 8, isZoom ? 10 : 7);
-    ctx.strokeStyle = '#0a1a28'; ctx.lineWidth = 1;
-    ctx.strokeRect(lx, ly - fs * 0.8, isZoom ? 12 : 8, isZoom ? 10 : 7);
-    ctx.fillStyle = '#7a94ac'; ctx.textAlign = 'left';
-    ctx.fillText(lab(b), lx + (isZoom ? 16 : 11), ly);
-    lx += wU[i];
+  const ly0 = CH - (isZoom ? (note ? 26 : 24) : fs + (note ? 6 : 7));
+  rows.forEach((a, n)=>{
+    const ly = ly0 - (rows.length - 1 - n) * (fs + 5);
+    let lx = (CW - a.reduce((x, r)=>x + r.w, 0)) / 2;
+    a.forEach(r=>{
+      ctx.fillStyle = r.c; ctx.strokeStyle = '#0a1a28'; ctx.lineWidth = 1;
+      if(dot){ ctx.beginPath(); ctx.arc(lx + 4, ly - fs * 0.32, isZoom ? 5 : 3.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      else{ ctx.fillRect(lx, ly - fs * 0.8, isZoom ? 12 : 8, isZoom ? 10 : 8); ctx.strokeRect(lx, ly - fs * 0.8, isZoom ? 12 : 8, isZoom ? 10 : 8); }
+      ctx.fillStyle = '#9fb8cc'; ctx.textAlign = 'left';
+      ctx.fillText(r.t, lx + (isZoom ? 16 : 11), ly);
+      lx += r.w;
+    });
   });
   if(note){
-    ctx.fillStyle = '#5a7a95'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#7f9db6'; ctx.textAlign = 'center';
     ctx.fillText(note, CW / 2, CH - (isZoom ? 8 : 4));
   }
 }
@@ -5246,14 +5260,14 @@ function _scatterBase(cv, o){
   const F = _fitCanvas(cv, 300, 200);
   const ctx = F.ctx, CW = F.w, CH = F.h;
   const isZoom = o.isZoom;
-  const fs = isZoom ? 15 : 9;
-  const pL = isZoom ? 90 : 42, pR = isZoom ? 40 : 14;
-  const pT = isZoom ? 46 : 12, pB = isZoom ? 76 : 42;   // 底部留白給圖例
+  const fs = isZoom ? 15 : 10;
+  const pL = isZoom ? 90 : 46, pR = isZoom ? 40 : 14;
+  const pT = isZoom ? 46 : 10, pB = (isZoom ? 76 : 48) + (o.bands ? _scaleLegendH(ctx, CW, o.bands, fs, isZoom) : 0);   // 底部留白給圖例
   const iw = CW - pL - pR, ih = CH - pT - pB;
   const X = v => pL + iw * ((v - o.x0) / Math.max(1e-9, o.x1 - o.x0));
   const Y = v => pT + ih * (1 - (v - o.y0) / Math.max(1e-9, o.y1 - o.y0));
   ctx.strokeStyle = '#12283c'; ctx.lineWidth = 1;
-  ctx.fillStyle = '#5a7a95'; ctx.font = `${fs}px sans-serif`;
+  ctx.fillStyle = '#7f9db6'; ctx.font = `${fs}px sans-serif`;
   ctx.textAlign = 'center';
   const nx = 4, ny = 4;
   for(let i = 0; i <= nx; i++){
@@ -5308,13 +5322,14 @@ function drawElevRainChart(t, canvasId){
   });
   if(!pts.length){
     const F = _fitCanvas(cv, 300, 200);
-    F.ctx.fillStyle = '#5a7a95'; F.ctx.font = `${isZoom?18:11}px sans-serif`;
+    F.ctx.fillStyle = '#7f9db6'; F.ctx.font = `${isZoom?18:12}px sans-serif`;
     F.ctx.fillText('尚無測站海拔資料（需部署 station_elev.json）', 12, 24);
     return;
   }
   const eMax = Math.max(500, Math.ceil(Math.max(...pts.map(p=>p.e))/500)*500);
   const vMax = Math.max(20, Math.ceil(Math.max(...pts.map(p=>p.v))/20)*20);
-  const B = _scatterBase(cv, {isZoom, x0:0, x1:eMax, y0:0, y1:vMax,
+  const LG = RAIN_SCALE.slice(0, 6);
+  const B = _scatterBase(cv, {isZoom, x0:0, x1:eMax, y0:0, y1:vMax, bands:LG,
     xLabel:'海拔 (m)', yLabel:'今日累積雨量 (mm)',
     title:'海拔與雨量分布（地形雨效應）'
       + (t ? `　— ${t.county}${t.township}（藍圈）` : '')});
@@ -5334,26 +5349,8 @@ function drawElevRainChart(t, canvasId){
   });
   cv._cssW = B.CW; cv._cssH = B.CH;
   _bindScatterClick(cv, hitsE, isZoom);
-  B.ctx.fillStyle = '#7a94ac'; B.ctx.font = `${B.fs}px sans-serif`;
-  B.ctx.textAlign = 'center';
   // 圖例：雨量色階（點的顏色依此），置於底部
-  const LG = RAIN_SCALE.slice(0, 6);
-  B.ctx.font = `${B.fs}px sans-serif`;
-  const wU = LG.map(b=>B.ctx.measureText(b.label || String(b.max)).width + (isZoom?30:18));
-  let lx2 = (B.CW - wU.reduce((a,b)=>a+b,0)) / 2;
-  const ly2 = B.CH - (isZoom ? 26 : 15);
-  LG.forEach((b, i)=>{
-    B.ctx.fillStyle = b.color;
-    B.ctx.beginPath();
-    B.ctx.arc(lx2 + 4, ly2 - B.fs*0.32, isZoom?5:3, 0, Math.PI*2); B.ctx.fill();
-    B.ctx.strokeStyle = '#0a1a28'; B.ctx.lineWidth = 1; B.ctx.stroke();
-    B.ctx.fillStyle = '#7a94ac'; B.ctx.textAlign = 'left';
-    B.ctx.fillText(b.label || String(b.max), lx2 + (isZoom?12:9), ly2);
-    lx2 += wU[i];
-  });
-  B.ctx.fillStyle = '#7a94ac'; B.ctx.textAlign = 'center';
-  B.ctx.fillText('',
-                 B.CW/2, B.CH - (isZoom ? 8 : 4));
+  _drawScaleLegend(B.ctx, B.CW, B.CH + (isZoom ? 0 : B.fs + 2), LG, B.fs, isZoom, null, true);
 }
 
 // ── ETR2 vs 雨量（依地形著色）──────────────────────
@@ -5566,7 +5563,7 @@ function drawEtrPhaseChart(t, canvasId){
   });
   if(!pts.length){
     const F = _fitCanvas(cv, 300, 200);
-    F.ctx.fillStyle = '#5a7a95'; F.ctx.font = `${isZoom?18:11}px sans-serif`;
+    F.ctx.fillStyle = '#7f9db6'; F.ctx.font = `${isZoom?18:12}px sans-serif`;
     F.ctx.fillText('尚無 ETR2 資料', 12, 24);
     return;
   }
@@ -5691,10 +5688,10 @@ function drawEtrWaterfall(t, canvasId){
   const basis = (document.getElementById('margin-metric') || {}).value || 'mm';
   const F = _fitCanvas(cv, 300, isZoom ? 860 : 300);
   const ctx = F.ctx, CW = F.w, CH = F.h;
-  const fs = isZoom ? 15 : 9;
+  const fs = isZoom ? 15 : 10;
 
   if(!t || !(t.alert_val > 0)){
-    ctx.fillStyle = '#5a7a95'; ctx.font = `${isZoom?18:11}px sans-serif`;
+    ctx.fillStyle = '#7f9db6'; ctx.font = `${isZoom?18:12}px sans-serif`;
     ctx.fillText(t ? '此鄉鎮無警戒值，無法計算 ETR2' : '請點選鄉鎮市區查看', 12, 24);
     return;
   }
@@ -5722,7 +5719,7 @@ function drawEtrWaterfall(t, canvasId){
               delta: vals[i] - vals[i-1]});
   }
   if(pts.length < 2){
-    ctx.fillStyle = '#5a7a95'; ctx.font = `${isZoom?18:11}px sans-serif`;
+    ctx.fillStyle = '#7f9db6'; ctx.font = `${isZoom?18:12}px sans-serif`;
     ctx.fillText('資料不足', 12, 24);
     return;
   }
@@ -5759,7 +5756,7 @@ function drawEtrWaterfall(t, canvasId){
   ctx.textAlign = 'right';
   for(let v = Math.ceil(vMin/stepV)*stepV; v <= vMax; v += stepV){
     ctx.beginPath(); ctx.moveTo(pL, Y(v)); ctx.lineTo(pL+iw, Y(v)); ctx.stroke();
-    ctx.fillStyle = '#5a7a95';
+    ctx.fillStyle = '#7f9db6';
     ctx.fillText(v.toFixed(0) + (basis==='pct' ? '%' : ''), pL - 5, Y(v) + fs*0.35);
   }
   // 零線＝警戒門檻
@@ -5787,7 +5784,7 @@ function drawEtrWaterfall(t, canvasId){
   const nowI = pts.findIndex(p=>p.hr >= 0);
   const _xnNow = (nowI > 0) ? (pL + iw * nowI / pts.length) : null;
   ctx.fillStyle = '#6bc8e8';
-  const _axTitle = basis==='pct' ? '距警戒 ETR2%' : '距警戒累積雨量';
+  const _axTitle = basis==='pct' ? '距警戒 ETR2%' : '距警戒累積雨量（mm）';
   const _axW = ctx.measureText(_axTitle).width;
   if(_xnNow != null && _xnNow < pL + 2 + _axW + 18){
     ctx.textAlign = 'right';  ctx.fillText(_axTitle, CW - pR, pT - 6);
@@ -5835,7 +5832,7 @@ function drawEtrWaterfall(t, canvasId){
     const d = new Date(Date.now() + p.hr * 3600e3);
     const dk = d.getDate();
     if(i % stepI === 0){
-      ctx.fillStyle = '#5a7a95';
+      ctx.fillStyle = '#7f9db6';
       ctx.fillText(`${String(d.getHours()).padStart(2,'0')}時`, X(i), pT + ih + fs + 5);
     }
     if(dk !== lastDay){
@@ -5872,7 +5869,7 @@ function drawEtrWaterfall(t, canvasId){
   //   不能改放上一行 —— 那裡是 X 軸的日期列，換成撞日期（也實測過）。
   //   故一律同一行，量過寬度：放不下就縮寫，再放不下就不畫。
   //   摘要（何時達警戒）是這張圖的結論，任何情況下都不可被壓住。
-  ctx.fillStyle = '#5a7a95';
+  ctx.fillStyle = '#7f9db6';
   const _sumW = ctx.measureText(_sumTxt).width;
   const _avail = (CW - pR) - (pL + _sumW) - 10;
   const _legFull = '紅＝往警戒推進　綠＝折減回落　白＝持平';
@@ -5935,7 +5932,7 @@ function drawMarginChart(t, canvasId){
   const F = _fitCanvas(cv, 300, 230);
   const ctx = F.ctx, CW = F.w, CH = F.h;
   if(!top.length){
-    ctx.fillStyle = '#5a7a95'; ctx.font = `${isZoom?18:11}px sans-serif`;
+    ctx.fillStyle = '#7f9db6'; ctx.font = `${isZoom?18:12}px sans-serif`;
     ctx.fillText('此範圍無 ETR2 資料', 12, 24);
     return;
   }
@@ -5952,7 +5949,7 @@ function drawMarginChart(t, canvasId){
   const pad = Math.max(5, (hi - lo) * 0.12);
   const X = v => pL + iw * ((v - (lo - pad)) / Math.max(1e-9, (hi + pad) - (lo - pad)));
 
-  ctx.strokeStyle = '#12283c'; ctx.fillStyle = '#5a7a95';
+  ctx.strokeStyle = '#12283c'; ctx.fillStyle = '#7f9db6';
   ctx.font = `${fs}px sans-serif`; ctx.textAlign = 'center';
   const span = (hi + pad) - (lo - pad);
   const stepV = span <= 60 ? 20 : span <= 200 ? 50 : 100;
@@ -5963,7 +5960,7 @@ function drawMarginChart(t, canvasId){
   // 0 線＝警戒值
   ctx.strokeStyle = '#ff4444'; ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.moveTo(X(0), pT); ctx.lineTo(X(0), pT+ih); ctx.stroke();
-  ctx.fillStyle = '#5a7a95'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#7f9db6'; ctx.textAlign = 'center';
   // ★ 門檻要寫在軸上。這張圖與「預測達標時間」會被並看，兩邊都標出
   //   同一個 MARGIN_WARN 標準，使用者才看得出標準一致（先前只有方向說明、
   //   沒有門檻值，於是把軸上的差值誤讀成門檻）。
@@ -6007,7 +6004,7 @@ function drawMarginChart(t, canvasId){
     const wU = TZ.map(([tx])=>ctx.measureText(tx).width + (isZoom?28:17));
     let lx = (CW - wU.reduce((a,b)=>a+b,0)) / 2;
     const ly = CH - (isZoom ? 8 : 3);
-    ctx.fillStyle = '#5a7a95'; ctx.textAlign = 'right';
+    ctx.fillStyle = '#7f9db6'; ctx.textAlign = 'right';
     ctx.fillText('左緣＝', lx - 4, ly);
     TZ.forEach(([tx, c], i)=>{
       ctx.fillStyle = c; ctx.fillRect(lx, ly - fs*0.8, isZoom?4:3, isZoom?10:7);
@@ -6022,8 +6019,7 @@ function drawMarginChart(t, canvasId){
     cv._mgBound = true;
     cv.addEventListener('click', ev=>{
       if(ev.ctrlKey || ev.metaKey) return;
-      const rc = cv.getBoundingClientRect();
-      const my = ev.clientY - rc.top;
+      const my = _cvPt(cv, ev).y;
       let best = null;
       (cv._mgHits || []).forEach(h=>{ if(Math.abs(h.y - my) <= h.h) best = h; });
       if(!best || !best.t) return;
@@ -6073,7 +6069,7 @@ function _copyFallback(txt, done){
 
 // 下載完整 CSV：各鄉鎮 × 各模式 × 各圖層的數據
 //   ★ 一次給全部，方便另行分析或存查；欄位以「來源」分組便於閱讀。
-function downloadAllCsv(){
+async function downloadAllCsv(){
   const cols = [
     ['縣市', t=>t.county], ['鄉鎮', t=>t.township], ['地形', t=>_townZone(t) || ''],
     ['緯度', t=>t.lat], ['經度', t=>t.lng],
@@ -6125,7 +6121,7 @@ function downloadAllCsv(){
     lines.push(cols.map(c=>{ try{ return esc(c[1](t)); }catch(e){ return ''; } }).join(','));
   });
   // BOM 讓 Excel 正確判讀 UTF-8
-  const blob = new Blob(['\ufeff' + lines.join('\n')], {type:'text/csv;charset=utf-8'});
+  const blob = await _csvBlob(lines.join('\n'));
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   const ts = (window._dataGenAt || new Date().toISOString()).replace(/[:T]/g,'').slice(0,13);
@@ -6330,17 +6326,20 @@ function drawCountyTowns(canvasId){
   }
   const shown = rows.slice(from - 1, to);
 
+  if(!isZoom) _rowsFit(cv, shown.length, /^margin_/.test(metric) ? 84 : 70);
   const F = _fitCanvas(cv, 300, Math.max(160, shown.length * (isZoom?26:15) + 56));
   const ctx = F.ctx, CW = F.w, CH = F.h;
   if(!shown.length){
-    ctx.fillStyle = '#5a7a95'; ctx.font = `${isZoom?18:11}px sans-serif`;
+    ctx.fillStyle = '#7f9db6'; ctx.font = `${isZoom?18:12}px sans-serif`;
     ctx.fillText(_pickedCounty ? '此縣市無資料' : '無資料', 12, 24);
     return;
   }
   const fs = isZoom ? 15 : 10;
   const pL = isZoom ? 210 : 86, pR = isZoom ? 80 : 42;
   const _note = /^margin_/.test(metric) ? metName : null, _nh = _note ? fs + 4 : 0;      // 警戒餘裕要寫明門檻；自成一行，不和地形圖例疊在一起
-  const pT = isZoom ? 40 : 14, pB = (isZoom ? 72 : 38) + _nh;
+  const _SCALE = (metric === 'margin_pct') ? MARGIN_PCT_SCALE
+               : (unit === '%') ? ETR_SCALE : RAIN_SCALE;      // 色階依指標而定：雨量 → RAIN_SCALE、ETR2% → ETR_SCALE（同地圖色階）
+  const pT = isZoom ? 40 : 6, pB = (isZoom ? 72 : 41) + _nh + _scaleLegendH(ctx, CW, _SCALE, fs, isZoom);
   const iw = CW - pL - pR, ih = CH - pT - pB;
   // ★ 以絕對值定尺度：警戒餘裕會有負值，用 shown[0].v 會得到負的 vMax，
   //   長條寬度就變成負數或超出畫面。
@@ -6359,13 +6358,10 @@ function drawCountyTowns(canvasId){
   const ZC = {'山區':'#FF0000', '淺山區':'#FFFF00', '平地':'#00FF00', '沿海地區':'#00FFFF'};
   // ★ 一律用雨量色階（與雨量排行一致）：百分比先換算回等效雨量再取色，
   //   讓「顏色＝雨量多寡」在所有指標下都成立。
-  // ★ 色階依指標而定：雨量 → RAIN_SCALE、ETR2% → ETR_SCALE（同地圖色階）
-  const _SCALE = (metric === 'margin_pct') ? MARGIN_PCT_SCALE
-               : (unit === '%') ? ETR_SCALE : RAIN_SCALE;
   const _barCol = r=>(metric === 'margin_pct') ? marginPctColor(r.v)
     : (_SCALE.find(b=>Math.abs(r.v) < b.max) || _SCALE[_SCALE.length-1]).color;
 
-  ctx.strokeStyle = '#12283c'; ctx.fillStyle = '#5a7a95';
+  ctx.strokeStyle = '#12283c'; ctx.fillStyle = '#7f9db6';
   ctx.font = `${fs}px sans-serif`; ctx.textAlign = 'center';
   const step = vMax <= 50 ? 10 : vMax <= 200 ? 50 : 100;
   for(let v = 0; v <= vMax; v += step){
@@ -6407,13 +6403,13 @@ function drawCountyTowns(canvasId){
     // ★ 標籤一律靠右（使用者指定）：警戒餘裕的長條偏左，
     //   標籤若跟著放左邊會跟鄉鎮名擠在一起。
     ctx.textAlign = 'right';
-    ctx.fillText(txt, pL + iw, y + fs*0.35);
+    ctx.fillText(txt, isZoom || _isMg ? pL + iw : CW - 3, y + fs*0.35);
     ctx.textAlign = 'left';
   }
     hits.push({y, h: bh, t: r.t});
   });
   _drawScaleLegend(ctx, CW, CH - _nh, _SCALE, fs, isZoom, null);
-  try{ _drawTerrainLegend(ctx, pL, CH - _nh - 4, fs); }catch(e){}
+  try{ _drawTerrainLegend(ctx, CW, CH - _nh - 4, fs); }catch(e){}
   if(_note){ ctx.font = `${fs}px sans-serif`; ctx.fillStyle = '#8ab4cc'; ctx.textAlign = 'center'; ctx.fillText(_note, CW / 2, CH - 4); }
 
   cv._ctHits = hits;
@@ -6421,8 +6417,7 @@ function drawCountyTowns(canvasId){
     cv._ctBound = true;
     cv.addEventListener('click', ev=>{
       if(ev.ctrlKey || ev.metaKey) return;   // Ctrl＝強制放大
-      const rc = cv.getBoundingClientRect();
-      const my = ev.clientY - rc.top;
+      const my = _cvPt(cv, ev).y;
       let best = null;
       (cv._ctHits || []).forEach(h=>{ if(Math.abs(h.y - my) <= h.h) best = h; });
       if(!best) return;
@@ -6501,10 +6496,10 @@ function renderStationList(){
     row.style.cursor = 'pointer';
     const vStr = (x.v == null) ? '—' : x.v.toFixed(u === '%' ? 1 : 0) + u;
     const where = (sc.level === 'all')
-      ? '<span style="color:#5a7a95;font-size:10px"> '
+      ? '<span style="color:#7f9db6;font-size:10px"> '
         + ((x.t.county || '') + (x.t.township || '')) + '</span>' : '';
     // ★ 左緣地形色塊（與鄉鎮排行一致，方便辨識所在地形）
-    const zc = TERRAIN_COLORS[_townZone(x.t)] || '#5a7a95';
+    const zc = TERRAIN_COLORS[_townZone(x.t)] || '#7f9db6';
     row.innerHTML = '<span class="sn">'
       + '<span style="display:inline-block;width:3px;height:10px;'
       + 'background:' + zc + ';margin-right:5px;vertical-align:middle"></span>'
@@ -6567,7 +6562,7 @@ const MARGIN_PCT_SCALE = [
   {max: Infinity, color: '#FFFFFF', label: '餘裕40%以上', s: '差≥40%'},
 ];
 function marginPctColor(v){
-  if(v == null || !isFinite(v)) return '#5a7a95';
+  if(v == null || !isFinite(v)) return '#7f9db6';
   return (MARGIN_PCT_SCALE.find(b=>v < b.max) || MARGIN_PCT_SCALE[MARGIN_PCT_SCALE.length-1]).color;
 }
 
@@ -6575,11 +6570,12 @@ function marginPctColor(v){
 //   看不出哪個顏色對應哪種地形，直接把色塊畫出來。
 const TERRAIN_COLORS = {'山區':'#FF0000', '淺山區':'#FFFF00',
                         '平地':'#00FF00', '沿海地區':'#00FFFF'};
-function _drawTerrainLegend(ctx, x, y, fs){
-  let cx = x;
+function _drawTerrainLegend(ctx, CW, y, fs){
   ctx.font = `${fs}px sans-serif`;
+  const Z = Object.keys(TERRAIN_COLORS), W = ctx.measureText('左緣細條：').width + 2 + Z.reduce((a, z)=>a + fs * 0.8 + 10 + ctx.measureText(z).width, -7);
+  let cx = Math.max(2, (CW - W) / 2);
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#5a7a95';
+  ctx.fillStyle = '#7f9db6';
   ctx.fillText('左緣細條：', cx, y);
   cx += ctx.measureText('左緣細條：').width + 2;
   Object.keys(TERRAIN_COLORS).forEach(z=>{
@@ -6660,7 +6656,7 @@ function renderRankList(){
     // ★ 與鄉鎮排行一致：左緣地形色塊、可點選定位（使用者指定）
     el.innerHTML = sub.length
       ? sub.map((x, i)=>{
-          const zc = TERRAIN_COLORS[x.zone] || '#5a7a95';
+          const zc = TERRAIN_COLORS[x.zone] || '#7f9db6';
           const bc = (metric === 'margin_pct') ? marginPctColor(x.v)
             : (u === '%')
             ? ((ETR_SCALE.find(b=>Math.abs(x.v) < b.max) || ETR_SCALE[ETR_SCALE.length-1]).color)
@@ -6668,7 +6664,7 @@ function renderRankList(){
           return `<div class="rank-stn" data-i="${f0 + i - 1}"
             style="display:flex;gap:5px;padding:1px 0;cursor:pointer;align-items:center">
             <span style="display:inline-block;width:3px;height:11px;background:${zc}"></span>
-            <span style="color:#5a7a95;min-width:22px">${f0 + i}</span>
+            <span style="color:#7f9db6;min-width:22px">${f0 + i}</span>
             <span style="flex:1">${x.name}</span>
             <span style="color:${bc}">${x.v.toFixed(u==='%'?1:0)}${u}</span></div>`;
         }).join('')
@@ -6803,7 +6799,7 @@ function renderBlendDetail(t){
   if(!el || !sec) return;
   // 融合明細僅在融合模式有意義；面板保留、內容以提示代替
   if(forecastModel !== 'blend'){
-    el.innerHTML = '<div style="color:#5a7a95;font-size:11px;padding:6px 2px">切到 FORMOSA 模式可查看融合校正明細</div>';
+    el.innerHTML = '<div style="color:#7f9db6;font-size:11px;padding:6px 2px">切到 FORMOSA 模式可查看融合校正明細</div>';
     return;
   }
   // ★ 未選鄉鎮時：顯示全臺各地形的校正概況，切到融合模式立即看得到，
@@ -7763,18 +7759,32 @@ function _etrAnchorSeg(){
   return Math.min(ds, _nowSeg());        // 不可超過觀看者的現在
 }
 
-function calcEtr2AtSeg(t, seg, qpfField){
+//  exact：只問這一段、不接受「當天最後有預報的那一段」（逐時圖用，線只畫到有預報的地方）
+function calcEtr2AtSeg(t, seg, qpfField, exact){
   // ★★ 兩條軌道的分流點：ETR2% 是警戒側的量（土壤含水 → 坡地警戒），
   //   選 FORMOSA 時改走警戒軌道（成員的加權 85 分位數）而不是平均。
   //   理由：平均會平滑掉極端，用它推 ETR2 等於在最該示警的日子低估。
   //   地圖上顯示的「累積雨量」仍走量的軌道（加權平均），兩者互不影響。
   if(qpfField === 'qpf_blend') qpfField = 'qpf_warn';
   const anchor = t.etr2;
+  const ns = _etrAnchorSeg();           // ★ 以資料時刻為錨點，不用觀看者時鐘
+  const qpfArr = getQpfArr(t, qpfField);
+  //  ★ 2026-12-24：模式過了自己的預報長度就沒有值（例如 UKMO 只到第 6 天）。
+  //    那不是「預報不下雨」—— 當成 0 往下推，ETR2 會一路遞減成「安全」。沒有預報就回 null。
+  //  ★★ 2027-01-02：每個模式的最後一天都不滿 24 小時（融合到最後一天 18 時、JMA 到 06 時），
+  //    而「那一天的 ETR2%」問的是當天 24 時 → 雨量畫得出來、ETR2% 卻少最後一天，地圖選那一天也整片空白。
+  //    問當天結束時，改用那一天最後有預報的時段；整天都沒有預報的仍是 null。
+  if(seg > ns){
+    let last = -1;
+    for(let k = qpfArr.length - 1; k >= 0; k--) if(qpfArr[k] != null){ last = k; break; }
+    if(last >= 0 && seg > last){
+      if(exact || seg % 4 !== 3 || (seg >> 2) !== (last >> 2)) return null;
+      seg = Math.max(last, ns);
+    }
+  }
   if(anchor === null || anchor === undefined || !isFinite(anchor)){
     return _calcEtr2Raw(t, seg, qpfField);
   }
-  const ns = _etrAnchorSeg();           // ★ 以資料時刻為錨點，不用觀看者時鐘
-  const qpfArr = getQpfArr(t, qpfField);
 
   // ★ 情境／倍率生效時，「已過時段」的 QPF 也代表使用者指定的雨量，
   //   不能只把官方錨點當起點——否則今日已過的那幾段調整會完全看不到效果
@@ -7795,11 +7805,6 @@ function calcEtr2AtSeg(t, seg, qpfField){
 
   if(seg > ns){
     // 未來：自錨點起，逐段「折減 + 加入該段QPF」
-    //  ★ 2026-12-24：模式過了自己的預報長度就沒有值（例如 UKMO 只到第 6 天）。
-    //    那不是「預報不下雨」—— 當成 0 往下推，ETR2 會一路遞減成「安全」。沒有預報就回 null。
-    let last = -1;
-    for(let k = qpfArr.length - 1; k >= 0; k--) if(qpfArr[k] != null){ last = k; break; }
-    if(last >= 0 && seg > last) return null;
     let e = base;
     for(let s = ns + 1; s <= seg; s++){
       e = e * ETR2_DECAY_6H + (qpfArr[s] || 0);
@@ -8720,7 +8725,7 @@ function _animApply(i){
     el.innerHTML = `${d.getMonth()+1}/${d.getDate()} `
       + `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`
       + (exact ? '' : ' <span style="color:#e8a860">⚡</span>')
-      + ` <span style="color:#5a7a95">${i+1}/${_animFrames.length}</span>`;
+      + ` <span style="color:#7f9db6">${i+1}/${_animFrames.length}</span>`;
   }
 }
 
@@ -9077,7 +9082,7 @@ function _etrAtHour(t, h, qpfField){
   //    官方值 —— 瀑布圖的每段差值（該段淨貢獻）於是生出不存在的降雨，
   //    看起來像「近幾小時平均增加的雨量」。使用者回報的正是這個形狀。
   const segE = s => {
-    const v = calcEtr2AtSeg(t, s, f);
+    const v = calcEtr2AtSeg(t, s, f, true);
     return (v == null || !isFinite(v)) ? null : v;
   };
   const e0 = segE(sg - 1), e1 = segE(sg);      // 由上一段 end 走到本段 end
@@ -9718,21 +9723,38 @@ const secOpen = {obs:true, qpf:true, risk:true, seg:true, stations:false,
   rank:true, countytowns:false, etrphase:false, elevrain:false,
   road:false, margin:false, verify:false, stnrank:false,
   windday:false, windhr:false, wave:false, temp:false, blend:false};
+const _secBody = name=>document.getElementById('body-'+name) || document.getElementById(name+'-rows') || (name==='all-summary' ? document.getElementById('district-summary') : null);
+//  全臺與鄉鎮兩種畫面共用
+function _applySecOpen(){
+  Object.keys(secOpen).forEach(name=>{
+    const body  = _secBody(name);      // 以前找不到就拿「6 小時分段」的來用，那一段因此永遠被關掉
+    const arrow = document.getElementById('arrow-'+name);
+    if(body) body.style.display = secOpen[name] ? 'block' : 'none';
+    if(arrow) arrow.textContent = secOpen[name] ? '▾' : '▸';
+  });
+}
 function toggleSec(name){
   secOpen[name] = !secOpen[name];
-  const body  = document.getElementById('body-'+name)
-             || document.getElementById(name+'-rows')
-             || (name==='all-summary' ? document.getElementById('district-summary') : null);
+  const body  = _secBody(name);
   const arrow = document.getElementById('arrow-'+name);
   if(body)  body.style.display  = secOpen[name] ? 'block' : 'none';
   if(arrow) arrow.textContent   = secOpen[name] ? '▾' : '▸';
-  // 展開圖表區塊時重繪（canvas 在收合容器內 offsetWidth=0 導致空白）
-  if(secOpen[name]){
-    if(name==='all-daily')  setTimeout(()=>drawAllDistrictDailyChart(), 50);
-    if(name==='all-hyeto')  setTimeout(()=>drawAllDistrictHyetoChart(), 50);
-    if(name==='chart' && selected) setTimeout(()=>drawChart(selected), 50);
-    if(name==='hyeto' && selected) setTimeout(()=>drawDistrictHyetograph(selected), 50);
-  }
+}      // 展開後的重畫由 _PANEL_DRAW 負責
+//  ★ 2027-01-02：收合時量不到寬度、面板寬度又會跟著視窗變，圖就被拉扁或留白。以前是每個開關各自記得補畫，段落改名後就漏了。
+//    改成只看一件事：圖的顯示大小和作圖時的大小不同，就重畫那一張。
+const _PANEL_DRAW = {
+  'cv-all-daily':()=>drawAllDistrictDailyChart(), 'cv-all-hyeto':()=>drawAllDistrictHyetoChart(), 'cv-countytowns':()=>drawCountyTowns(),
+  'cv-waterfall':()=>drawEtrWaterfall(selected), 'cv-etrphase':()=>drawEtrPhaseChart(selected), 'cv-elevrain':()=>drawElevRainChart(selected), 'cv-stnrank':()=>drawStnRankChart(selected),
+  cv:()=>selected && drawChart(selected), 'cv-district-hyeto':()=>selected && drawDistrictHyetograph(selected),
+  'cv-wind-day':()=>selected && drawWindDayChart(selected, 'cv-wind-day'), 'cv-wind-day-gust':()=>selected && drawWindDayChart(selected, 'cv-wind-day-gust'), 'cv-wind-day-est':()=>selected && drawWindDayChart(selected, 'cv-wind-day-est'),
+  'cv-wind-hr':()=>selected && drawWindHourChart(selected, 'cv-wind-hr'), 'cv-wind-hr-gust':()=>selected && drawWindHourChart(selected, 'cv-wind-hr-gust'), 'cv-wind-hr-est':()=>selected && drawWindHourChart(selected, 'cv-wind-hr-est'),
+  'cv-temp-day':()=>selected && drawTempDayChart(selected), 'cv-temp-hr':()=>selected && drawTempHourChart(selected), 'cv-wave-day':()=>selected && drawWaveDayChart(selected), 'cv-wave-hr':()=>selected && drawWaveHourChart(selected),
+};
+if(window.ResizeObserver){
+  const todo = new Set(); let on = 0;
+  const run = ()=>{ on = 0; if(!TOWNSHIPS.length) return; for(const c of todo){ if(c.offsetWidth && (Math.abs(c.offsetWidth - (c._dw || 0)) > 1 || Math.abs(c.offsetHeight - (c._dh || 0)) > 1)) try{ _PANEL_DRAW[c.id](); }catch(e){ console.warn(c.id, e); } } todo.clear(); };
+  const ro = new ResizeObserver(a=>{ a.forEach(e=>todo.add(e.target)); if(!on) on = requestAnimationFrame(run); });
+  document.querySelectorAll('#sb canvas').forEach(c=>{ if(_PANEL_DRAW[c.id]) ro.observe(c); });
 }
 
 // ★ 面板恆顯示：未選鄉鎮時在面板內標示提示，而非整個隱藏。
@@ -9759,14 +9781,14 @@ function _syncMergedSecs(hasTown){
 }
 
 function _secHint(name, msg){
-  const body = document.getElementById('body-' + name);
+  const body = _secBody(name);
   if(!body) return;
   let hint = body.querySelector('.sec-hint');
   if(msg){
     if(!hint){
       hint = document.createElement('div');
       hint.className = 'sec-hint';
-      hint.style.cssText = 'color:#5a7a95;font-size:11px;padding:8px 4px';
+      hint.style.cssText = 'color:#7f9db6;font-size:11px;padding:8px 4px';
       body.insertBefore(hint, body.firstChild);
     }
     hint.textContent = msg;
@@ -9812,14 +9834,7 @@ function updateInfo(t){
     _safe(()=>renderBlendDetail(null), '融合明細');
     if(!_pickedCounty) _safe(()=>updateAllDistrictCharts(), '分署整合圖');
     // 套用展開/收合狀態
-    try{
-      Object.keys(secOpen).forEach(nm=>{
-        const b = document.getElementById('body-' + nm);
-        const a = document.getElementById('arrow-' + nm);
-        if(b) b.style.display = secOpen[nm] ? 'block' : 'none';
-        if(a) a.textContent = secOpen[nm] ? '\u25be' : '\u25b8';
-      });
-    }catch(e){}
+    _applySecOpen();
     // ★ 鄉鎮層級面板標示提示，不隱藏（位置固定才好找）
     _syncMergedSecs(false);
     // ★ 測站排名在全臺／縣市層級也有意義（尺度隨層級切換），先畫再標提示
@@ -9875,7 +9890,7 @@ function updateInfo(t){
       <div class="ir"><span class="l">今日預測補足</span>${wv('', futureQpf2+' mm')}</div>
       <div class="ir"><span class="l">今日全天預估</span>${wv('', totalToday+' mm')}</div>
       <div class="ir"><span class="l">ETR2%官方現值${window.ETR2_NOW_TIME
-        ? `<span style="color:#5a7a9a;font-weight:400;font-size:9px"> ${_etr2NowLabel()}</span>` : ''}</span>${obsEtr!==null ? wv(wCls(obsEtr), obsEtr.toFixed(0)+'%') : wv('','無資料')}</div>
+        ? `<span style="color:#7f9db6;font-weight:400;font-size:9px"> ${_etr2NowLabel()}</span>` : ''}</span>${obsEtr!==null ? wv(wCls(obsEtr), obsEtr.toFixed(0)+'%') : wv('','無資料')}</div>
       ${_etrRngRows(t, wv, wCls)}
     `;
   } else {
@@ -9994,44 +10009,40 @@ function updateInfo(t){
   try{ renderStationList(); }catch(e){ console.warn('觀測站清單失敗', e); }
 
   // 套用展開/收合狀態
-  Object.keys(secOpen).forEach(name=>{
-    const body  = document.getElementById('body-'+name) || document.getElementById('seg-rows');
-    const arrow = document.getElementById('arrow-'+name);
-    if(name==='seg'){
-      const segBody = document.getElementById('seg-rows');
-      if(segBody) segBody.style.display = secOpen.seg ? 'block' : 'none';
-    } else if(body){
-      body.style.display = secOpen[name] ? 'block' : 'none';
-    }
-    if(arrow) arrow.textContent = secOpen[name] ? '▾' : '▸';
-  });
+  _applySecOpen();
 }
 
 // ────────────────────────────────────────────────────────────
 //  鄉鎮市區圖表（統一核心：長條=雨量左軸 + 實線折線=ETR2%右軸）
 //  daily: 16天（各日00-24時）; hyeto: 前天/昨天觀測 + 未來8個6h段
 // ────────────────────────────────────────────────────────────
+//  橫軸每隔幾格寫一個，字才不會碰在一起
+const _lblStep=(ctx,labels,w)=>Math.max(1,Math.ceil((Math.max(...labels.map(x=>ctx.measureText(x).width))+7)/w));
 function _townChartGeom(W,H,isZoom,nItems){
   const fs=isZoom?54:12;                       // 字型：放大版3倍
-  const xFs=isZoom?25:10;                      // X軸字型
-  const xLabelH=isZoom?78:18, legendH=isZoom?88:18;
-  const pL=isZoom?210:52, pR=isZoom?190:48, pT=isZoom?140:16;
+  const xFs=isZoom?25:12;                      // X軸字型
+  const xLabelH=isZoom?78:18, legendH=isZoom?88:20;
+  const pL=isZoom?210:44, pR=isZoom?190:46, pT=isZoom?140:20;
   const pB=xLabelH+legendH+(isZoom?36:6);
   const cw=W-pL-pR, ch=H-pT-pB, itemW=cw/nItems;
   return {fs,xFs,xLabelH,legendH,pL,pR,pT,pB,cw,ch,itemW};
 }
 
+//  那一天的預報到幾點（0～24）；0＝整天沒有預報
+function _dayTill(arr, d){ for(let k = 3; k >= 0; k--) if(arr && arr[d*4+k] != null) return (k + 1) * 6; return 0; }
+const _dayTxt = (arr, d)=>{ const h = _dayTill(arr, d); return h && h < 24 ? `（預報到 ${h} 時）` : '（00-24時）'; };
+//  某一天的全天雨量：圖、提示框、分署都用這一支。整天都沒有預報是 null，不寫成 0（0 是「預報不下雨」，意思不一樣）
+function _dayRainOf(t, qa, d, qpfField){
+  const s = qa.slice(d * 4, d * 4 + 4); if(s.length < 4) return (t.daily_qpf || [])[d] ?? null;
+  return d === 0 ? _todayParts(t, qa, qpfField).total : _dayTill(qa, d) ? Math.round(s.reduce((a, b)=>a + (b || 0), 0) * 10) / 10 : null;
+}
 function _townChartData(t, type, qpfField){
   if(type==='daily'){
     const nDays=16;
     const rain=[], etr=[], labels=[];
     const _qa = getQpfArr(t, qpfField);
     for(let d=0;d<nDays;d++){
-      // 模式感知日和（4段/日）；資料尾端超出段陣列時退 daily_qpf（舊資料相容）
-      const _ds = _qa.slice(d*4, d*4+4);
-      const _dv = _ds.length===4 ? Math.round(_ds.reduce((a,b)=>a+(b||0),0)*10)/10
-                                 : ((t.daily_qpf||[])[d]||0);
-      rain.push(d === 0 && _ds.length === 4 ? _todayParts(t, _qa, qpfField).total : _dv);
+      rain.push(_dayRainOf(t, _qa, d, qpfField));
       let e=null;
       if(t.alert_val>0){
         const _p=_etrPctAt(t, d*4+3, qpfField);
@@ -10263,10 +10274,7 @@ function townMetrics(t, seg){
 
   // 累積雨量：該段所屬日的整日和（與逐日圖同義）
   const dayIdx = Math.floor(s/4);
-  const dSeg = qa.slice(dayIdx*4, dayIdx*4+4);
-  const dayRain = dSeg.length === 4
-    ? dayIdx === 0 ? _todayParts(t, qa, qpfField).total : Math.round(dSeg.reduce((a,b)=>a+(b||0),0)*10)/10
-    : ((t.daily_qpf||[])[dayIdx] ?? null);
+  const dayRain = _dayRainOf(t, qa, dayIdx, qpfField);
 
   // ETR2（mm 與 %）：一律經 calcEtr2AtSeg（唯一權威）
   let etr2 = null, etrPct = null;
@@ -10503,7 +10511,7 @@ function _etr2HourlySeries(t, hFrom, hTo, outFill){
   //    畫出來是一條貼地的線，看起來像「真的沒有雨」—— 那是另一種假資料。
   const segEtr = (sg)=>{
     if(cache[sg] === undefined){
-      const v = calcEtr2AtSeg(t, sg, qpfField);
+      const v = calcEtr2AtSeg(t, sg, qpfField, true);
       cache[sg] = (v == null || !isFinite(v)) ? null : v;
     }
     return cache[sg];
@@ -10550,16 +10558,16 @@ function _drawHourlyChart(t, canvasId, isZoom, mini){          // mini：「FORM
   if(isZoom===undefined) isZoom=(canvasId==='chart-zoom-canvas');
   const {vals, hFrom, nowIdx}=_hourlyBars(t);
   const n=vals.length;
-  const F=mini?_fitCanvas(cv,340,170):null;
-  const W=F?F.w:isZoom?2048:1440, H=F?F.h:isZoom?1024:340;   // 小圖高解析內部畫布（CSS縮放）
-  if(!F){ cv.width=W; cv.height=H; }
+  const F=isZoom?null:_fitCanvas(cv,340,170,1), P=F&&!mini;      // P：右側面板裡的小圖
+  const W=F?F.w:2048, H=F?F.h:1024;
+  if(!F){ cv.width=W; cv.height=H; cv._vw=W; }
   const ctx=cv.getContext('2d');
   ctx.clearRect(0,0,W,H);
   ctx.fillStyle='#040c14'; ctx.fillRect(0,0,W,H);
 
-  const fs=F?10:isZoom?54:30, xFs=F?9.5:isZoom?25:20, axFs=F?9.5:isZoom?30:20;
-  const xLabelH=(F?14:isZoom?56:30)+xFs, axTitleH=F?14:isZoom?44:26;
-  const pL=F?28:isZoom?170:100, pR=F?32:isZoom?160:96, pT=F?18:isZoom?130:56;
+  const fs=P?12:F?10:54, xFs=P?12:F?9.5:25, axFs=P?12:F?9.5:30;
+  const xLabelH=(P?17:F?14:56)+xFs, axTitleH=P?18:F?14:44;
+  const pL=P?34:F?28:170, pR=P?40:F?32:160, pT=P?22:F?18:130;
   const pB=xLabelH+axTitleH+(F?2:isZoom?30:8);
   const cw=W-pL-pR, ch=H-pT-pB;
   const bw=cw/n;
@@ -10569,7 +10577,7 @@ function _drawHourlyChart(t, canvasId, isZoom, mini){          // mini：「FORM
   // 逐時 ETR2%（全程 120 點）
   const etr=_etr2HourlySeries(t, hFrom, hFrom+n-1);
   //  ★ 登記幾何與本次實際使用的資料，供 tooltip 讀取（不再各寫一份座標）
-  if(!F) _registerChartGeom(canvasId, {kind:'hourly', pL, pR, itemW:bw, nItems:n,
+  if(!mini) _registerChartGeom(canvasId, {kind:'hourly', pL, pR, itemW:bw, nItems:n,
                                 hFrom, nowIdx, vals, etr, town:t});
   const axisMaxEtr=_axisMaxOfNullable(etr, 10);
 
@@ -10684,14 +10692,15 @@ function _drawTownChart(t, canvasId, isZoom, type, mini){      // mini：「FORM
   }
   const cv=document.getElementById(canvasId);
   if(!cv||!t) return;
-  const F=mini?_fitCanvas(cv,340,170):null;
-  const W=F?F.w:isZoom?2048:(cv.offsetWidth||260);
-  const H=F?F.h:isZoom?1024:150;
-  if(!F){ cv.width=W; cv.height=H; }
+  const F=isZoom?null:_fitCanvas(cv,340,170,1);
+  const W=F?F.w:2048;
+  const H=F?F.h:1024;
+  if(!F){ cv.width=W; cv.height=H; cv._vw=W; }
   const ctx=cv.getContext('2d');
   const qpfField=MODEL_FIELD[forecastModel]||'qpf_best';
   const data=_townChartData(t,type,qpfField);
-  if(mini){ ['rain','etr','labels'].forEach(k=>{ data[k]=data[k].slice(0,mini); }); data.nItems=data.rain.length; if(mini<=8) data.labels=data.labels.map(x=>x.replace(/[（(].*/,'')); }
+  if(mini){ ['rain','etr','labels'].forEach(k=>{ data[k]=data[k].slice(0,mini); }); data.nItems=data.rain.length; }
+  if(!isZoom && (!mini || mini<=8)) data.labels=data.labels.map(x=>x.replace(/[（(].*/,''));      // 小圖寬度不夠，不寫星期
   const {rain,etr,labels,nItems,splitAfter}=data;
   const g=_townChartGeom(W,H,isZoom,nItems);
   //  ★ 登記幾何（tooltip 原本寫死 pL=34/72，與本圖的 52/210 不符）
@@ -10748,14 +10757,15 @@ function _drawTownChart(t, canvasId, isZoom, type, mini){      // mini：「FORM
   // X軸標籤
   const xLabelY=pT+ch+xLabelH*0.75;
   ctx.fillStyle='#ccddee';ctx.font=`${xFs}px sans-serif`;ctx.textAlign='center';
+  const xStep=isZoom?1:_lblStep(ctx,labels,itemW);
   labels.forEach((lb,i)=>{
-    if(!isZoom&&(mini?itemW<30:true)&&i%2!==0) return;
+    if(i%xStep) return;
     ctx.fillText(lb,pL+i*itemW+itemW/2,xLabelY);
   });
 
   // 長條圖（雨量）+ 資料標籤
   const barW=itemW*0.62;
-  const lblFs=isZoom?fs-12:fs-2;
+  const lblFs=isZoom?fs-12:mini?fs-2:fs-1, used=[];                     // used：已經寫了字的位置 [左, 上, 右, 下]
   rain.forEach((v,i)=>{
     const x=pL+i*itemW+(itemW-barW)/2;
     if(v>0){
@@ -10766,8 +10776,10 @@ function _drawTownChart(t, canvasId, isZoom, type, mini){      // mini：「FORM
   ctx.fillStyle=(RAIN_SCALE.find(b=>v<b.max)||RAIN_SCALE[RAIN_SCALE.length-1]).color;
   ctx.globalAlpha=0.88;
       ctx.fillRect(x,pT+ch-barH,barW,barH);ctx.globalAlpha=1;
+      const txt=v>=10||!isZoom&&!mini&&itemW<20?String(Math.round(v)):v.toFixed(1);      // 長條窄的時候寫整數，小數移過去看
       ctx.fillStyle='#cfe0f0';ctx.font=`${lblFs}px sans-serif`;ctx.textAlign='center';
-      ctx.fillText(v>=10?Math.round(v):v.toFixed(1),pL+i*itemW+itemW/2,pT+ch-barH-(isZoom?10:3));
+      const tw=ctx.measureText(txt).width, tx=pL+i*itemW+itemW/2, ty=pT+ch-barH-(isZoom?10:3);
+      if(isZoom || mini || v>=1 && tw<=itemW){ ctx.fillText(txt,tx,ty); used.push([tx-tw/2, ty-lblFs, tx+tw/2, ty]); }      // 面板小圖：放不下的不寫，移過去看
     }
   });
 
@@ -10785,16 +10797,17 @@ function _drawTownChart(t, canvasId, isZoom, type, mini){      // mini：「FORM
     if(v==null || !isFinite(v)) return;          // 無值不畫節點、不標數字
     const x=_xEtr(i),y=_yEtr(v);
     ctx.beginPath();ctx.arc(x,y,isZoom?9:2.2,0,Math.PI*2);ctx.fillStyle=districtColor;ctx.fill();
-    if(v>0 && (!mini || v===Math.max(...etr) && i===etr.indexOf(v))){      // 小圖只標最高的一點，不和雨量數字疊在一起
+    if(v>0 && (isZoom || v===Math.max(...etr) && i===etr.indexOf(v))){      // 小圖只標最高的一點，不和雨量數字疊在一起
       ctx.fillStyle='#ffffff';ctx.font=`${lblFs}px sans-serif`;ctx.textAlign='center';
-      const top=pT+ch-(rain[i]||0)/axisMaxRain*ch-3, ly=y-(isZoom?18:5);
-      ctx.fillText(v+'%',x,mini&&Math.abs(ly-top)<11?Math.min(ly,top)-11:ly);                 // 小圖：和雨量數字太近時往上移一行
+      let ly=y-(isZoom?18:5); const hw=ctx.measureText(v+'%').width/2, hit=()=>used.some(u=>x-hw<u[2]&&x+hw>u[0]&&ly-lblFs<u[3]&&ly>u[1]);
+      if(!isZoom) while(hit() && ly-lblFs>2) ly-=3;                 // 小圖：和旁邊的雨量數字太近就往上移，不疊在一起
+      if(isZoom || !hit()) ctx.fillText(v+'%',x,ly);
     }
   });
 
   // 圖例（X軸標籤下面）
   const legY=pT+ch+xLabelH+legendH*0.72;
-  const legFs=isZoom?fs-8:fs-2;
+  const legFs=isZoom?fs-8:mini?fs-2:fs;
   const sq=isZoom?34:9;
   ctx.font=`${legFs}px sans-serif`;ctx.textAlign='left';
   let lx=pL;
@@ -10923,7 +10936,7 @@ function renderLegend(){
       <div style="display:flex;align-items:center;gap:5px;margin:2px 0">
         <div style="width:14px;height:10px;border-radius:1px;background:${_legendSwatch(sc,i)};
           border:1px solid rgba(0,0,0,.25);flex-shrink:0"></div>
-        <span style="color:#111;font-size:10px;font-weight:600">${rangeLabel(sc,i)}</span>
+        <span style="color:#111;font-size:12px;font-weight:600">${rangeLabel(sc,i)}</span>
       </div>`).join('');
   }
 }
@@ -12284,7 +12297,7 @@ function updateDistrictSummary(){
   const zoneDot = t =>{
     if(!t) return '';
     const z = _townZone(t) || '';
-    const c = TERRAIN_COLORS[z] || '#5a7a95';
+    const c = TERRAIN_COLORS[z] || '#7f9db6';
     return `<span title="${z}" style="display:inline-block;width:6px;height:6px;`
       + `border-radius:50%;background:${c};margin-right:4px;vertical-align:middle"></span>`;
   };
@@ -12397,19 +12410,19 @@ function _calcDistrictDaily(qpfField){
       //  ★★ 2026-10-09：mxE 起始必須是 null。原本 mxE=0 時，整個分署都沒有
       //    官方 ETR2 的那一天會推入 0 —— 與 _calcDistrictHourly 的 fill(0)
       //    是同一個錯，只是換了形狀（折線一樣會貼到圖底）。
-      let mxR=0,mxE=null,nE=0;
+      let mxR=null,mxE=null,nE=0;      // 雨量同樣從 null 起算：整天都沒有預報的日子不是 0
       TOWNSHIPS.filter(t=>counties.includes(t.county)).forEach(t=>{
         // ★ 一律經 townMetrics（單一計算層），不自行組雨量／ETR2 邏輯
         const m=townMetrics(t,d*4+3);
         if(m){
-          mxR=Math.max(mxR, m.dayRain||0);
+          if(m.dayRain!=null) mxR=Math.max(mxR||0, m.dayRain);
           if(m.etrPct!=null){
             const _v=Math.round(m.etrPct); nE++;
             if(mxE==null || _v>mxE) mxE=_v;
           }
         }
       });
-      rr.push(mxR);er.push(mxE);cv.push(nE);gMR=Math.max(gMR,mxR);
+      rr.push(mxR);er.push(mxE);cv.push(nE);gMR=Math.max(gMR,mxR||0);
       if(mxE!=null) gME=Math.max(gME,mxE);
     }
     rainRows.push(rr);etrRows.push(_gateByCoverage(er,cv));
@@ -12458,10 +12471,10 @@ function _drawDistrictChart(ctx,W,H,isZoom,type,data,canvasId){
   const nItems=type==='daily'?data.nDays:data.nBars;
   const nD=DISTRICT_ORDER.length;
   const fs=isZoom?54:12;
-  const xFs=isZoom?25:10;                        // X軸字型
-  const axFs=isZoom?30:9;                        // 軸標題字型（縮小）
-  const xLabelH=isZoom?56:16, legendH=isZoom?80:18, axTitleH=isZoom?44:14;
-  const pL=isZoom?170:46, pR=isZoom?160:44, pT=isZoom?130:16;
+  const xFs=isZoom?25:12;                        // X軸字型
+  const axFs=isZoom?30:12;                       // 軸標題字型（縮小）
+  const xLabelH=isZoom?56:18, legendH=isZoom?80:20, axTitleH=isZoom?44:18;
+  const pL=isZoom?170:36, pR=isZoom?160:42, pT=isZoom?130:12;
   const pB=xLabelH+legendH+axTitleH+(isZoom?30:6);
   const cw=W-pL-pR, ch=H-pT-pB;
   const itemW=cw/nItems;
@@ -12498,10 +12511,10 @@ function _drawDistrictChart(ctx,W,H,isZoom,type,data,canvasId){
   ctx.fillStyle='#ccddee';ctx.font=`${xFs}px sans-serif`;ctx.textAlign='center';
   for(let i=0;i<nItems;i++){
     const x=pL+i*itemW+itemW/2;
-    const label=type==='daily'?fmtDay(new Date(SEG_EPOCH().getTime()+i*86400000)):
+    if(!isZoom&&type==='daily'&&i%_lblStep(ctx,['12/30'],itemW)) continue;
+    const label=type==='daily'?fmtDay(new Date(SEG_EPOCH().getTime()+i*86400000)).replace(isZoom?/$^/:/[（(].*/,''):
       (()=>{const d0=segTime(i),d1=segTime(i+1);
         return `${d0.getMonth()+1}/${d0.getDate()} ${String(d0.getHours()).padStart(2,'0')}-${d1.getHours()===0?24:d1.getHours()}時`;})();
-    if(!isZoom&&type==='daily'&&i%3!==0) continue;
     if(!isZoom&&type!=='daily'&&i%2!==0) continue;
     ctx.fillText(label,x,xLabelY);
   }
@@ -12509,8 +12522,8 @@ function _drawDistrictChart(ctx,W,H,isZoom,type,data,canvasId){
   // 軸標題移到下方（X標籤下面一列，左右分置、縮小字型）
   const axTitleY=pT+ch+xLabelH+axTitleH*0.75;
   ctx.font=`${axFs}px sans-serif`;
-  _drawAxisTitles(ctx, '左軸：累積雨量(mm，署內鄉鎮最大)',
-                  '右軸：ETR2%（署內最大）',
+  _drawAxisTitles(ctx, isZoom?'左軸：累積雨量(mm，署內鄉鎮最大)':'長條：日雨量（mm，署內最大）',
+                  isZoom?'右軸：ETR2%（署內最大）':'折線：ETR2%',
                   pL, W-pR, axTitleY, axFs, '#9fc8e8', '#e8e8e8');
 
   // 長條圖（雨量，分署色）
@@ -12546,8 +12559,8 @@ function _drawDistrictChart(ctx,W,H,isZoom,type,data,canvasId){
 
   // 圖例（軸標題下面一列）
   const legY=pT+ch+xLabelH+axTitleH+legendH*0.6;
-  const legFs=isZoom?fs-14:fs-3;
-  const sq=isZoom?30:8;
+  const legFs=isZoom?fs-14:fs;
+  const sq=isZoom?30:9;
   ctx.font=`${legFs}px sans-serif`;ctx.textAlign='left';
   let lx=pL;
   DISTRICT_ORDER.forEach((d)=>{
@@ -12558,9 +12571,9 @@ function _drawDistrictChart(ctx,W,H,isZoom,type,data,canvasId){
     lx+=sq+(isZoom?10:3)+ctx.measureText(name).width+(isZoom?42:10);
   });
   // 說明：長條=雨量、折線=ETR2%
-  if(lx+(isZoom?560:80)<W-pR+40){
+  if(isZoom && lx+560<W-pR+40){
     ctx.fillStyle='#8aa8c0';
-    ctx.fillText(isZoom?'（長條=雨量左軸、折線=ETR2%右軸，同色同分署）':'長條=雨量 折線=ETR2%',lx+(isZoom?20:6),legY);
+    ctx.fillText('（長條=雨量左軸、折線=ETR2%右軸，同色同分署）',lx+20,legY);
   }
 }
 
@@ -12568,9 +12581,8 @@ function drawAllDistrictDailyChart(targetId){
   const cv=document.getElementById(targetId||'cv-all-daily');
   if(!cv||!TOWNSHIPS.length) return;
   const isZoom=(targetId==='chart-zoom-canvas');
-  const W=isZoom?2048:(cv.offsetWidth||260);
-  const H=isZoom?1024:150;
-  cv.width=W;cv.height=H;
+  const F=isZoom?null:_fitCanvas(cv,340,210,1), W=F?F.w:2048, H=F?F.h:1024;
+  if(!F){ cv.width=W; cv.height=H; cv._vw=W; }
   const ctx=cv.getContext('2d');
   const qpfField=MODEL_FIELD[forecastModel]||'qpf_best';
   _drawDistrictChart(ctx,W,H,isZoom,'daily',_calcDistrictDaily(qpfField),cv.id);
@@ -12629,16 +12641,16 @@ function _calcDistrictHourly(){
 // 分署逐時組體圖（小圖與zoom共用）：-48h~+72h grouped bars + 逐時ETR2%分署色折線（全程）
 function _drawDistrictHourlyChart(cv, isZoom){
   if(isZoom===undefined) isZoom=true;
-  const W=isZoom?2048:1440, H=isZoom?1024:340;
-  cv.width=W; cv.height=H;
+  const F=isZoom?null:_fitCanvas(cv,340,210,1), W=F?F.w:2048, H=F?F.h:1024;
+  if(!F){ cv.width=W; cv.height=H; cv._vw=W; }
   const ctx=cv.getContext('2d');
   ctx.clearRect(0,0,W,H);
   ctx.fillStyle='#040c14'; ctx.fillRect(0,0,W,H);
 
-  const fs=isZoom?54:30, xFs=isZoom?25:20, axFs=isZoom?30:20;
-  const legFs=isZoom?30:18;
-  const xLabelH=(isZoom?56:30)+xFs, axTitleH=isZoom?44:26, legendH=isZoom?80:36;
-  const pL=isZoom?170:100, pR=isZoom?160:96, pT=isZoom?130:56;
+  const fs=isZoom?54:12, xFs=isZoom?25:12, axFs=isZoom?30:12;
+  const legFs=isZoom?30:12;
+  const xLabelH=(isZoom?56:17)+xFs, axTitleH=isZoom?44:18, legendH=isZoom?80:20;
+  const pL=isZoom?170:34, pR=isZoom?160:40, pT=isZoom?130:22;
   const pB=xLabelH+axTitleH+legendH+(isZoom?30:6);
   const cw=W-pL-pR, ch=H-pT-pB;
   const {rows, etrRows, covRows, maxRain, maxEtr, hFrom, nowIdx, n}=_calcDistrictHourly();
@@ -12653,21 +12665,21 @@ function _drawDistrictHourlyChart(cv, isZoom){
   ctx.fillStyle='#d0e8ff'; ctx.font=`bold ${fs}px sans-serif`; ctx.textAlign='left';
   const modeTag = forecastModel==='hi'?'（強降雨）':forecastModel==='lo'?'（弱降雨）':
                   forecastModel==='cwa'?'（純CWA）':forecastModel==='cwaf'?'（CWA+FORMOSA）':'';
-  ctx.fillText(`各分署　逐時降雨 −48h~+72h${modeTag}`, pL, isZoom?78:40);
+  if(isZoom) ctx.fillText(`各分署　逐時降雨 −48h~+72h${modeTag}`, pL, 78);
 
   // 左軸+格線
   ctx.font=`${fs}px sans-serif`; ctx.textAlign='right';
   ctx.strokeStyle='#1a3048'; ctx.lineWidth=1;
   for(let i=0;i<=4;i++){
     const y=pT+ch-ch*i/4;
-    ctx.fillStyle='#9fc8e8'; ctx.fillText((maxRain*i/4).toFixed(0), pL-12, y+fs*0.35);
+    ctx.fillStyle='#9fc8e8'; ctx.fillText((maxRain*i/4).toFixed(0), pL-(isZoom?12:5), y+fs*0.35);
     ctx.beginPath(); ctx.moveTo(pL,y); ctx.lineTo(pL+cw,y); ctx.stroke();
   }
   // 右軸
   ctx.textAlign='left';
   for(let i=0;i<=4;i++){
     const y=pT+ch-ch*i/4;
-    ctx.fillStyle='#e8e8e8'; ctx.fillText((maxEtr*i/4).toFixed(0)+'%', pL+cw+12, y+fs*0.35);
+    ctx.fillStyle='#e8e8e8'; ctx.fillText((maxEtr*i/4).toFixed(0)+'%', pL+cw+(isZoom?12:5), y+fs*0.35);
   }
 
   // grouped bars（過去暗色）
@@ -12688,7 +12700,7 @@ function _drawDistrictHourlyChart(cv, isZoom){
   etrRows.forEach((er,d)=>{
     if(!er.some(v=>v!=null && v>0)) return;
     const c=DISTRICT_COLOR[DISTRICT_ORDER[d]]||'#88aacc';
-    ctx.strokeStyle=c; ctx.lineWidth=isZoom?5:3;
+    ctx.strokeStyle=c; ctx.lineWidth=isZoom?5:1.6;
     //  ★ 遇 null 斷開（與鄉鎮圖、測站圖同一支）
     _strokeNullableSeries(ctx, er,
       i => pL+i*grpW+grpW/2,
@@ -12701,14 +12713,14 @@ function _drawDistrictHourlyChart(cv, isZoom){
   const step=isZoom?6:12;
   _drawTimeTicks(ctx, {n, step, xOf:i=>pL+i*grpW+grpW/2,
     timeOf:i=>new Date(ep.getTime()+(hFrom+i)*3600e3),
-    yTick:pT+ch+(isZoom?38:xFs+6), yDate:pT+ch+(isZoom?38:xFs+6)+xFs+6,
+    yTick:pT+ch+(isZoom?38:xFs+2), yDate:pT+ch+(isZoom?38:xFs+2)+xFs+(isZoom?6:3),
     fsPx:xFs, colTick:'#5a88aa', colDate:'#8ab8d8'});
   // 軸標題
   const axTitleY=pT+ch+xLabelH+axTitleH*0.72;
   ctx.font=`${axFs}px sans-serif`;
   _drawAxisTitles(ctx,
-    '左軸：時雨量(mm/h，署內鄉鎮最大)　※過去48h為官方觀測（QPESUMS逐時/日觀測分配，暗色）',
-    '右軸：ETR2%（逐時，署內最大）',
+    !isZoom ? '長條：時雨量（mm/h，署內最大）' : '左軸：時雨量(mm/h，署內鄉鎮最大)　※過去48h為官方觀測（QPESUMS逐時/日觀測分配，暗色）',
+    !isZoom ? '折線：ETR2%' : '右軸：ETR2%（逐時，署內最大）',
     pL, pL+cw, axTitleY, axFs, '#9fc8e8', '#e8e8e8');
 
   // 圖例
@@ -12720,16 +12732,16 @@ function _drawDistrictHourlyChart(cv, isZoom){
     ctx.fillStyle=c; ctx.fillRect(lx, legY-legFs*0.7, legFs*0.9, legFs*0.9);
     const nm=district.replace('分署','');      // 文字也用這個分署的代表色，和其他圖一致
     ctx.fillText(nm, lx+legFs*1.1, legY);
-    lx += legFs*1.1 + nm.length*legFs + (isZoom?40:20);
+    lx += legFs*1.1 + nm.length*legFs + (isZoom?40:9);
   });
 
   // 現在線
   const x=pL+nowIdx*grpW;
-  ctx.strokeStyle='#ffcc44'; ctx.lineWidth=isZoom?3:2; ctx.setLineDash([12,8]);
+  ctx.strokeStyle='#ffcc44'; ctx.lineWidth=isZoom?3:1; ctx.setLineDash(isZoom?[12,8]:[4,3]);
   ctx.beginPath(); ctx.moveTo(x,pT); ctx.lineTo(x,pT+ch); ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle='#ffcc44'; ctx.font=`${xFs}px sans-serif`; ctx.textAlign='center';
-  ctx.fillText('現在', x, pT-10);
+  ctx.fillText('現在', x, pT-(isZoom?10:6));
 }
 function buildSliderTicks(){
   const ticks=document.getElementById('sl-ticks');
@@ -12796,7 +12808,7 @@ function showChartTooltip(evt, canvasId){
   const cv = document.getElementById(canvasId);
   if(!cv) return;
   const rect = cv.getBoundingClientRect();
-  const scaleX = cv.width / rect.width;
+  const scaleX = (isNaN(cv._vw) ? cv.width : cv._vw) / rect.width;       // _vw：作圖座標的寬（_fitCanvas）
   const cx = (evt.clientX - rect.left) * scaleX;
   const W = cv.width;
   const qpfField = MODEL_FIELD[forecastModel] || 'qpf_best';
@@ -12810,8 +12822,8 @@ function showChartTooltip(evt, canvasId){
     tip = document.createElement('div');
     tip.id='chart-hover-tip';
     tip.style.cssText='position:fixed;z-index:9990;background:#0a1828f2;border:1px solid #2a6a8a;'+
-      'border-radius:5px;padding:7px 10px;font-size:11px;color:#dde8f2;pointer-events:none;'+
-      'max-width:280px;min-width:150px;line-height:1.7;box-shadow:0 4px 16px rgba(0,0,0,.5)';
+      'border-radius:6px;padding:8px 11px;font-size:13px;color:#dde8f2;pointer-events:none;'+
+      'max-width:min(330px,92vw);min-width:150px;line-height:1.7;box-shadow:0 4px 16px rgba(0,0,0,.5)';
     document.body.appendChild(tip);
   }
 
@@ -12822,10 +12834,7 @@ function showChartTooltip(evt, canvasId){
   //   一律改由登記簿換算，避免 tooltip 與圖面對不上（詳見 _CHART_GEOM 註解）。
   const _G = _chartGeom(canvasId);
   const _show = (html)=>{
-    tip.innerHTML = html;
-    tip.style.display='block';
-    tip.style.left=(evt.clientX+14)+'px';
-    tip.style.top =(evt.clientY-10)+'px';
+    tip.innerHTML = html; _tipPut(tip, evt, cv);
   };
   const _hhmm = (h)=>{
     const ep=SEG_EPOCH();
@@ -12891,12 +12900,11 @@ function showChartTooltip(evt, canvasId){
     if(dayIdx<0||dayIdx>=nItems){ hideChartTooltip(); return; }
     const dt=new Date(SEG_EPOCH().getTime()+dayIdx*86400000);
     const qa=getQpfArr(t,qpfField);
-    let lines=`<b style="color:#d0e8ff">${t.county}${t.township} ${fmtDay(dt)}（00-24時）</b><br>`;
+    let lines=`<b style="color:#d0e8ff">${t.county}${t.township} ${fmtDay(dt)}${_dayTxt(getQpfArr(t, qpfField), dayIdx)}</b><br>`;
     // ★ 用 getQpfArr 的日和，不可用原始 t.daily_qpf——後者不含倍率/情境調整，
     //   會與長條高度和地圖著色不一致。
-    const _dsT=qa.slice(dayIdx*4, dayIdx*4+4);
-    const dayRain=_dsT.length===4 && dayIdx===0 ? _todayParts(t,qa,qpfField).total : _dsT.length===4 ? Math.round(_dsT.reduce((a,b)=>a+(b||0),0)*10)/10
-                                  : (t.daily_qpf||[])[dayIdx];
+    const dayRain=_dayRainOf(t,qa,dayIdx,qpfField);
+    if(dayIdx && dayRain==null){ _show(`<b style="color:#d0e8ff">${t.county}${t.township} ${fmtDay(dt)}</b><br>這個模式沒有預報到這一天`); return; }
     lines+=`全天累積雨量：<b>${dayRain!=null?dayRain+'mm':'—'}</b><br>`;
     // 當日風險指標（取該日4個6h段最高，新統一公式）
     if(dayIdx!==0){
@@ -12911,14 +12919,10 @@ function showChartTooltip(evt, canvasId){
         // ★ 與圖面軸值一致：今日也取日末（seg 3），不用現在值。
         ep=_etrPctAt(t,3,qpfField);
       }
-      lines+=`ETR2%（預估）：${ep!=null?`<span style="color:${etrColorOf(ep)};font-weight:700">${ep}%</span>`:'<span style="color:#5a7a9a">—</span>'}<br>`;
+      lines+=`ETR2%（預估）：${ep!=null?`<span style="color:${etrColorOf(ep)};font-weight:700">${ep}%</span>`:'<span style="color:#7f9db6">—</span>'}<br>`;
       lines+=_etr2NowRow(t);
       lines+=`風險指標：${riskIndicatorHtml(t,3)}<br>`;
-      tip.innerHTML=lines;
-      tip.style.display='block';
-      tip.style.left=(evt.clientX+14)+'px';
-      tip.style.top=(evt.clientY-10)+'px';
-      return;
+      _show(lines); return;
     }
     // 6h 細部分段
     lines+=`<span style="color:#5a8aaa;font-size:9px">各6h段：雨量 / ETR2% / 風險</span><br>`;
@@ -12927,7 +12931,7 @@ function showChartTooltip(evt, canvasId){
       const v=qa[seg]!=null?qa[seg]:null;
       const h0=k*6, h1=(k+1)*6;
       let ep=null, risk=null;
-      if(t.alert_val>0){
+      if(t.alert_val>0 && v!=null){                 // 沒有雨量預報的時段，ETR2% 也不寫
         ep=_etrPctAt(t,seg,qpfField);
       }
       const rr=calcRiskIndicator(t,seg);
@@ -12962,7 +12966,7 @@ function showChartTooltip(evt, canvasId){
       const t0=segTime(seg), t1=segTime(seg+1);
       const v=qa[seg]!=null?qa[seg]:null;
       let ep=null, risk=null;
-      if(t.alert_val>0){
+      if(t.alert_val>0 && v!=null){                 // 沒有雨量預報的時段，ETR2% 也不寫
         ep=_etrPctAt(t,seg,qpfField);
       }
       const rr=calcRiskIndicator(t,seg);
@@ -12986,7 +12990,7 @@ function showChartTooltip(evt, canvasId){
     const dt=new Date(SEG_EPOCH().getTime()+dayIdx*86400000);
     // 今天的 ETR2 取「現在」（當下狀態量，對齊官方）；未來日取當日最後一段
     const seg=dayIdx===0?_nowSeg():dayIdx*4+3;
-    let lines=`<b style="color:#d0e8ff">${fmtDay(dt)}（00-24時）</b><br>`+
+    let lines=`<b style="color:#d0e8ff">${fmtDay(dt)}${_dayTxt(getQpfArr(TOWNSHIPS[0], qpfField), dayIdx)}</b><br>`+
       `<span style="color:#5a8aaa;font-size:9px">分署：日雨量 / ETR2% / 風險</span><br>`;
     DISTRICT_ORDER.forEach((district,di)=>{
       const c=DISTRICT_COLOR[district]||'#aaccee';
@@ -13002,9 +13006,7 @@ function showChartTooltip(evt, canvasId){
         mxR=0;
         DISTRICT_COUNTIES[district].forEach(county=>{
           TOWNSHIPS.filter(t=>t.county===county).forEach(t=>{
-            const _q=getQpfArr(t,qpfField), _ds=_q.slice(dayIdx*4,dayIdx*4+4);
-            const _dv=_ds.length===4&&dayIdx===0?_todayParts(t,_q,qpfField).total:_ds.length===4?_ds.reduce((a,b)=>a+(b||0),0):((t.daily_qpf||[])[dayIdx]||0);
-            mxR=Math.max(mxR,Math.round(_dv*10)/10);
+            mxR=Math.max(mxR,_dayRainOf(t,getQpfArr(t,qpfField),dayIdx,qpfField)||0);
           });
         });
       }
@@ -13017,8 +13019,8 @@ function showChartTooltip(evt, canvasId){
         });
       });
       lines+=`<span style="color:${c};font-weight:700">${district.replace('分署','')}</span>：`+
-        `<b>${mxR!=null?Math.round(mxR):0}mm</b>`+
-        (mxE!=null?` <span style="color:${etrColorOf(mxE)}">${mxE}%</span>`
+        `<b>${mxR!=null?Math.round(mxR)+'mm':'沒有預報'}</b>`+
+        (mxR==null?'':mxE!=null?` <span style="color:${etrColorOf(mxE)}">${mxE}%</span>`
                   :` <span style="color:#88a;font-size:9px">ETR2 覆蓋不足</span>`)+
         (mxRisk!=null?` <span style="color:#cc8855;font-size:9px">風險${Math.round(mxRisk)}</span>`:'')+
         '<br>';
@@ -13067,13 +13069,13 @@ function showChartTooltip(evt, canvasId){
     hideChartTooltip(); return;
   }
 
-  // 定位（不超出視窗）
-  tip.style.display='block';
-  tip.style.left=(evt.clientX+14)+'px';
-  tip.style.top=(evt.clientY-10)+'px';
-  const tipW=tip.offsetWidth, tipH=tip.offsetHeight;
-  if(evt.clientX+14+tipW > window.innerWidth) tip.style.left=(evt.clientX-tipW-14)+'px';
-  if(evt.clientY-10+tipH > window.innerHeight) tip.style.top=(window.innerHeight-tipH-8)+'px';
+  _tipPut(tip, evt, cv);
+}
+//  圖表提示框放哪裡：右側面板的圖放在面板左邊，不蓋住正在看的圖；其他跟著滑鼠，都不超出視窗
+function _tipPut(tip, evt, cv){
+  tip.style.display = 'block'; const w = tip.offsetWidth, h = tip.offsetHeight, sb = cv.closest && cv.closest('#sb'), l = sb ? sb.getBoundingClientRect().left : 0;
+  const x = l > w + 16 ? l - w - 8 : evt.clientX + 14 + w > innerWidth ? evt.clientX - w - 14 : evt.clientX + 14;
+  tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + 'px'; tip.style.top = Math.max(6, Math.min(innerHeight - h - 8, evt.clientY - 10)) + 'px';
 }
 
 
@@ -14585,8 +14587,10 @@ function _drawWindChart(cvId, pts, opt){
   // ★ 變形修正：canvas 的「屬性尺寸」必須與 CSS 顯示尺寸等比，
   //   否則瀏覽器會拉伸畫布、文字與線條跟著變形。
   //   故高度一律取 CSS 的實際像素（offsetHeight），不再寫死。
-  const W = cv.width  = isZoom ? 2048 : (cv.offsetWidth || cv.clientWidth || 260);
-  const H = cv.height = isZoom ? 1024 : (cv.offsetHeight || o.h || 150);
+  if(!isZoom && cv.closest('#sb')) cv.style.height = pts.length ? '176px' : '36px';      // 沒有資料只留一行字，不佔一大塊空白
+  const F = isZoom ? null : _fitCanvas(cv, 260, o.h || 150, 1);
+  if(!F){ cv.width = 2048; cv.height = 1024; cv._vw = 2048; }
+  const W = F ? F.w : 2048, H = F ? F.h : 1024;
   // ★ 字級與版面比照逐日雨量圖（_townChartGeom）：fs 54/12、X軸 25/10。
   //   原本用 26/9，小圖比雨量圖小 3px、放大版更差近一倍，實機上難以閱讀。
   const fs  = isZoom ? 54 : 12;
@@ -14595,7 +14599,7 @@ function _drawWindChart(cvId, pts, opt){
   const xFs = fs;
   ctx.clearRect(0,0,W,H);
   ctx.fillStyle = '#040c14'; ctx.fillRect(0,0,W,H);
-  const pL = isZoom ? 210 : 52, pR = isZoom ? 190 : 48;
+  const pL = isZoom ? 210 : 42, pR = isZoom ? 190 : 16;
   // ★ 放大版底部需容納「X軸標籤 + 圖例」兩列，原本 202 太窄導致兩者重疊。
   //   比照雨量圖：xLabelH 78 + legendH 88 + 間距 36 = 202，但風力圖的圖例
   //   有色塊與圓點（較高），故再加 40。
@@ -14607,8 +14611,8 @@ function _drawWindChart(cvId, pts, opt){
     ctx.fillText(o.title, pL-(isZoom?150:44), fs+22);
   }
   if(!pts.length){
-    ctx.fillStyle='#3a6080'; ctx.font=`${fs}px sans-serif`; ctx.textAlign='left';
-    ctx.fillText('無風力預報資料', pL, pT+ih/2);
+    ctx.fillStyle='#7f9db6'; ctx.font=`${fs}px sans-serif`; ctx.textAlign='left';
+    ctx.fillText('這裡沒有這項預報', isZoom ? pL : 10, isZoom ? pT+ih/2 : 22);
     return;
   }
   // ★ 參數化：氣溫／浪高共用本繪圖函式，只換色帶、軸標題與線色。
@@ -14663,7 +14667,7 @@ function _drawWindChart(cvId, pts, opt){
   ctx.textAlign='left'; ctx.fillStyle='#7aa8c8';
   ctx.font=`${fs}px sans-serif`;
   // 軸標題緊貼繪圖區左上角，與上方標題保持一行距離
-  ctx.fillText(o.axisTitle || '蒲福風級', pL-(isZoom?150:44), pT-(isZoom?36:11));
+  ctx.fillText(o.axisTitle || '蒲福風級', pL-(isZoom?150:34), pT-(isZoom?36:11));
 
   // 現在時刻分隔線（過去／未來）
   if(o.nowMs != null && o.nowMs > t0 && o.nowMs < t1){
@@ -14925,11 +14929,13 @@ function drawAllWindCharts(t){
 // 懸浮視窗的風力一列（非風力模式時附加；無資料則不顯示）
 //   同時列出平均風與陣風推估，讓使用者不必切模式即可掌握風勢。
 // 懸浮視窗：氣溫一列（無資料則不顯示）
+//  ★ 2027-01-02：提示框是白底，風級、浪高小的時候色階是白色，字就整個看不見。數值一律用一般文字色，顏色改放在前面的小色塊
+const _chip = (c, t)=>`<i style="display:inline-block;width:.8em;height:.8em;border-radius:2px;background:${c};border:1px solid rgba(110,130,150,.75);margin-right:.3em;vertical-align:-.05em"></i><b>${t}</b>`;
 function _tempRow(t){
   const w = _tempOf(t);
   if(w.t == null) return '';
   const col = _tempColor(w.t) || '#fff';
-  let h = `<br>氣溫：<b style="color:${col}">${w.t.toFixed(0)}°C</b>`;
+  let h = `<br>氣溫：${_chip(col, w.t.toFixed(0) + '°C')}`;
   if(w.tmax != null && w.tmin != null){
     h += `<span style="color:#8a9aaa">　${w.tmin.toFixed(0)}–${w.tmax.toFixed(0)}°C</span>`;
   }
@@ -14940,7 +14946,7 @@ function _waveRow(t){
   const w = _waveOf(t);
   if(w.wave == null) return '';
   const band = WAVE_BANDS.find(b=>w.wave < b.max) || WAVE_BANDS[WAVE_BANDS.length-1];
-  let h = `<br>浪高：<b style="color:${band.color}">${w.wave.toFixed(1)} m</b>`
+  let h = `<br>浪高：${_chip(band.color, w.wave.toFixed(1) + ' m')}`
         + `<span style="color:#8a9aaa">　${band.name.replace(/（.*/, '')}</span>`;
   const dt = _waveDirText(w.dir);
   if(dt) h += `<span style="color:#8a9aaa">　${dt}浪</span>`;
@@ -15010,7 +15016,7 @@ function _windRow(t){
   if(mean.bf == null) return '';
   const band = BF_BANDS.find(b=>mean.bf < b.max) || BF_BANDS[BF_BANDS.length-1];
   const _g = mean.ge ? '≥' : '';
-  let h = `<br>風力：<b style="color:${band.color}">${_g}${mean.bf} 級</b>`
+  let h = `<br>風力：${_chip(band.color, `${_g}${mean.bf} 級`)}`
         + (mean.ws != null ? `（${_g}${mean.ws.toFixed(1)} m/s）` : '');
   const est = _windOf(t, 'gust_est');
   if(est.bf != null && est.bf > mean.bf){
@@ -15147,21 +15153,19 @@ function _modeHeadRow(t){
     const nm = {mean:'平均風', gust:'陣風', gust_est:'陣風推估'}[windKind] || '風力';
     if(w.bf == null) return `<span style="color:#8a9aaa;font-size:10px">　${nm}無資料</span>`;
     const b = BF_BANDS.find(x=>w.bf < x.max) || BF_BANDS[BF_BANDS.length-1];
-    return `<span style="font-size:10px">　${nm} <b style="color:${b.color}">${w.ge ? '≥' : ''}${w.bf} 級</b></span>`
+    return `<span style="font-size:10px">　${nm} ${_chip(b.color, `${w.ge ? '≥' : ''}${w.bf} 級`)}</span>`
          + (windKind === 'gust_est'
             ? '<span style="color:#e8a860;font-size:9px">（推估）</span>' : '');
   }
   if(mode === 'temp'){
     const v = _tempOf(t);
     if(v.t == null) return '<span style="color:#8a9aaa;font-size:10px">　氣溫無資料</span>';
-    return `<span style="font-size:10px">　氣溫 <b style="color:${_tempColor(v.t)}">`
-         + `${v.t.toFixed(0)}°C</b></span>`;
+    return `<span style="font-size:10px">　氣溫 ${_chip(_tempColor(v.t), `${v.t.toFixed(0)}°C`)}</span>`;
   }
   if(mode === 'wave'){
     const v = _waveOf(t);
     if(v.wave == null) return '<span style="color:#8a9aaa;font-size:10px">　非沿海</span>';
-    return `<span style="font-size:10px">　浪高 <b style="color:${_waveColor(v.wave)}">`
-         + `${v.wave.toFixed(1)} m</b></span>`;
+    return `<span style="font-size:10px">　浪高 ${_chip(_waveColor(v.wave), v.wave.toFixed(1) + ' m')}</span>`;
   }
   if(forecastModel === 'blend'){
     // 融合模式：標示信心度（各模式離散度）與官方研判區間的關係
@@ -15195,7 +15199,7 @@ function _modeHeadRow(t){
         ? rainColor(acc.totalRain, HOURLY_SCALE)
         : '#8a9aaa';
       return `<span style="font-size:10px">　+${_hourIdx}h `
-        + `<b style="color:${c}">${acc.totalRain != null ? acc.totalRain + ' mm/h' : '—'}</b>`
+        + _chip(c, acc.totalRain != null ? acc.totalRain + ' mm/h' : '—')
         + (acc.approx
             ? '<span style="color:#e8a860">（段內平均，非原生逐時）</span>'
             : '<span style="color:#8ad8a0">（IFS HRES 原生逐時）</span>')
@@ -15206,7 +15210,7 @@ function _modeHeadRow(t){
     const acc = getAccum(t);
     const lv = acc && acc.totalRain ? acc.totalRain : 0;
     return lv > 0
-      ? `<span style="font-size:10px">　<b style="color:${WARN_COLORS[lv]}">${WARN_NAMES[lv]}</b></span>`
+      ? `<span style="font-size:10px">　${_chip(WARN_COLORS[lv], WARN_NAMES[lv])}</span>`
       : '<span style="color:#8a9aaa;font-size:10px">　未達警特報標準</span>';
   }
   if(mode === 'etr'){
@@ -15234,7 +15238,7 @@ function _windTipHtml(t){
   }
   const band = BF_BANDS.find(b=>w.bf < b.max) || BF_BANDS[BF_BANDS.length-1];
   const _g = w.ge ? '≥' : '';
-  return `${nm}：<b style="color:${band.color}">${_g}${w.bf} 級</b>` +
+  return `${nm}：${_chip(band.color, `${_g}${w.bf} 級`)}` +
     (w.ws != null ? `（${_g}${w.ws.toFixed(1)} m/s）` : '') +
     (windKind === 'gust_est'
       ? '<br><span style="color:#e8a860;font-size:9px">系統推估值，非氣象署發布</span>' : '') +
@@ -16921,14 +16925,17 @@ function downloadLandslideCsv(){
   _downloadCsv(rows, `大規模崩塌提醒_${fmtDT(new Date()).replace(/[\/\s:]/g,'')}.csv`);
 }
 
-function _downloadCsv(rows, filename){
-  const csv = '\ufeff' + rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
-  const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+//  下載的表格：登入版（cloud/）會在最後一列寫上是誰、什麼時候匯出，流出去查得到來源；沒有登入機制時不寫
+let _whoP = null;
+const _who = ()=>_whoP || (_whoP = fetch('ask/chat.json').then(r=>r.json()).then(j=>j.who || '').catch(()=>''));
+async function _csvBlob(text){ const w = await _who(), q = s=>`"${String(s).replace(/"/g, '""')}"`; return new Blob(['\ufeff' + text + (w ? `\r\n${q('匯出')},${q(w)},${q(new Date().toLocaleString('zh-TW', {hour12:false}))}` : '')], {type:'text/csv;charset=utf-8'}); }
+async function _downloadCsv(rows, filename){
+  const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
+  a.href = URL.createObjectURL(await _csvBlob(csv));
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(a.href);
+  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
 }
 
 
@@ -17087,7 +17094,7 @@ function _windowRisk(t){
     if(!best || r.R > best.R) best = r;
   }
   if(!best) return '—';
-  return `<span style="color:${best.color};font-weight:700">${best.R}（${best.name}）</span>`+
+  return _chip(best.color, `${best.R}（${best.name}）`)+
          `<span style="color:${best.arrowColor}"> ${best.arrow}</span>`;
 }
 
@@ -17360,9 +17367,9 @@ function calcRiskIndicator(t, seg){
 // 顯示用：風險指標＋趨勢箭頭 HTML
 function riskIndicatorHtml(t, seg){
   const r = calcRiskIndicator(t, seg);
-  return `<span style="color:${r.color};font-weight:700">${r.R}（${r.name}）</span>`+
+  return _chip(r.color, `${r.R}（${r.name}）`)+
          `<span style="color:${r.arrowColor};font-weight:700"> ${r.arrow}</span>`+
-         (r.warnLv>0 ? ` <span style="color:${WARN_COLORS[r.warnLv]};font-size:9px">預估${WARN_NAMES[r.warnLv]}</span>` : '');
+         (r.warnLv>0 ? `　${_chip(WARN_COLORS[r.warnLv], '預估' + WARN_NAMES[r.warnLv])}` : '');
 }
 
 
@@ -17378,9 +17385,9 @@ function _warnSummaryHtml(t){
       break;  // 只顯示最高級與其時間
     }
   }
-  if(!parts.length) return '<span style="color:#5a7a9a">未達發布標準</span>';
-  return '<span style="color:#5a7a9a">全期預測：</span>' + parts.join(' ') +
-    '<span style="color:#4a6a8a;font-size:9px">（地圖與上方依所選時間視窗評估；此列為全期預測）</span>';
+  if(!parts.length) return '<span style="color:#7f9db6">未達發布標準</span>';
+  return '<span style="color:#7f9db6">全期預測：</span>' + parts.join(' ') +
+    '<span style="color:#7f9db6;font-size:9px">（地圖與上方依所選時間視窗評估；此列為全期預測）</span>';
 }
 
 
@@ -17581,15 +17588,15 @@ function toggleBlurRender(){
       id="scn-apply" onclick="scnApplyAndClose()">確定套用</button>
   </div>
 </div>
-<script src="rain-core.js?v=20270102f" onerror="console.warn('rain-core.js 載入失敗')"></script>
-<script src="cases.js?v=20270102f" onerror="console.warn('cases.js 載入失敗')"></script>
-<script src="rain.js?v=20270102f" onerror="console.warn('rain.js 載入失敗')"></script>
-<script src="places.js?v=20270102f" onerror="console.warn('places.js 載入失敗')"></script>
-<script src="effect.js?v=20270102f" onerror="console.warn('effect.js 載入失敗')"></script>
-<script src="drill.js?v=20270102f" onerror="console.warn('drill.js 載入失敗')"></script>
-<script src="exits.js?v=20270102f" onerror="console.warn('exits.js 載入失敗')"></script>
-<script src="scene.js?v=20270102f" onerror="console.warn('scene.js 載入失敗')"></script>
-<script src="layout.js?v=20270102f" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
-<script src="fx.js?v=20270102f" onerror="console.warn('fx.js 載入失敗')"></script>
+<script src="rain-core.js?v=20270102g" onerror="console.warn('rain-core.js 載入失敗')"></script>
+<script src="cases.js?v=20270102g" onerror="console.warn('cases.js 載入失敗')"></script>
+<script src="rain.js?v=20270102g" onerror="console.warn('rain.js 載入失敗')"></script>
+<script src="places.js?v=20270102g" onerror="console.warn('places.js 載入失敗')"></script>
+<script src="effect.js?v=20270102g" onerror="console.warn('effect.js 載入失敗')"></script>
+<script src="drill.js?v=20270102g" onerror="console.warn('drill.js 載入失敗')"></script>
+<script src="exits.js?v=20270102g" onerror="console.warn('exits.js 載入失敗')"></script>
+<script src="scene.js?v=20270102g" onerror="console.warn('scene.js 載入失敗')"></script>
+<script src="layout.js?v=20270102g" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
+<script src="fx.js?v=20270102g" onerror="console.warn('fx.js 載入失敗')"></script>
 </body>
 </html>

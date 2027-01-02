@@ -28,7 +28,7 @@ export default {
       const b = await body(req); if(!b) return J({error:'格式不對'}, 400, SAFE); const [r, s] = await talk(b, env); return J(r, s, SAFE);
     }
     if(req.method !== 'GET' && req.method !== 'HEAD') return new Response('', {status:405, headers:SAFE});
-    if(u.pathname === '/ask/chat.json') return J(env.AI || env.ANTHROPIC_API_KEY ? {url:'chat', sso:1} : {url:''}, 200, SAFE);           // 已經登入過，聊天不用再輸入通行碼
+    if(u.pathname === '/ask/chat.json'){ const id = await who.getIdentity().catch(()=>null); return J({...(env.AI || env.ANTHROPIC_API_KEY ? {url:'chat', sso:1} : {url:''}), who:(id && id.email) || ''}, 200, SAFE); }      // 已經登入過，聊天不用再輸入通行碼；who 寫進下載的表格，流出去查得到來源
     const a = asset(u.pathname); if(!a) return new Response('找不到', {status:404, headers:{'content-type':'text/plain; charset=utf-8', ...SAFE}});
     const me = await who.getIdentity().catch(()=>null); if(flood((me && me.email) || req.headers.get('cf-connecting-ip') || '')) return new Response('讀取太頻繁，十分鐘後再試', {status:429, headers:{'content-type':'text/plain; charset=utf-8', 'retry-after':'600', ...SAFE}});
     const part = /^bytes=\d+-\d+$/.exec(req.headers.get('range') || '');      // 淹水圖、建物、路網是一個大檔分段讀：沒有把範圍轉過去的話，每一小塊都會下載整份

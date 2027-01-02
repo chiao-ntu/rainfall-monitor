@@ -9,7 +9,7 @@
   const short = s=>s.replace(/^昨天\((.*)\)$/, '$1').replace(/^今天\((.*)\)$/, '今天').replace(/[（(].[）)]/g, '');
 
   const css = el('style'); css.textContent = `
-:root{--bg:#050f1a;--panel:rgba(7,20,33,.94);--line:#1d425f;--bd:#28557a;--btn:#0b2236;--ink:#e3eef8;--ink2:#a9c6dc;--ink3:#7f9db6;--accent:#6bc8e8;--hot:#ffd08a;--L:92px;--R:10px;--D:10px;--LX:10px;--LG:0px;--DL:92px}
+:root{--bg:#050f1a;--panel:rgba(7,20,33,.94);--line:#1d425f;--bd:#28557a;--btn:#0b2236;--ink:#e3eef8;--ink2:#a9c6dc;--ink3:#7f9db6;--accent:#6bc8e8;--hot:#ffd08a;--L:92px;--R:10px;--D:10px;--LX:10px;--LG:0px;--DL:92px;--SBW:336px}
 body.ui2{background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
 .pn{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.34)}
 body.ui2 .b,.pn button,.pn select{font-family:inherit;font-size:13px!important;line-height:1.35;padding:4px 10px!important;color:var(--ink2)!important;background:var(--btn);border:1px solid var(--bd)!important;border-radius:6px;cursor:pointer}
@@ -38,10 +38,14 @@ body.ui2 .ext-btn{font-size:13px;padding:4px 10px;color:var(--ink2);background:v
 body.ui2 #cust-ctrl,body.ui2 #custom-scale-editor{border-top:1px solid var(--line);background:none!important;border-bottom:0!important;padding:8px 2px 2px!important}
 #u2-nav,#u2-pick{display:none}
 /* 右側面板 */
-body.ui2 #sb{background:var(--panel)}body.ui2 #iTitle{font-size:18px!important;color:#fff!important;padding:12px 40px 6px 14px!important}
-body.ui2 #sbCountyPick,body.ui2 #townSearch{font-size:13px!important;padding:6px 8px!important;background:var(--btn)!important;border:1px solid var(--bd)!important;border-radius:6px!important;color:var(--ink)!important}
-body.ui2 .sec{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none}body.ui2 .sec-h{background:none;color:var(--ink);font-size:14px;font-weight:700;padding:10px 12px}body.ui2 .sec-h:hover{background:rgba(107,200,232,.08)}body.ui2 .sec-arrow{color:var(--ink3)}
-body.ui2 .sec-body{padding:2px 12px 12px}body.ui2 #cv,body.ui2 .sec-body canvas{border-radius:6px}body.ui2 #district-summary{zoom:1.12}
+body.ui2 #sb{background:var(--panel)}body.ui2 #iTitle{font-size:20px!important;color:#fff!important;padding:12px 64px 6px 14px!important}
+/* 右側面板字級：面板裡各段落自己寫 9～12 像素，這裡統一提高，之後新增的段落也不會再出現看不清楚的小字 */
+body.ui2 :is(#sb,#lsb,#chart-hover-tip,#scatter-tip,.leaflet-tooltip,.leaflet-popup) :is([style*="font-size:8px"],[style*="font-size: 8px"],[style*="font-size:9px"],[style*="font-size: 9px"],[style*="font-size:10px"],[style*="font-size: 10px"]){font-size:12.5px!important}
+body.ui2 :is(#sb,#lsb,#chart-hover-tip,#scatter-tip,.leaflet-tooltip,.leaflet-popup) :is([style*="font-size:11px"],[style*="font-size: 11px"]),body.ui2 #sb .station-row span{font-size:13px!important}
+body.ui2 #sb :is([style*="font-size:12px"],[style*="font-size: 12px"]),body.ui2 #sb .ir{font-size:14px!important}body.ui2 #sb .ir .l{color:var(--ink2)}body.ui2 #sb .station-row .sn{color:var(--ink2)}body.ui2 #sb .sr{font-size:13px;grid-template-columns:86px 1fr 62px;margin-bottom:6px}body.ui2 #sb .sbw{height:9px}body.ui2 #sb :is(.sl2,.sv){color:var(--ink2)}
+body.ui2 #sbCountyPick,body.ui2 #townSearch{font-size:14px!important;padding:6px 8px!important;background:var(--btn)!important;border:1px solid var(--bd)!important;border-radius:6px!important;color:var(--ink)!important}
+body.ui2 .sec{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none}body.ui2 .sec-h{background:none;color:var(--ink);font-size:16px;font-weight:700;padding:10px 12px}body.ui2 .sec-h:hover{background:rgba(107,200,232,.08)}body.ui2 .sec-arrow{color:var(--ink3);font-size:13px}
+body.ui2 .sec-body{padding:2px 12px 12px}body.ui2 #cv,body.ui2 .sec-body canvas{border-radius:6px}
 body.ui2 #sb-scroll{scrollbar-width:thin;scrollbar-color:#2a5070 transparent;padding:0}
 body.ui2 #bl-legends,body.ui2 #map-panel-body{z-index:1000!important}
 /* 可以拖著走的面板：抓標題列 */
@@ -91,7 +95,7 @@ body.imp-near #colorbar{display:none!important}
   #u2-rail svg,#u2-nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   body.ui2 #lsb{position:absolute!important;left:92px;top:70px;width:248px!important;max-height:calc(100% - 80px - max(20px,var(--LG) + 8px));height:auto;z-index:1200;border-radius:10px}body.ui2.no-lsb #lsb{display:none!important}
   body.ui2 #lsb>div{flex:0 1 auto!important}body.ui2 #lsb>div>div:last-child{max-height:32vh}
-  body.ui2 #sb{position:absolute!important;right:10px;top:70px;bottom:26px;width:336px!important;z-index:1200;border-radius:10px;border:1px solid var(--line)}body.ui2.no-sb #sb{display:none!important}
+  body.ui2 #sb{position:absolute!important;right:10px;top:70px;bottom:26px;width:var(--SBW)!important;z-index:1200;border-radius:10px;border:1px solid var(--line)}body.ui2.no-sb #sb{display:none!important}
   body.ui2 #sb-toggle,body.ui2 #sb-full{position:absolute!important;z-index:1210!important;top:78px;width:26px;height:26px;padding:0!important;border:0!important;background:none!important;writing-mode:horizontal-tb!important;margin:0!important;color:var(--ink3)!important;font-size:15px!important;display:grid;place-items:center}
   body.ui2 #sb-toggle{right:16px}body.ui2 #sb-full{right:42px}body.ui2.no-sb #sb-full{display:none}body.ui2.no-sb #sb-toggle{right:10px;top:70px;width:34px;height:34px;background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:9px!important}
   body.ui2.panel-full #sb{left:92px;width:auto!important}body.ui2.panel-full #lsb,body.ui2.panel-full #dock{display:none!important}
@@ -170,7 +174,7 @@ body.imp-near #colorbar{display:none!important}
   body.ui2 #wf-legend{padding:4px 8px!important}body.ui2 #wf-legend .wk{font-size:12px;gap:2px 10px}
   body.ui2 #ask{top:auto;left:0;right:0;bottom:calc(var(--N) + env(safe-area-inset-bottom));width:100%;height:calc(100dvh - var(--HD) - var(--N) - env(safe-area-inset-bottom));border-radius:0;border-width:1px 0 0}
   body.ui2 #ask-in,body.ui2 #townSearch{font-size:16px!important}
-  body.ui2 #lsb span,body.ui2 #sb .sec-h{font-size:14px!important}
+  body.ui2 #lsb span{font-size:14px!important}body.ui2 #sb .sec-h{font-size:16px!important}
   body.ui2 #lsb button{font-size:12px!important;padding:5px 10px!important}
   body.ui2 #lsb>div>div:first-child{padding:11px 12px!important}
   #u2-nav{display:flex;position:fixed;left:0;right:0;bottom:0;height:calc(var(--N) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:#091520;border-top:1px solid #1a3348;z-index:6100}
@@ -219,9 +223,11 @@ body.imp-near #colorbar{display:none!important}
   const dock = el('div'); dock.id = 'dock'; main.appendChild(dock);
   //  面板的寬度與下方時間列的高度，讓圖例、控制鈕與「縮放到這個範圍」都避開
   const bl = $('bl-legends');
+  //  右側面板：螢幕寬就跟著寬一點（336～400 像素），字放大後表格才放得下
+  const sbW = ()=>Math.round(Math.max(336, Math.min(400, innerWidth * .255)));
   function inset(){
     const s = document.body.style, c = document.body.classList; if(!phone){
-      const off = c.contains('no-lsb'), h = bl.offsetHeight, w = h ? bl.offsetWidth : 0, r = $('u2-rail'), x = h && r && r.getBoundingClientRect().bottom > innerHeight - h - 18 ? 92 : 10; s.setProperty('--L', off ? '82px' : '340px'); s.setProperty('--R', c.contains('no-sb') ? '0px' : '346px');
+      const off = c.contains('no-lsb'), h = bl.offsetHeight, w = h ? bl.offsetWidth : 0, r = $('u2-rail'), x = h && r && r.getBoundingClientRect().bottom > innerHeight - h - 18 ? 92 : 10; s.setProperty('--L', off ? '82px' : '340px'); s.setProperty('--SBW', sbW() + 'px'); s.setProperty('--R', c.contains('no-sb') ? '0px' : sbW() + 10 + 'px');
       s.setProperty('--LX', x + 'px'); s.setProperty('--LG', (h ? h + 10 : 0) + 'px'); s.setProperty('--DL', Math.max(off ? 92 : 350, w ? x + w + 10 : 0) + 'px');
     } s.setProperty('--D', dock.offsetHeight + (dock.offsetHeight ? 10 : 0) + 'px');
   }
@@ -260,7 +266,7 @@ body.imp-near #colorbar{display:none!important}
 
   // ── 工具 ──
   const bSrc = el('button', 'b', '資料來源'); bSrc.id = 'bSrc';                                    // 點了才載入 sources.js
-  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20270102f', onload:go})); };
+  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20270102g', onload:go})); };
   const bPush = el('button', 'b', '推播預覽'); bPush.id = 'bPush'; bPush.onclick = ()=>{ hide($('u2ToolMenu')); _lib('push.js').then(()=>Push.open()).catch(e=>console.warn('推播預覽', e.message)); };
   const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), bPush, bSrc, btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv')]);
 

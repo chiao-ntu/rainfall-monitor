@@ -514,7 +514,7 @@ var AskFormosa = (function(){
     if(!a){ if(!b && last && last.s && !last.s.gps) a = last.s; else{ h = await ctx.here(); if(typeof h === 'string') return {text:h, more:[], topic:'here'}; a = {c:h.c, n:'我的位置'}; } }
     if(!b){ const G = kind === 'goods' ? (await ctx.goods(a.c)).filter(x=>x.k !== 'fuel').map(x=>[km(a.c, x.c), x]) : nearest(L, a.c, kind, 4, kind === 'shelter' ? safeS : null); if(!G.length) return null; const T = await ctx.times(a.c, G.map(x=>x[1].c)); b = G.map((x, i)=>[T[i].walk, x[1]]).sort((p, r)=>p[0] - r[0])[0][1]; }
     const R = await ctx.path(a.c, b.c); if(!R) return {text:`${a.n}到${b.n}的路線現在算不出來。`, more:[], topic:'way'}; const t = took(R.t) || '路網資料還沒到這裡';
-    return {text:`${a.n}到${b.n}：${t}。\n${R.bad ? `一定會經過${R.bad}，豪雨時坡地災害風險較高。` : R.dodge ? `最快的路會經過${R.dodge}，我改走避得開的。` : '這條路沒有經過坡地災害影響範圍，也不會淹水。'}${R.via ? `\n主要走${R.via}。` : ''}`, more:[], topic:'way', way:{a:{c:a.c, n:a.n}, b:{c:b.c, n:b.n}}, links:[a, b].filter(x=>x.i != null).map(x=>({n:x.n, i:x.i, c:x.c}))};
+    return {text:`${a.n}到${b.n}：${t}。\n${R.bad ? `一定會經過${R.bad}，豪雨時坡地災害風險較高。` : R.dodge ? `最快的路會經過${R.dodge}，我改走避得開的。` : '這條路沒有經過坡地災害影響範圍。'}${R.via ? `\n主要走${R.via}。` : ''}`, more:[], topic:'way', way:{a:{c:a.c, n:a.n}, b:{c:b.c, n:b.n}}, links:[a, b].filter(x=>x.i != null).map(x=>({n:x.n, i:x.i, c:x.c}))};
   }
   // ── 空襲與防空避難：怎麼做一律轉述官方指引（ask/know.json）；在哪裡、多久走到，用警察局公開的名冊（air.js） ──
   const AIR = /空襲|防空|飛彈|轟炸|戰災|一長.{0,3}[兩二]短|打仗|戰爭|開戰|戰時|投降|認知作戰/;

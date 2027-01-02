@@ -10,7 +10,7 @@ C._dataGenAt = '2026-12-30T11:59:00'; chk('資料時刻到現在之間的雨不�
 C._f = 2; r = P(t.qpf_ecmwf.map(v=>v * 2)); chk('使用者自己把雨量調成兩倍：過去時段補上他加的量', r.past > 5 + 60 && r.total > r.past); C._f = 1;
 C.forecastModel = 'blend'; C.FORMOSA_NOW = {seg:2, hours:0}; t.rec = [20, 50, 6, 9, 0, 0, null]; r = P(t.qpf_blend, 'qpf_blend'); chk('有觀測接管：剩餘＝這一段總量－已經下的實測', Math.abs(r.rest - 26) < .11);
 C.FORMOSA_NOW = null; C.ETR2_NOW_TIME = '2026-12-30T12:00:00+08:00'; chk('ETR2：目前這一段整段都還沒下，就全部算進去', C._segRest(t, 2, t.qpf_blend, 'qpf_warn') === 12); C.ETR2_NOW_TIME = '2026-12-30T18:00:00+08:00'; chk('ETR2：這一段已經結束，不重複加', C._segRest(t, 2, t.qpf_blend, 'qpf_warn') === 0);
-chk('不再出現 max(實測, 已過時段的預報)', !/Math\.max\(obsToday,|Math\.max\(obsPro,/.test(H)); chk('地圖、逐日圖、提示、分署圖、右側面板都走同一個算法', (H.match(/_todayParts\(t, ?_?q/g) || []).length >= 6);
+chk('不再出現 max(實測, 已過時段的預報)', !/Math\.max\(obsToday,|Math\.max\(obsPro,/.test(H)); chk('地圖、逐日圖、提示、分署圖、右側面板都走同一個算法', (H.match(/_todayParts\(t, ?_?q/g) || []).length + (H.match(/_dayRainOf\(t, ?(?:_?qa|getQpfArr)/g) || []).length >= 6 && /d === 0 \? _todayParts\(t, qa, qpfField\)\.total/.test(H));
 const e = fn('calcEtr2AtSeg'); chk('ETR2 推估把目前這一段的剩餘雨量算進去', /const base = anchor \+ adj \+ _segRest\(/.test(e));
 // ── 測站雨區 ──
 const S = [[121.0, 23.7, 0], [121.1, 23.7, 0], [121.2, 23.75, 0], [121.6, 24.2, 1], [121.65, 24.25, 1]], z = a=>zlib.deflateSync(Buffer.from(a.buffer)).toString('base64');

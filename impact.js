@@ -161,10 +161,10 @@ function one(D, O){
   e.querySelector('.im-x').onclick = ()=>{ S.vil = S.pick = null; table(); }; e.querySelectorAll('[data-i]').forEach(b=>b.onclick = ()=>spot([D.x[b.dataset.i] / 1e5, D.y[b.dataset.i] / 1e5]));
 }
 let ring = null, _rg = 0; function spot(c){ stop(); if(ring) map.removeLayer(ring); ring = L.marker([c[1], c[0]], {pane:'impPane', interactive:false, icon:L.divIcon({className:'imp-ring', iconSize:[44, 44], html:'<span></span>'})}).addTo(map); map.setView([c[1], c[0]], 18); clearTimeout(_rg); _rg = setTimeout(()=>{ if(ring) map.removeLayer(ring); ring = null; }, 9000); }
-function csv(D, O, w){
+async function csv(D, O, w){
   const F = S.haz === 'flood', q = s=>`"${String(s == null ? '' : s).replace(/"/g, '""')}"`, H = ['縣市', '鄉鎮市區', '村里', '經度', '緯度', '估計高度（公尺）', '估計樓層', ...(F ? [`${S.h} 小時 ${R50()} 毫米周圍水深`, '沒有不淹水的樓層（估計）'] : ['達到警戒值']), ...FR.DEP.slice(0, 5).map(d=>`${S.h} 小時下到多少毫米會淹 ${d} 公尺`), '土石流潛勢溪流', '大規模崩塌潛勢區', '地圖'];
   const L0 = O.slice().sort((a, b)=>D.v[a.i] - D.v[b.i] || b.t - a.t || b.d - a.d).map(({i, d, t})=>{ const [tw, v] = D.vill[D.v[i]], x = (D.x[i] / 1e5).toFixed(5), y = (D.y[i] / 1e5).toFixed(5), h = D.h[i], g = D.th[S.h].map(t=>FR.mmOf(S.h, t[i])); return [tw.slice(0, 3), tw.slice(3), v, x, y, h ? (h / 2).toFixed(1) : '', h ? floors(h) : '不明', ...(F ? [CLS[cls(d) - 1], t ? '是' : d >= 1 && !h ? '要確認' : ''] : [t ? '是' : '']), ...g.map(m=>m === Infinity ? '' : m), D.a[i] ? D.zones[D.a[i] - 1] : '', D.b[i] ? D.zones[D.b[i] - 1] : '', `https://www.google.com/maps?q=${y},${x}`].map(q).join(','); });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + [H.map(q).join(','), ...L0].join('\r\n')], {type:'text/csv'})); a.download = `影響建物_${w}_${F ? `${S.h}小時${R50()}毫米` : `坡地_${Rain.lab()}`}.csv`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(await _csvBlob([H.map(q).join(','), ...L0].join('\r\n'))); a.download = `影響建物_${w}_${F ? `${S.h}小時${R50()}毫米` : `坡地_${Rain.lab()}`}.csv`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
 }
 
 // ── 樣式 ─────────────────────────────────

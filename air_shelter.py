@@ -5,20 +5,24 @@
 
 資料：全國約 8 萬處（內政部 2025-04-02 新聞稿：8 萬 2 千多處、可容納約 5,400 萬人）。金門縣沒有開放位置清單。
   · 只取公開清單裡的名稱、位置、地下樓層數、可容納人數、地址；不讀取聯絡人、電話
-  · 名稱是私人住宅（○○宅）的只留地址
+  · 名稱是私人住宅（○○宅）或只寫類別（公寓、私人住宅大樓、工廠）的只留地址
   · 座標不在資料所寫縣市裡的不上圖，只計數（index.json 的 bad、nogeo），不猜位置
 三個看法（Sehida & Chekhov 2023, Human Geography Journal 34, 14–26，以哈爾科夫的避難設施為例：空間、數量、品質）：
   1. 空間：500 公尺內有沒有。cov＝該鄉鎮市區的建物量體（面積×高度，代替人口分布；Mennis 2003, The Professional Geographer 55, 31 的分區密度法）有幾成在任一處 500 公尺內
   2. 數量：可容納人數對上戶籍人口
   3. 品質：地點本身會不會淹水、在不在坡地災害影響範圍內。避難設施要先排除災害潛勢區（Chen et al. 2018, IJERPH 15, 1261）；地下空間在淹水時不能用，所以每一處都標上淹水門檻
 只收一般民眾進得去的民防避難設施。機場、港區管制站內、科學園區廠房與發電廠裡的避難設施是給裡面的員工用的（LIMIT）：
-外面的人進不去，集中列出來又等於一份重要設施位置清單，所以只留航廈、旅客中心、宿舍、學校這類地方。軍事設施與重要基礎設施的弱點不在這裡彙整。
+外面的人進不去，集中列出來又等於一份重要設施位置清單，所以只留航廈、旅客中心、宿舍、學校這類地方；
+縣市名冊裡的電廠、變電所、油庫、營區、監獄（CLOSED）比照辦理。軍事設施與重要基礎設施的弱點不在這裡彙整。
 
 格式：ask/air/index.json {ver, at, src:{資料集:{org, n, bad, nogeo, at, try, upd, err}}, c:{縣市:[檔名, 處數, 可容納人數, 資料年月]}, t:{鄉鎮市區:[處數, 可容納人數, 戶籍人口, cov, 24 小時 500 毫米以內周圍就會淹 0.3 公尺的處數]}}（縣市警察局的名冊還沒取得的縣市沒有 t）
       ask/air/<序號>.json {c, tw:[鄉鎮市區…], s:[[名稱, 經度×1e5, 緯度×1e5, 鄉鎮序號, 地下樓層數, 可容納人數, 地址, 淹水門檻 15 碼或 0, [影響範圍編號…]或 0, 資料集編號]…]}
-執行：python3 air_shelter.py [--force]"""
+有些縣市的主機不讓國外連線，GitHub 的主機抓不到。那幾個縣市改由人在國內下載，整理成 opendata/air/ 底下的檔案（檔名不限，照座標判斷是哪個縣市），
+程式每一份採用一次（src 的 file＝內容摘要），不必等網路那一邊成功。放進來的檔案不可以有聯絡人、電話。
+執行：python3 air_shelter.py [--force]　　python3 air_shelter.py --tidy 原始檔 縣市.csv（去掉聯絡人、電話，只留用得到的欄位）"""
 import csv
 import gzip
+import hashlib
 import io
 import json
 import math
@@ -35,6 +39,7 @@ import base_data as B
 import infra_data as I
 
 VER, OUT, DAYS, RETRY, NEAR = 1, 'ask/air', 25, 12, .5
+READ, HAND = 2, 'opendata/air'                                                 # READ：讀檔規則的版本，改了就全部重讀一次（舊資料留著，讀到新的才換）；HAND：人工下載的檔案
 #  資料集編號：(提供機關, 縣市；空白＝跨縣市，照座標分)。同一縣市有好幾版時列最新的那一份，後面的是備援
 SRC = {
     '151681': ('臺北市政府警察局', '臺北市'), '123701': ('新北市政府警察局', '新北市'), '167234': ('基隆市警察局', '基隆市'), '151818': ('桃園市政府警察局', '桃園市'),
@@ -106,7 +111,7 @@ def tab(raw):
         d = json.loads(raw.decode('utf-8-sig'))
         while isinstance(d, dict):
             d = next((v for v in d.values() if isinstance(v, (list, dict))), [])
-        return [{re.sub(r'\s+', '', str(k)): '' if v is None else str(v).strip() for k, v in r.items()} for r in d if isinstance(r, dict)]
+        return [{re.sub(r'\s+', '', str(k)): clean(v) for k, v in r.items()} for r in d if isinstance(r, dict)]
     elif raw.lstrip()[:5].lower() in (b'<html', b'<!doc'):
         raise ValueError('拿到的是網頁，不是資料檔')
     else:
@@ -120,9 +125,11 @@ def tab(raw):
     R = [[str(x).strip() for x in r] for r in R if any(str(x).strip() for x in r)]
     i = next((k for k, r in enumerate(R[:12]) if sum(bool(HEAD.search(x)) for x in r) >= 2), 0)
     H = [re.sub(r'\s+', '', h) for h in R[i]] if R else []
-    return [dict(zip(H, r)) for r in R[i + 1:]]
+    return [dict(zip(H, map(clean, r))) for r in R[i + 1:]]
 
 
+BLANK = re.compile(r'(?:n\s*/?\s*a|null|none|nan|無|-+|－+)$', re.I)
+clean = lambda v: '' if v is None or BLANK.match(str(v).strip()) else str(v).strip()      # 有的縣市把空格寫成 N/A、null
 NUM = re.compile(r'\d+(?:\.\d+)?')
 DROP = re.compile('電話|手機|聯絡|管理人|負責人|phone|tel|mail|contact', re.I)
 
@@ -150,6 +157,11 @@ def addr(r):
 
 
 PRIV = re.compile(r'(?<![國社民住])宅$|公館$')
+#  只寫類別的不是名稱，叫「公寓」的有一萬多處，分不出是哪一棟 → 只留地址
+KIND = re.compile(r'(?:私人|一般|集合|民間|透天|公寓|商業|商辦|辦公|住商|純|住宅|大型|合併|混合|、|／|/)*(?:公寓|住宅|民宅|國宅|住家|透天|透天厝|華廈|大樓|大廈|樓房|房屋|建物|工廠|廠房|店面|店鋪|店舖|商店|其他)(?:大樓|大廈|住宅)?(?:[（(]?無名稱[)）]?)?$')
+CLOSED = re.compile('發電廠|電廠|變電[所站]|核能研究所|煉油廠|油庫|營區|監獄|看守所|加壓站|淨水場|軍司令部|彈藥')
+PUBLIC = re.compile('宿舍|[住國軍]宅|大學|學院|[中小]學|醫院')
+name = lambda n: '' if PRIV.search(n) or KIND.match(n) else n[:40]
 
 
 def rows(raw):
@@ -161,8 +173,10 @@ def rows(raw):
         if not q:
             continue
         n = re.sub(r'\s+', ' ', I.col(r, '建築物名稱', '大樓名稱', 'BuildingName', '^名稱$', '設施名稱')).strip()
+        if CLOSED.search(n) and not PUBLIC.search(n):
+            continue
         f = NUM.search(I.col(r, '地下.*(樓|層)', '避難樓層', 'floor', 'Basement'))
-        out.append({'n': '' if n in ('無', '-', '－', '0') or PRIV.search(n) else n[:40], 'xy': where(r), 'f': min(9, int(float(f[0]))) if f else 0, 'q': min(200000, int(float(q[0]))), 'a': addr(r)[:60]})
+        out.append({'n': '' if n == '0' else name(n), 'xy': where(r), 'f': min(9, int(float(f[0]))) if f else 0, 'q': min(200000, int(float(q[0]))), 'a': addr(r)[:60]})
     return out
 
 
@@ -303,7 +317,51 @@ def due(s, t, force):
         return True
     ok, last = s.get('at'), s.get('try') or s.get('at')
     f = lambda v: datetime.strptime(v, '%Y-%m-%d %H:%M').replace(tzinfo=TW)
+    if ok and s.get('v') != READ:                                                # 讀檔規則改過：不等 25 天，一小時後就重讀
+        return t - f(last) > (timedelta(hours=RETRY) if 'err' in s else timedelta(minutes=30))
     return (not ok or t - f(ok) > timedelta(days=DAYS)) and t - f(last) > timedelta(hours=RETRY)
+
+
+def by_hand(X):
+    """opendata/air/ 裡還沒採用過的檔案 → {資料集: (內容摘要, 列)}；照座標看是哪個縣市。網路那一邊之後抓得到時，以時間新的為準"""
+    out, d = {}, os.path.join(B.HERE, HAND)
+    if not os.path.isdir(d):
+        return out
+    own, T = {c: k for k, (_, c) in SRC.items() if c}, None
+    for f in sorted(os.listdir(d)):
+        p = os.path.join(d, f)
+        if f.startswith('.') or not f.lower().endswith(('.csv', '.json', '.xlsx', '.ods')):
+            continue
+        with open(p, 'rb') as h:
+            raw = h.read()
+        k = hashlib.sha1(raw).hexdigest()[:10] + f'-{READ}'
+        if k in [s.get('file') for s in X['src'].values()]:
+            continue
+        try:
+            R = rows(raw)
+            T, n = T or I.Towns(), {}
+            for r in R[:60]:
+                c = r['xy'] and T.loc(*r['xy'], '')
+                if c:
+                    n[c[2][:3]] = n.get(c[2][:3], 0) + 1
+            c = max(n, key=n.get) if n else None
+            if c in own:
+                out[own[c]] = (k, R)
+            print(f'  人工下載 {f}：{c or "看不出是哪個縣市"}，{len(R)} 處')
+        except Exception as e:
+            print(f'  人工下載 {f}：讀不到，{type(e).__name__} {str(e)[:80]}')
+    return out
+
+
+def tidy(src, dst):
+    """原始檔 → 只有用得到的欄位的 CSV，可以放進公開的儲存庫"""
+    with open(src, 'rb') as f:
+        R = rows(f.read())
+    with open(dst, 'w', encoding='utf-8-sig', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['建築物名稱', '地址', '經度', '緯度', '地下樓層數', '可容納人數'])
+        w.writerows([r['n'], r['a'], *(r['xy'] or ('', '')), r['f'], r['q']] for r in R)
+    print(f'{dst}：{len(R)} 處')
 
 
 def main(force=False, get=None, only=None, t=None):
@@ -312,8 +370,9 @@ def main(force=False, get=None, only=None, t=None):
     X = load(f'{OUT}/index.json', {})
     if X.get('ver') != VER:
         X = {'ver': VER, 'src': {}, 'c': {}, 't': {}}
-    go = [d for d in SRC if (not only or d in only) and due(X['src'].get(d), t, force)]
-    go = sorted(go, key=lambda d: X['src'].get(d, {}).get('try', ''))[:None if force or only else STEP]      # 最久沒試的先做
+    hand = by_hand(X)
+    go = [d for d in SRC if d not in hand and (not only or d in only) and due(X['src'].get(d), t, force)]
+    go = [*hand, *sorted(go, key=lambda d: X['src'].get(d, {}).get('try', ''))[:None if force or only else STEP]]      # 最久沒試的先做
     if not go:
         return False
     T, Z, new, st = I.Towns(), zones(), {}, t.strftime('%Y-%m-%d %H:%M')
@@ -323,7 +382,7 @@ def main(force=False, get=None, only=None, t=None):
         s.update({'org': org, 'try': st})
         try:
             try:
-                R = pull(d, get)
+                R = hand[d][1] if d in hand else pull(d, get)
             except RuntimeError:
                 if cty not in SPARE:
                     raise
@@ -334,8 +393,10 @@ def main(force=False, get=None, only=None, t=None):
             if not P and d not in LIMIT or s.get('n') and len(P) < s['n'] * .5:                        # 突然少一半以上：多半是檔案壞掉，留著上次的
                 raise RuntimeError(f'只有 {len(P)} 處有座標，上次 {s.get("n", 0)} 處')
             new[d] = P
-            s.update({'n': len(P), 'nogeo': no, 'bad': bad, 'at': st})
+            s.update({'n': len(P), 'nogeo': no, 'bad': bad, 'at': st, 'v': READ})
             s.pop('err', None)
+            if d in hand:
+                s['file'] = hand[d][0]
         except Exception as e:
             s['err'] = str(e)[:120]
         print(f"  {org}：{s.get('n', 0)} 處" + (f"，{s['err']}" if 'err' in s else '') + (f"，沒有座標 {s.get('nogeo')}、座標不在該縣市 {s.get('bad')}" if d in new and (s.get('nogeo') or s.get('bad')) else ''))
@@ -363,8 +424,8 @@ def write(X, new, T):
         f, S = f'{OUT}/{idx[c][0]}.json', []
         old = load(f, {})
         for r in old.get('s', []):
-            if r[9] not in new:
-                S.append({'n': r[0], 'c': (r[1] / 1e5, r[2] / 1e5), 'tw': old['tw'][r[3]], 'f': r[4], 'q': r[5], 'a': r[6], 'w': r[7], 'z': r[8], 'd': r[9]})
+            if r[9] not in new and not (CLOSED.search(r[0]) and not PUBLIC.search(r[0])):
+                S.append({'n': name(r[0]), 'c': (r[1] / 1e5, r[2] / 1e5), 'tw': old['tw'][r[3]], 'f': r[4], 'q': r[5], 'a': r[6], 'w': r[7], 'z': r[8], 'd': r[9]})
         S += [{**s, 'd': d} for d, P in new.items() for s in P if s['tw'].startswith(c)]
         S.sort(key=lambda s: (s['tw'], s['c'][1], s['c'][0], s['n']))
         tw = sorted({s['tw'] for s in S})
@@ -380,5 +441,8 @@ def write(X, new, T):
 
 
 if __name__ == '__main__':
+    if '--tidy' in sys.argv:
+        tidy(*sys.argv[sys.argv.index('--tidy') + 1:][:2])
+        sys.exit()
     print('防空疏散避難設施：')
     print('  已更新' if main('--force' in sys.argv) else '  沒有到期的來源')

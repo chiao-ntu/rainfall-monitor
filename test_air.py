@@ -21,6 +21,11 @@ r = one(csv('類別,建築物名稱,電腦編號,里別,座落,緯度,經度,新
 ok(one(csv('編號,類別,里別,地址,避難所在之地下樓層數,可容納人數,轄區分局,經度,緯度', f'1,大樓,a里,臺中市西區民權路1號,3,500,第一分局,{LO},{LA}'))['f'] == 3, '臺中：避難所在之地下樓層數')
 ok(abs(one(csv('建築物名稱,地址,X坐標,Y坐標,可容納人數', '○○,宜蘭縣羅東鎮1號,326000,2730000,10'))['xy'][0] - 326000) < 1, 'TWD97 先照原值讀進來，位置由 Towns.loc 換算')
 r = A.rows(csv('建築物名稱,地址,緯經度,可容納人數,聯絡人,聯絡電話', f'王宅,a路1號,"{LA},{LO}",10,某某,0912345678', f'國民住宅,a路2號,"{LA},{LO}",10,某某,0912345678', f'○○大樓,a路3號,"{LA},{LO}",,某某,0912345678')); ok([x['n'] for x in r] == ['', '國民住宅'] and '0912' not in json.dumps(r), '私人住宅只留地址、不讀聯絡人與電話、沒有人數的不收')
+# 空格寫成 N/A（桃園）、只寫類別的名稱、管制設施
+r = one(csv('電腦編號,建築物名稱,地址(街道名稱),地址(段),地址(巷),地址(弄),地址(號),地址(附號),緯度,經度,地下避難樓層,容量人數', f'1,公寓,前龍街,N/A,N/A,n/a,11,N/A,{LA},{LO},1,50'))
+ok(r['a'] == '前龍街11號' and r['n'] == '', '空格寫成 N/A 的不會跑進地址；「公寓」不當成名稱')
+ok([A.name(x) for x in ('私人住宅大樓', '透天住宅', '公寓(無名稱)', '工廠', '湖光國宅公寓', '國立臺灣大學', '復興大樓')] == ['', '', '', '', '湖光國宅公寓', '國立臺灣大學', '復興大樓'], '只寫類別的留地址，真的名稱照留')
+ok([r['n'] for r in A.rows(csv('建築物名稱,地址,緯經度,可容納人數', *(f'{x},a路1號,"{LA},{LO}",10' for x in ('某某電廠', '某變電所', '某某監獄', '某營區宿舍', '某大學總變電站'))))] == ['某營區宿舍', '某大學總變電站'], '電廠、變電所、監獄不列')
 # XLSX、ODS、JSON
 def xlsx(R):
     b = io.BytesIO(); z = zipfile.ZipFile(b, 'w'); N = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'.strip('{}')
@@ -56,6 +61,23 @@ D['151608'] = (H + L[0]).encode('utf-8-sig')
 with contextlib.redirect_stdout(io.StringIO()): A.main(get=get, only={'151608'}, t=T0 + A.timedelta(days=26))
 X = mem['ask/air/index.json']; ok(X['src']['151608']['n'] == 12 and 'err' in X['src']['151608'] and X['c']['宜蘭縣'][1] == 12, '新檔只剩一筆時視為壞掉，留著上一次的')
 ok(A.main(get=get, only={'151608'}, t=T0 + A.timedelta(days=26, hours=2)) is False and A.due(X['src']['151608'], T0 + A.timedelta(days=26, hours=13), False), '失敗的 12 小時後再試')
+# 讀檔規則改過：舊資料留著，重讀到新的才換
+mem['ask/air/index.json']['src']['151608'].update(v=1); mem['ask/air/index.json']['src']['151608'].pop('err', None); n0 = mem['ask/air/index.json']['c']['宜蘭縣'][1]; D['151608'] = (H + ''.join(L)).encode('utf-8-sig')
+with contextlib.redirect_stdout(io.StringIO()): A.main(get=get, only={'161583'}, t=T0 + A.timedelta(days=27))
+ok(mem['ask/air/index.json']['c']['宜蘭縣'][1] == n0, '還沒重讀的縣市，舊資料照用')
+with contextlib.redirect_stdout(io.StringIO()): A.main(get=get, only={'151608'}, t=T0 + A.timedelta(days=27, hours=1))
+ok(mem['ask/air/index.json']['src']['151608']['v'] == A.READ, '讀檔規則改過的，不必等 25 天就重讀')
+# 人工下載的檔案：照座標認縣市、只採用一次、聯絡人與電話不留
+hd = tempfile.mkdtemp(); was = B.HERE; os.makedirs(hd + '/' + A.HAND); raw = hd + '/raw.csv'
+open(raw, 'wb').write(csv('建築物名稱,地址,緯經度,可容納人數,聯絡人,聯絡電話', *(f'基隆某國小{i},基隆市仁愛區{i}號,"25.128{i},121.741",10,某某,0912345678' for i in range(5))))
+with contextlib.redirect_stdout(io.StringIO()): A.tidy(raw, hd + f'/{A.HAND}/a.csv')
+ok('09123' not in open(hd + f'/{A.HAND}/a.csv', encoding='utf-8-sig').read() and '某某' not in open(hd + f'/{A.HAND}/a.csv', encoding='utf-8-sig').read(), '整理過的檔案沒有聯絡人、電話')
+import shutil
+_list, _dir = os.listdir, os.path.isdir; A.HAND, keep = hd + '/' + A.HAND, A.HAND                    # os.path.join 遇到絕對路徑就用絕對路徑
+with contextlib.redirect_stdout(io.StringIO()): A.main(get=get, only={'x'}, t=T0 + A.timedelta(days=28))
+X = mem['ask/air/index.json']; ok(X['src']['167234']['n'] == 5 and X['c']['基隆市'][1] == 5 and 'err' not in X['src']['167234'], '人工下載的基隆市名冊採用了')
+ok(A.main(get=get, only={'x'}, t=T0 + A.timedelta(days=28, hours=2)) is False, '同一份檔案只採用一次')
+A.HAND = keep; shutil.rmtree(hd)
 n = []; mem.pop('ask/air/index.json')
 with contextlib.redirect_stdout(io.StringIO()): A.main(get=lambda u: (n.append(u), get(u))[1], t=T0)
 ok(len({u for u in n if '/rest/dataset/' in u}) <= A.STEP + len(A.SPARE), f'一輪最多 {A.STEP} 個來源')

@@ -48,8 +48,8 @@ ok(!/const ee=new Array\(n\)\.fill\(0\)/.test(src),
 ok((src.match(/let mxR=0,mxE=0/g) || []).length === 0,
    '[B] 分署逐日/組體聚合又改回 mxE=0（全缺時會推 0 而非 null）');
 // 分署逐日、分署組體、組體 tooltip 三處聚合都必須 null 起始
-ok((src.match(/let mxR=0,mxE=null,nE=0/g) || []).length >= 3,
-   `[B] null 起始的分署聚合只有 ${(src.match(/let mxR=0,mxE=null,nE=0/g)||[]).length} 處，應 ≥3`);
+ok((src.match(/let mxR=(?:0|null),mxE=null,nE=0/g) || []).length >= 3,
+   `[B] null 起始的分署聚合只有 ${(src.match(/let mxR=(?:0|null),mxE=null,nE=0/g)||[]).length} 處，應 ≥3`);
 
 // 覆蓋率閘門必須套在三個分署聚合上
 ok((src.match(/_gateByCoverage\(/g) || []).length - 1 >= 3,
