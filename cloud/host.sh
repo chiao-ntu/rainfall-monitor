@@ -2,7 +2,7 @@
 # 把一臺雲端主機（Ubuntu 24.04，ARM 或 x86 都可以）設成 FORMOSA 的執行主機。在主機上執行一次：
 #   curl 或貼上這個檔案後：  sudo bash host.sh https://github.com/帳號/儲存庫
 # 會做四件事：
-#   1. 裝需要的軟體，打開系統安全更新
+#   1. 裝需要的軟體；每天自動裝安全更新，需要重新開機的（核心）在清晨 4:40 自動重開
 #   2. 建一個沒有管理權限的帳號 formosa，排程都用它跑
 #   3. 裝三個 GitHub 執行器（每 10 分鐘的雷達、主排程、每小時的資料可以同時跑），開機自動啟動。執行器只會主動連出去，不必開任何對外的埠
 #   4. 每天把儲存庫完整複製一份到這臺主機，包含被覆寫、被刪掉的版本：GitHub 帳號出事時，資料還在
@@ -20,6 +20,11 @@ setup(){
   apt-get update -q; apt-get install -yq git curl jq tar unattended-upgrades nodejs npm openssh-client
   timedatectl set-timezone Asia/Taipei || true
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
+  #  核心的修補要重新開機才生效；執行器會跟著開機自動啟動，漏掉的那一輪下一輪補上
+  printf 'Unattended-Upgrade::Automatic-Reboot "true";\nUnattended-Upgrade::Automatic-Reboot-Time "04:40";\n' > /etc/apt/apt.conf.d/52formosa-reboot
+  #  只准用金鑰登入，不准密碼、不准直接用 root
+  printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\nX11Forwarding no\n' > /etc/ssh/sshd_config.d/10-formosa.conf
+  if sshd -t; then systemctl reload ssh || true; else rm -f /etc/ssh/sshd_config.d/10-formosa.conf; fi
   id $U >/dev/null 2>&1 || useradd -m -s /bin/bash $U
   install -d -o $U -g $U $H $BK
   #  沒有 swap 的主機，建路網那一步記憶體可能不夠

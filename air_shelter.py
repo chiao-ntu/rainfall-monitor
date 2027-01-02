@@ -39,7 +39,7 @@ import base_data as B
 import infra_data as I
 
 VER, OUT, DAYS, RETRY, NEAR = 1, 'ask/air', 25, 12, .5
-READ, HAND = 2, 'opendata/air'                                                 # READ：讀檔規則的版本，改了就全部重讀一次（舊資料留著，讀到新的才換）；HAND：人工下載的檔案
+READ, HAND = 3, 'opendata/air'                                                 # READ：讀檔規則的版本，改了就全部重讀一次（舊資料留著，讀到新的才換）；HAND：人工下載的檔案
 #  資料集編號：(提供機關, 縣市；空白＝跨縣市，照座標分)。同一縣市有好幾版時列最新的那一份，後面的是備援
 SRC = {
     '151681': ('臺北市政府警察局', '臺北市'), '123701': ('新北市政府警察局', '新北市'), '167234': ('基隆市警察局', '基隆市'), '151818': ('桃園市政府警察局', '桃園市'),
@@ -128,7 +128,7 @@ def tab(raw):
     return [dict(zip(H, map(clean, r))) for r in R[i + 1:]]
 
 
-BLANK = re.compile(r'(?:n\s*/?\s*a|null|none|nan|無|-+|－+)$', re.I)
+BLANK = re.compile(r'(?:n\s*/?\s*a|null|none|nan|無|[-－—–]+)$', re.I)
 clean = lambda v: '' if v is None or BLANK.match(str(v).strip()) else str(v).strip()      # 有的縣市把空格寫成 N/A、null
 NUM = re.compile(r'\d+(?:\.\d+)?')
 DROP = re.compile('電話|手機|聯絡|管理人|負責人|phone|tel|mail|contact', re.I)
@@ -158,10 +158,37 @@ def addr(r):
 
 PRIV = re.compile(r'(?<![國社民住])宅$|公館$')
 #  只寫類別的不是名稱，叫「公寓」的有一萬多處，分不出是哪一棟 → 只留地址
-KIND = re.compile(r'(?:私人|一般|集合|民間|透天|公寓|商業|商辦|辦公|住商|純|住宅|大型|合併|混合|、|／|/)*(?:公寓|住宅|民宅|國宅|住家|透天|透天厝|華廈|大樓|大廈|樓房|房屋|建物|工廠|廠房|店面|店鋪|店舖|商店|其他)(?:大樓|大廈|住宅)?(?:[（(]?無名稱[)）]?)?$')
-CLOSED = re.compile('發電廠|電廠|變電[所站]|核能研究所|煉油廠|油庫|營區|監獄|看守所|加壓站|淨水場|軍司令部|彈藥')
+KIND = re.compile(r'(?:私人|一般|集合|民間|透天|公寓|商業|商辦|辦公|住商|純|住宅|民宅|國宅|社區|大型|合併|混合|、|／|/)*(?:公寓|住宅|民宅|國宅|社區|住家|透天|透天厝|華廈|大樓|大廈|樓房|房屋|建築物?|建物|工廠|廠房|店面|店鋪|店舖|商店|商場|公司|機關|學校|國小|國中|高中|醫院|寺廟|其他)(?:大樓|大廈|住宅|公寓|[（(](?:公司|飯店|工廠|住宅|商店|其他)[)）])?(?:[（(]?無名稱[)）]?)?$')
+CLOSED = re.compile('發電廠|電廠|變電[所站]|核能研究所|煉油廠|油庫|營區|靶場|監獄|看守所|加壓站|淨水場|軍司令部|彈藥')
 PUBLIC = re.compile('宿舍|[住國軍]宅|大學|學院|[中小]學|醫院')
-name = lambda n: '' if PRIV.search(n) or KIND.match(n) else n[:40]
+#  有的名冊把屋主姓名寫在「建築物名稱」：三個字、姓開頭、結尾不像店名或地名的，或兩個姓加兩個字的（冠夫姓），後面接「住宅」的也一樣 → 只留地址。寧可多拿掉幾個店名，也不把人名放上去
+SUR = '陳林黃張李王吳劉蔡楊許鄭謝洪郭邱曾廖賴徐周葉蘇莊呂江何蕭羅高潘簡朱鍾游彭詹胡施沈余盧梁趙顏柯翁魏孫戴范方宋鄧杜傅侯曹薛丁卓馬阮董温溫唐藍石蔣古紀姚連馮歐程湯田康姜汪白鄒尤巫鐘涂龔嚴韓袁金童陸夏柳凃邵錢伍倪溂于譚駱熊任甘秦顧毛章史官俞雷粘饒闕凌崔尹孔辛武辜陶段龍韋葛池孟褚殷麥賀賈莫文管關向包丘梅利裴樊'
+TAIL = '樓廈園苑居邸莊村宮廟寺社院館店行所局校場站廠堂城廳家坊塔舍處會署宅閣廊灣谷區號座棟第里鄉鎮市街路段期戶大小中國學科醫隊部廚房亭門橋湖河海川江天地人活品勞商械技磚麵納滙匯敦'
+WHO = re.compile(f'(?:[{SUR}][\u4e00-\u9fff]{{2}}|[{SUR}]{{2}}[\u4e00-\u9fff]{{2}})(?<![{TAIL}])(?:君|先生|女士|小姐)?(?:等.*)?$|[{SUR}][\u4e00-\u9fff]{{2}}(?:自宅|住宅|民宅|住家)(?:大樓)?$')
+SHUT = re.compile('[不未]對?外?開放|暫停|停用|關閉')                          # 備註寫明不開放的不列，免得把人帶到進不去的地方
+_no = lambda n: not n or '無名稱' in n or bool(PRIV.search(n) or KIND.match(n) or WHO.match(n))
+
+
+def name(n):
+    """可以放上圖的名稱；人名、類別拿掉，括號內外分開看（「民宅(某某某)」「某某某(透天厝)」「大樓(某某大樓)」「某某社區(某某某)」）"""
+    m = re.match(r'(.*?)\s*[(（](.*?)[)）]?(-?\d*)$', n)
+    if m:
+        a, b = m[1].strip(), m[2].strip()
+        home = re.search('透天|住宅|民宅|公寓|住家', b) and KIND.match(b) and re.fullmatch('[\u4e00-\u9fff?]{3}', a)      # 括號裡寫的是住宅類別，外面剛好三個字：多半是屋主
+        if home or _no(a):
+            n = '' if _no(b) or '?' in b and len(b) < 5 else b
+        elif WHO.match(b) or KIND.match(b):
+            n = a + m[3]
+    return '' if _no(n) else n[:40]
+
+
+
+
+def floors(v):
+    """地下幾層。「1.2.3」「1、2」是有那幾層，取最深的；寫「地上」的、數字不合理的（53）當成沒有寫"""
+    v = str(v)
+    L = [] if '地上' in v else [int(x) for x in re.findall(r'\d+', re.sub(r'\.0+(?!\d)', '', v))]
+    return max(L) if L and max(L) <= 9 else 0
 
 
 def rows(raw):
@@ -173,10 +200,12 @@ def rows(raw):
         if not q:
             continue
         n = re.sub(r'\s+', ' ', I.col(r, '建築物名稱', '大樓名稱', 'BuildingName', '^名稱$', '設施名稱')).strip()
-        if CLOSED.search(n) and not PUBLIC.search(n):
+        if not n and not any(re.search('名稱|BuildingName', k) for k in r):             # 臺中：名稱寫在「類別」欄
+            n = I.col(r, '^類別$').strip()
+        if CLOSED.search(n) and not PUBLIC.search(n) or SHUT.search(I.col(r, '^備[考註]$', '^[Nn]otes?$')):
             continue
-        f = NUM.search(I.col(r, '地下.*(樓|層)', '避難樓層', 'floor', 'Basement'))
-        out.append({'n': '' if n == '0' else name(n), 'xy': where(r), 'f': min(9, int(float(f[0]))) if f else 0, 'q': min(200000, int(float(q[0]))), 'a': addr(r)[:60]})
+        a = addr(r)[:60]
+        out.append({'n': '' if n == '0' else name(n), 'xy': where(r), 'f': floors(I.col(r, '地下.*(樓|層)', '避難樓層', 'floor', 'Basement')) or floors((re.search(r'[Bb]\d(?:[.、,~-]*[Bb]?\d)*$', a) or [''])[0]), 'q': min(200000, int(float(q[0]))), 'a': a})
     return out
 
 

@@ -5,6 +5,16 @@
 
 金鑰、權杖只填在 Cloudflare 或 GitHub 的設定頁，不要放進檔案，也不要貼到任何對話。
 
+## 建議的順序：兩段一起做
+
+只做登入、儲存庫還公開著，別人一樣下載得到全部東西，意義不大。所以一次做到底：
+
+1. 準備主機（第二段的 1–5）。這時什麼都還沒改變，排程照常在 GitHub 跑。
+2. 建好 Cloudflare 的入口，自己先登入看過（第一段的 1–4）。
+3. 儲存庫改成私有、排程交給主機、網站改讀私有資料（第二段的 6–10）。免費帳號的 GitHub Pages 只支援公開儲存庫，舊網址在這一步失效，所以入口要先備妥。
+
+---
+
 ## 每一步做完，外人還抓得到什麼
 
 | | 現在 | 做完第一段 | 做完第二段 |
@@ -48,23 +58,37 @@
 ### 準備主機（約 40 分鐘，只做一次）
 
 1. **申請**：cloud.oracle.com → Free Tier。要手機號碼和信用卡驗證身分，不升級付費方案就不會扣款。主要區域（Home Region）選東京或首爾，之後不能改。
-2. **開一臺主機**：Compute → Instances → Create。映像檔選 **Ubuntu 24.04**，規格選 **Ampere → VM.Standard.A1.Flex**，2 OCPU、12 GB；下載它給的私密金鑰（.key），收好。
+2. **開一臺主機**：Compute → Instances → Create。映像檔選 **Ubuntu 24.04**，規格選 **Ampere → VM.Standard.A1.Flex**，2 OCPU、12 GB（2026 年 6 月起免費上限就是這樣，超過會被停機）；Advanced options 勾 **Require an authorization header**；下載它給的私密金鑰（.key），收好。
    出現 Out of capacity 是那個區域暫時沒有空的主機，隔幾小時再試。
 3. **連進去**：主機頁面右上的 Cloud Shell 可以在瀏覽器裡操作，不必在電腦裝東西。上傳剛才的 .key，輸入
    `chmod 600 你的金鑰.key && ssh -i 你的金鑰.key ubuntu@主機的公開 IP`
 4. **安裝**：把這個資料夾的 `host.sh` 傳上去，輸入
    `sudo bash host.sh https://github.com/你的帳號/rainfall-monitor`
    照畫面提示貼兩樣東西：GitHub 給的執行器登錄碼，以及把它印出來的一行加到 Deploy keys。
+5. **把門關上**：主機的網路 → Security List → Ingress Rules，刪掉 22 埠那一條（來源 0.0.0.0/0）。執行器只會主動連出去，不需要對外的門；之後要進主機時再加回來，用完刪掉。
 
 ### 切換（約 15 分鐘，照順序做）
 
-5. **上傳排程檔**：GitHub 儲存庫打開 `.github/workflows` 這個資料夾 → Add file → Upload files → 把這裡 `workflows` 資料夾的 5 個檔拖進去。這一步還不會改變任何事。
-6. **停用用不到的排程**：Actions → 「發布公開版（程式碼）」「發布到公開 repo」→ 右上 ⋯ → Disable workflow。
-7. **改成私有**：Settings → 最下面 Change visibility → Private。
+6. **上傳排程檔**：GitHub 儲存庫打開 `.github/workflows` 這個資料夾 → Add file → Upload files → 把這裡 `workflows` 資料夾的 5 個檔拖進去。這一步還不會改變任何事。
+7. **停用用不到的排程**：Actions → 「發布公開版（程式碼）」「發布到公開 repo」→ 右上 ⋯ → Disable workflow。
+8. **改成私有**：Settings → 最下面 Change visibility → Private。
    一定要先改私有再做下一步：公開的儲存庫接自己的主機，別人送來的程式有機會在主機上執行。
-8. **交給主機跑**：Settings → Secrets and variables → Actions → Variables → New variable，名稱 `RUNNER`，值 `formosa`。下一輪就會在主機上跑。
+9. **交給主機跑**：Settings → Secrets and variables → Actions → Variables → New variable，名稱 `RUNNER`，值 `formosa`。下一輪就會在主機上跑。
    想退回 GitHub 的主機，把這個變數刪掉就好。
-9. **讓網站讀得到私有的資料**：GitHub → Settings → Developer settings → Fine-grained tokens，只選這個儲存庫，權限只給 Contents: Read-only；填進 Worker 的 Secret，名稱 `GH_TOKEN`。重新整理網站，有資料就完成。
+10. **讓網站讀得到私有的資料**：GitHub → Settings → Developer settings → Fine-grained tokens，只選這個儲存庫，權限只給 Contents: Read-only；填進 Worker 的 Secret，名稱 `GH_TOKEN`。重新整理網站，有資料就完成。
+
+### 甲骨文如果被入侵，會損失什麼
+
+主機上只放程式、政府公開資料和算出來的結果，沒有個資、帳號密碼、付款資料。
+
+| 主機上有的 | 外流的影響 | 做法 |
+|---|---|---|
+| 程式與分析結果 | 別人看得到內容 | 擋不掉的風險，和放在 GitHub 一樣；著作權聲明在 LICENSE |
+| 排程執行時用到的金鑰（氣象署等） | 別人可以用你的額度查資料 | 只在執行的那幾分鐘存在；到原機關重發一把，填回 GitHub Secrets |
+| 備份用的 Deploy key | 讀得到儲存庫，不能改 | 到 GitHub 刪掉重建 |
+| 執行器登錄 | 可能冒充主機接工作 | GitHub → Settings → Actions → Runners 移除，主機重裝 |
+
+主機整臺不見也沒關係：`host.sh` 可以在任何一臺 Ubuntu 主機重裝，約 40 分鐘，包括你自己的電腦。
 
 ### 為什麼不用另一個公開的儲存庫代跑
 

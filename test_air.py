@@ -2,6 +2,7 @@
 欄名照政府資料開放平臺登錄的「主要欄位說明」，內容是假的。執行：python3 test_air.py"""
 import io, json, os, sys, tempfile, zipfile
 import air_shelter as A, base_data as B, infra_data as I
+REAL, A.HAND = A.HAND, tempfile.mkdtemp()                       # 儲存庫裡真的有人工下載的檔案，測試時不讀
 bad = 0
 def ok(c, m):
     global bad; bad += not c; print('✓' if c else '✗', m)
@@ -26,6 +27,17 @@ r = one(csv('電腦編號,建築物名稱,地址(街道名稱),地址(段),地�
 ok(r['a'] == '前龍街11號' and r['n'] == '', '空格寫成 N/A 的不會跑進地址；「公寓」不當成名稱')
 ok([A.name(x) for x in ('私人住宅大樓', '透天住宅', '公寓(無名稱)', '工廠', '湖光國宅公寓', '國立臺灣大學', '復興大樓')] == ['', '', '', '', '湖光國宅公寓', '國立臺灣大學', '復興大樓'], '只寫類別的留地址，真的名稱照留')
 ok([r['n'] for r in A.rows(csv('建築物名稱,地址,緯經度,可容納人數', *(f'{x},a路1號,"{LA},{LO}",10' for x in ('某某電廠', '某變電所', '某某監獄', '某營區宿舍', '某大學總變電站'))))] == ['某營區宿舍', '某大學總變電站'], '電廠、變電所、監獄不列')
+# 屋主姓名不可以跟著名冊放上去；括號內外分開看
+ok([A.name(x) for x in ('王大明', '陳林小美', '王大明住宅大樓', '王大明(透天厝)', '民宅(王大明)', '大樓(王大明)')] == [''] * 6, '名稱欄寫的是屋主姓名，只留地址')
+ok([A.name(x) for x in ('某某社區(王大明)', '大樓(某某大樓)', '竹南高中(活動中心)', '某國小（一）', '仁愛醫院', '麥當勞', '高雄女中')] == ['某某社區', '某某大樓', '竹南高中(活動中心)', '某國小（一）', '仁愛醫院', '麥當勞', '高雄女中'], '真的名稱照留')
+ok([A.floors(x) for x in ('1.2.3', '1、2', 'B01', '地下2、3層', '地上1層', '53', '', '2.0')] == [3, 2, 1, 3, 0, 0, 0, 2], '地下樓層寫成 1.2.3 是三層，不是一層')
+ok([r['n'] for r in A.rows(csv('建築物名稱,地址,緯經度,可容納人數,備考', f'甲國小,a路1號,"{LA},{LO}",10,', f'乙農會,a路2號,"{LA},{LO}",10,不對外開放'))] == ['甲國小'], '寫明不對外開放的不列')
+r = one(csv('編號,類別,里別,地址,避難所在之地下樓層數,可容納人數,經度,緯度', f'1,兆豐銀行,甲里,臺中市西區a路1號,1,410,{LO},{LA}')); ok(r['n'] == '兆豐銀行', '沒有名稱欄的（臺中），名稱寫在類別欄')
+#  儲存庫裡人工下載的檔案：看得出是哪個縣市，沒有人名、電話
+import csv as _c, re as _r
+for f in sorted(os.listdir(os.path.join(B.HERE, REAL))) if os.path.isdir(os.path.join(B.HERE, REAL)) else []:
+    L = list(_c.DictReader(open(os.path.join(B.HERE, REAL, f), encoding='utf-8-sig')))
+    ok(list(L[0]) == ['建築物名稱', '地址', '經度', '緯度', '地下樓層數', '可容納人數'] and len(L) > 300 and all(A.name(x['建築物名稱']) == x['建築物名稱'] for x in L) and not any(_r.search(r'(?<![\d.])0\d{1,2}[- ]?\d{6,8}(?!\d)', x['建築物名稱'] + ' ' + x['地址']) for x in L), f'{f}：{len(L)} 處，沒有人名與電話')
 # XLSX、ODS、JSON
 def xlsx(R):
     b = io.BytesIO(); z = zipfile.ZipFile(b, 'w'); N = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'.strip('{}')
@@ -68,12 +80,12 @@ ok(mem['ask/air/index.json']['c']['宜蘭縣'][1] == n0, '還沒重讀的縣市�
 with contextlib.redirect_stdout(io.StringIO()): A.main(get=get, only={'151608'}, t=T0 + A.timedelta(days=27, hours=1))
 ok(mem['ask/air/index.json']['src']['151608']['v'] == A.READ, '讀檔規則改過的，不必等 25 天就重讀')
 # 人工下載的檔案：照座標認縣市、只採用一次、聯絡人與電話不留
-hd = tempfile.mkdtemp(); was = B.HERE; os.makedirs(hd + '/' + A.HAND); raw = hd + '/raw.csv'
+hd = tempfile.mkdtemp(); os.makedirs(hd + '/air'); raw = hd + '/raw.csv'
 open(raw, 'wb').write(csv('建築物名稱,地址,緯經度,可容納人數,聯絡人,聯絡電話', *(f'基隆某國小{i},基隆市仁愛區{i}號,"25.128{i},121.741",10,某某,0912345678' for i in range(5))))
-with contextlib.redirect_stdout(io.StringIO()): A.tidy(raw, hd + f'/{A.HAND}/a.csv')
-ok('09123' not in open(hd + f'/{A.HAND}/a.csv', encoding='utf-8-sig').read() and '某某' not in open(hd + f'/{A.HAND}/a.csv', encoding='utf-8-sig').read(), '整理過的檔案沒有聯絡人、電話')
+with contextlib.redirect_stdout(io.StringIO()): A.tidy(raw, hd + '/air/a.csv')
+ok('09123' not in open(hd + '/air/a.csv', encoding='utf-8-sig').read() and '某某' not in open(hd + '/air/a.csv', encoding='utf-8-sig').read(), '整理過的檔案沒有聯絡人、電話')
 import shutil
-_list, _dir = os.listdir, os.path.isdir; A.HAND, keep = hd + '/' + A.HAND, A.HAND                    # os.path.join 遇到絕對路徑就用絕對路徑
+A.HAND, keep = hd + '/air', A.HAND                    # os.path.join 遇到絕對路徑就用絕對路徑
 with contextlib.redirect_stdout(io.StringIO()): A.main(get=get, only={'x'}, t=T0 + A.timedelta(days=28))
 X = mem['ask/air/index.json']; ok(X['src']['167234']['n'] == 5 and X['c']['基隆市'][1] == 5 and 'err' not in X['src']['167234'], '人工下載的基隆市名冊採用了')
 ok(A.main(get=get, only={'x'}, t=T0 + A.timedelta(days=28, hours=2)) is False, '同一份檔案只採用一次')
