@@ -117,7 +117,7 @@ const L = (c, t)=>({c, t});
   r = await A.ask('南澳長照', async f=>f === 'ask/fac.json' ? Promise.reject(new Error('404')) : load2(f), null, '2026-12-26T13:30'); ok(r.text.includes('還在建'), '資料還沒建好要直說：' + r.text);
   ok(![A.greet(), ...(await Promise.all(['南澳', '南澳收容所', '哪裡風險最高', '我想吃飯', '全臺土石流警戒'].map(q=>Q(q)))).map(x=>x.text)].some(t=>/請依|公布為準|敬請|您/.test(t)), '說話方式：不用公文語氣');
   // 所有收容所回答都不帶個資（管理人姓名、電話）
-  const raw = fs.readdirSync('ask').map(f=>fs.readFileSync('ask/' + f, 'utf8')).join(''); ok(!/09\d{2}-?\d{6}|管理人/.test(raw), '查詢資料不可含管理人姓名、電話');
+  const raw = ['ask', 'ask/air'].flatMap(d=>fs.readdirSync(d).filter(f=>f.endsWith('.json')).map(f=>fs.readFileSync(d + '/' + f, 'utf8'))).join(''); ok(!/09\d{2}-?\d{6}|管理人/.test(raw), '查詢資料不可含管理人姓名、電話');
   // LINE：與網頁同一份引擎
   const src = fs.readFileSync('line/worker.js', 'utf8'); ok(src === require('./line/build.js'), 'line/worker.js 與 ask.js 不同步，請執行 node line/build.js');
   const sent = [], hits = [];

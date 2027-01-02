@@ -58,6 +58,10 @@ def osm_file(path, urls=PBFS, tries=2):
 
     import requests
     err = None
+    if os.path.exists(path):                                       # 長期開著的主機會留著上次的：20 天內的直接用
+        if time.time() - os.path.getmtime(path) < 20 * 86400:
+            return path
+        os.remove(path)
     for u in urls:
         for k in range(tries):
             try:
@@ -801,8 +805,7 @@ def main(force=(), get=fetch, pbf=None, now=None):
             p = pbf
             if not p:
                 p = '/tmp/taiwan.osm.pbf'
-                if not os.path.exists(p):
-                    osm_file(p)
+                osm_file(p)                                          # 手上有 20 天內的就直接用
             import subprocess
             subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-c', os.path.join(HERE, 'requirements.txt'), 'osmium', 'numpy', 'scipy'], check=True)
             ways, P = osm_parse(p)

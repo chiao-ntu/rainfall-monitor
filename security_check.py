@@ -9,6 +9,7 @@
   ④ 網頁：只載入本站的程式；主要頁面有內容安全政策（CSP）
 用法：python3 security_check.py [目錄]
 """
+import json
 import os
 import re
 import subprocess
@@ -71,6 +72,20 @@ def check(root='.'):
     return bad
 
 
+def stale(root='.', now=None):
+    """⑥ 每小時的資料排程有沒有真的存回（2026-12-31 起有 43 小時每一輪都顯示成功，卻沒有存回任何資料）"""
+    from datetime import datetime, timedelta, timezone
+    try:
+        with open(os.path.join(root, 'archive', 'slow_log.json'), encoding='utf-8') as f:
+            d = json.load(f)
+        if d.get('v', 0) < 2:                                                     # 修正以前留下的紀錄
+            return []
+        h = ((now or datetime.now(timezone(timedelta(hours=8))).replace(tzinfo=None)) - datetime.strptime(d['at'], '%Y-%m-%d %H:%M')).total_seconds() / 3600
+        return [f'⑥ 每小時的資料排程已經 {round(h)} 小時沒有存回，到 Actions 看「API 延遲量測」最近一次的紀錄'] if h > 24 else []
+    except (OSError, ValueError, KeyError):
+        return []
+
+
 if __name__ == '__main__':
     root = sys.argv[1] if len(sys.argv) > 1 else '.'
     B = check(root)
@@ -80,5 +95,6 @@ if __name__ == '__main__':
             B += ['⑤ ' + x for x in audit_sources.check(root)[0]]
         except ImportError:
             pass
+    B += stale(root)
     print('\n'.join(B) if B else '資安檢查：全部通過')
     sys.exit(1 if B else 0)

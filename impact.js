@@ -40,7 +40,7 @@ const lists = {}, list = c=>lists[c] || (lists[c] = (async()=>{ const P = await 
 const mx = ()=>MM[S.h][MM[S.h].length - 1], LO = ()=>FR.WRA[S.h][0], depthOf = (th, i, R = S.R)=>FR.depth(th, S.h, R, i * 5), wdepth = w=>w ? FR.depth(codes(w, S.h), S.h, S.R) : 0;
 const cls = d=>d >= 3 ? 5 : d >= 2 ? 4 : d >= 1 ? 3 : d >= .5 ? 2 : d >= .3 ? 1 : 0;
 const floors = h2=>Math.max(1, Math.round(h2 / 2 / FLOOR));                // h2＝高度×2
-const trapped = (d, h2)=>d >= 1 && h2 > 0 && (floors(h2) - 1) * FLOOR < d;      // 沒有不淹水的樓層；沒有高度的不算在這裡
+const trapped = (d, h2, n)=>d >= 1 && h2 > 0 && ((n || floors(h2)) - 1) * (n ? h2 / 2 / n : FLOOR) < d;      // 沒有不淹水的樓層；沒有高度的不算在這裡。n＝官方登錄的樓層數，有的話就用它和實際高度算每層多高
 //  統計用的雨量級距（bld_pack.py 的 STEP）：取不超過目前雨量的那一級。t[1] 依 24、12、6 小時接在一起
 const ST = ()=>S.D.step[S.h], SI = ()=>{ const T = ST(); let i = -1; while(i < T.length - 1 && T[i + 1] <= S.R + .5) i++; return i; }, R50 = ()=>{ const i = SI(); return i < 0 ? 0 : ST()[i]; }, OFS = ()=>{ let o = 0; for(const h of FR.HS){ if(h === S.h) return o; o += S.D.step[h].length; } return 0; }, RI = ()=>{ const i = SI(); return i < 0 ? -1 : i + OFS(); };
 const of = z=>!S.sub || (S.sub === 'df') === z.includes('DF'), alarm = z=>of(z) && Effect.hit(z);

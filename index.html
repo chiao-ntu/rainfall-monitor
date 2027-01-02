@@ -39,10 +39,10 @@
      若本地檔缺失，下面的 onerror 會自動退回 CDN，不會直接開天窗。 -->
 <link rel="stylesheet" href="vendor/leaflet.css"/>
 <script src="vendor/leaflet.js"></script>
-<script src="flow.js?v=20270102e"></script>
-<script src="route.js?v=20270102e"></script>
-<script src="windmap.js?v=20270102e"></script>
-<script src="ahead.js?v=20270102e"></script>
+<script src="flow.js?v=20270102f"></script>
+<script src="route.js?v=20270102f"></script>
+<script src="windmap.js?v=20270102f"></script>
+<script src="ahead.js?v=20270102f"></script>
 <script src="cwa_win.js?v=20261231c"></script>
 <script src="stn_rain.js?v=20261231c"></script>
   <script>
@@ -1442,7 +1442,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2027-01-02T12:00Z';
+const FORMOSA_BUILD = '2027-01-02T18:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -2916,6 +2916,7 @@ async function askSend(q, spot){      // spot：從地圖上的卡片問的，�
     const here = async()=>{ try{ const P = Places.here && Date.now() - Places.here.at < 6e5 ? Places.here : await Places.pos(), a = await Places.around(P.c); return a ? {c:P.c, acc:P.acc, tw:a.t.county + a.t.township, v:a.v, fl:a.fl, z:a.z} : '你的位置不在臺灣的鄉鎮市區範圍內，跟我說地名好了。'; }catch(e){ return `${typeof e === 'string' ? e : '定位失敗。'}也可以直接跟我說鄉鎮市區，或附近的學校、車站。`; } };
     const r = await AskFormosa.ask(q, _askLoad, _askLast, undefined, window.Places ? {here, spot:spot && (spot.i != null && typeof spot.i === 'number' ? spot : await (async()=>{ const a = await Places.around(spot.c).catch(()=>null); return a && {n:spot.n, c:spot.c, tw:a.t.county + a.t.township, v:a.v, fl:a.fl, z:a.z}; })()),
       tel:async o=>o.i != null ? Places.phone(o.i) : '', vill:async(k, mm)=>{ await Effect.load(); await Rain.areas(); return Effect.vill(k, {h:24, mm}); },
+      air:{near:async c=>{ await _lib('air.js'); return (await Air.near(c, 3)).map(x=>({n:x.s.n, c:x.s.c, t:x.t, d:x.d, f:x.s.a.f, q:x.s.a.q})); }, town:async k=>{ await _lib('air.js'); return Air.town(k); }, why:async c=>{ await _lib('air.js'); await Air.index(); return Air.why(c); }, county:async c=>{ await _lib('air.js'); return Air.county(c); }},
       times:(c, to)=>Route.times(c, to), goods:async c=>(await Places.goods(c)).map(x=>({n:x.s.n, c:x.s.c, k:x.k, i:typeof x.s.i === 'number' ? x.s.i : null})),
       path:async(a, b)=>{ const t = (await Route.times(a, [b]))[0], q = await Route.path(a, b, Route.km(a, b) < 3 ? 'walk' : 'car').catch(()=>null); if(!q) return t.est ? null : {t}; const s = q.safe || q.fast; return {t, bad:Route.bad(s).join('、'), dodge:q.same ? '' : Route.bad(q.fast).join('、'), via:Route.via(s)}; }} : null);
     if(r.place) _askLast = {...r.place, topic:r.topic}; else if(_askLast && !/^(why|talk|help|which|here|way)$/.test(r.topic)) _askLast.topic = r.topic; else if(!_askLast && WHYABLE.test(r.topic)) _askLast = {c:'', t:'', topic:r.topic};
@@ -3450,7 +3451,7 @@ function _transLegendHtml(){
 //   新增警察機關、海嘯警報臺、醫院（官方資料下載後自動出現）與地下水／地層下陷監測。
 //   選單只列出「實際有資料」的項目，沒有資料的類別不顯示空選項。
 const FAC_GROUPS = [
-  ['防災據點', [['shelter', '避難收容所'], ['eoc', '災害應變中心'], ['hosp', '醫院'], ['fire', '消防單位'], ['police', '警察機關'], ['heli', '直升機起降場'], ['siren', '海嘯警報臺'], ['rainstn', '雨量測站']]],
+  ['防災據點', [['shelter', '避難收容所'], ['air', '防空避難設施'], ['eoc', '災害應變中心'], ['hosp', '醫院'], ['fire', '消防單位'], ['police', '警察機關'], ['heli', '直升機起降場'], ['siren', '海嘯警報臺'], ['rainstn', '雨量測站']]],
   ['脆弱度較高的地區與場所', [['iso', '易成孤島地區與聯外路線'], ['tribe', '原住民族部落'], ['care', '老人福利機構（長照、安養）'], ['nurse', '護理之家'], ['disab', '身心障礙福利機構']]],
   ['物資', [['stock', '物資存放點（嘉義縣）'], ['super', '超市、量販店'], ['cvs', '便利商店'], ['hw', '五金行'], ['market', '市場'], ['res', '救災資源（發電機、抽水機、衛星電話等）']]],
   ['維生設施與服務據點', [['power', '發電廠與變電所'], ['psvc', '台電服務據點'], ['water', '淨水場'], ['wsvc', '自來水服務據點'], ['gsvc', '天然氣公司、瓦斯行'], ['tsvc', '電信門市'], ['fuel', '加油站']]],
@@ -3473,7 +3474,7 @@ async function _supLoad(){
 }
 const ISO_COL = n=>n == null ? '#64748b' : n === 0 ? '#2563eb' : n <= 2 ? '#f59e0b' : '#dc2626';      // 聯外路線：至少要經過幾處坡地災害影響範圍
 function _facHas(k){
-  if(k === 'rainstn' || k === 'shelter' || k === 'school') return true;
+  if(k === 'rainstn' || k === 'shelter' || k === 'school' || k === 'air') return true;
   return !!(_fac.data && Array.isArray(_fac.data[k]) && _fac.data[k].length);
 }
 function _facIsOn(k){
@@ -3506,6 +3507,7 @@ async function _facSet(k, v){
     return;
   }
   _fac.on[k] = v;
+  if(k === 'air'){ if(v) try{ await _lib('air.js'); await Air.index(); }catch(e){ _fac.on[k] = false; _setOverlayMsg('防空避難設施資料讀不到，稍後再開一次'); } _facBtnState(); renderFacLayer(); return; }
   if(k === 'school' && v && !_fac.school){
     try{ _fac.school = await _loadJsonOnce('schools.json', '學校圖資'); }
     catch(e){ _fac.on[k] = false; _setOverlayMsg('學校圖資尚未部署：缺 schools.json'); return; }
@@ -17579,15 +17581,15 @@ function toggleBlurRender(){
       id="scn-apply" onclick="scnApplyAndClose()">確定套用</button>
   </div>
 </div>
-<script src="rain-core.js?v=20270102e" onerror="console.warn('rain-core.js 載入失敗')"></script>
-<script src="cases.js?v=20270102e" onerror="console.warn('cases.js 載入失敗')"></script>
-<script src="rain.js?v=20270102e" onerror="console.warn('rain.js 載入失敗')"></script>
-<script src="places.js?v=20270102e" onerror="console.warn('places.js 載入失敗')"></script>
-<script src="effect.js?v=20270102e" onerror="console.warn('effect.js 載入失敗')"></script>
-<script src="drill.js?v=20270102e" onerror="console.warn('drill.js 載入失敗')"></script>
-<script src="exits.js?v=20270102e" onerror="console.warn('exits.js 載入失敗')"></script>
-<script src="scene.js?v=20270102e" onerror="console.warn('scene.js 載入失敗')"></script>
-<script src="layout.js?v=20270102e" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
-<script src="fx.js?v=20270102e" onerror="console.warn('fx.js 載入失敗')"></script>
+<script src="rain-core.js?v=20270102f" onerror="console.warn('rain-core.js 載入失敗')"></script>
+<script src="cases.js?v=20270102f" onerror="console.warn('cases.js 載入失敗')"></script>
+<script src="rain.js?v=20270102f" onerror="console.warn('rain.js 載入失敗')"></script>
+<script src="places.js?v=20270102f" onerror="console.warn('places.js 載入失敗')"></script>
+<script src="effect.js?v=20270102f" onerror="console.warn('effect.js 載入失敗')"></script>
+<script src="drill.js?v=20270102f" onerror="console.warn('drill.js 載入失敗')"></script>
+<script src="exits.js?v=20270102f" onerror="console.warn('exits.js 載入失敗')"></script>
+<script src="scene.js?v=20270102f" onerror="console.warn('scene.js 載入失敗')"></script>
+<script src="layout.js?v=20270102f" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
+<script src="fx.js?v=20270102f" onerror="console.warn('fx.js 載入失敗')"></script>
 </body>
 </html>

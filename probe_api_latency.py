@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import sys
 from datetime import datetime, timedelta, timezone
 
@@ -359,8 +360,13 @@ def _sub(cmd, timeout, extra=(), **env):
     """執行並收集輸出（同時進行時才不會混在一起）。"""
     import subprocess
     e = {k: v for k, v in os.environ.items() if k in BASE_ENV or any(k.startswith(x) for x in extra)}
-    r = subprocess.run(cmd, cwd=HERE, timeout=timeout, env={**e, **env}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    return r.stdout or ''
+    p = subprocess.Popen(cmd, cwd=HERE, env={**e, **env}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    try:
+        return p.communicate(timeout=timeout)[0] or ''
+    except subprocess.TimeoutExpired:                            # 連同它開的瀏覽器、子程序一起結束；只結束本身的話，會一直等那些子程序的輸出
+        os.killpg(p.pid, signal.SIGKILL)
+        out = p.communicate()[0] or ''
+        return f'{out}\n  {os.path.basename(cmd[-1])} 超過 {timeout} 秒，這一輪先停\n'
 
 
 def ncdr_slow():
@@ -410,6 +416,7 @@ def base_slow():
         out += _sub([sys.executable, 'bld_pack.py', 'slope'], 120)          # 3D 災害情境：各處影響範圍的警戒值
         out += _sub([sys.executable, 'hazard.py'], 200)                     # 淹水、土石流、大規模崩塌各自的影響人口
         out += _sub([sys.executable, 'places.py'], 400)                      # 據點整併：同一個地方的不同身分合成一筆；來源沒變就不重做
+        out += _sub([sys.executable, 'air_shelter.py'], 1500)               # 防空疏散避難設施：每個來源 25 天更新一次，一輪最多 8 個來源
         out += _sub([sys.executable, 'capacity.py'], 900)                   # 整備量能：哪一項先撐不住；設施、圖資沒變時只花幾秒
         out += _sub([sys.executable, 'street_data.py'], 3000)               # 街道路網（步行、騎車、開車時間與避災路線）與有名稱的建物外框；每 60 天或圖資更新時重做
     return out
@@ -439,7 +446,7 @@ def slow_jobs():
     print(_sub([sys.executable, '-m', 'pip', 'install', '--quiet', '-c', 'requirements.txt', 'numpy', 'requests', 'eccodes'], 240).strip())
     jobs = [x for x in SLOW if os.path.exists(os.path.join(HERE, x[2]))]
     with ThreadPoolExecutor(len(jobs) or 1) as ex:
-        F, log = [(x, ex.submit(x[1])) for x in jobs], {'at': _now().strftime('%Y-%m-%d %H:%M')}
+        F, log = [(x, ex.submit(x[1])) for x in jobs], {'at': _now().strftime('%Y-%m-%d %H:%M'), 'v': 2}
         for (name, _, _, dirs), f in F:
             try:
                 msg = f.result().strip()
@@ -459,11 +466,12 @@ def slow_jobs():
 
 
 if __name__ == '__main__':
-    try:
-        import git_latest
-        git_latest.latest()
-    except ImportError:
-        pass
+    if not {'--report', '--self-test'} & set(sys.argv):          # 印統計、自我測試不換版本：這時候手上是剛抓好、還沒存回的資料
+        try:
+            import git_latest
+            git_latest.latest()
+        except ImportError:
+            pass
     if '--self-test' in sys.argv:
         sys.exit(self_test())
     if '--report' in sys.argv:

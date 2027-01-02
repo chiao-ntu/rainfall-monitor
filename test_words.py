@@ -2,7 +2,7 @@
 掃網頁、對話、兵推文件、LINE、推播會顯示的文字（註解不算）。官方自己的名稱與文件標題另外列在 OK。"""
 import io, re, sys, tokenize
 
-FILES = ['index.html', 'ask.js', 'ahead.js', 'capacity.py', 'cases.js', 'cwa_win.js', 'drill.js', 'effect.js', 'exdoc.js', 'exercise.js', 'exits.js', 'feats.js', 'figs.js', 'flood_live.js', 'flow.js', 'gauge.js', 'impact.js', 'layout.js',
+FILES = ['index.html', 'ask.js', 'ahead.js', 'air.js', 'capacity.py', 'cases.js', 'cwa_win.js', 'drill.js', 'effect.js', 'exdoc.js', 'exercise.js', 'exits.js', 'feats.js', 'figs.js', 'flood_live.js', 'flow.js', 'gauge.js', 'impact.js', 'layout.js',
          'models.js', 'nlsc3d.js', 'bldtip.js', 'fx.js', 'warn_obs.js', 'places.js', 'push.js', 'rain.js', 'route.js', 'scene.js', 'short.js', 'sources.js', 'view3d.js', 'water3d.js', 'windmap.js', 'verify.html', 'line/webhook.js', 'line/README.md', 'chat/worker.js', 'ask/know.json']
 BAD = [  # (規則, 為什麼)
     (r'行動(較)?不便|撐不住|撐不到|收不下|收得下|待不住|留在樓上|沒有樓上|哪一面山坡|容易淹水的地方', '口語，改用災害管理、氣象、水土保持的專業用詞（脆弱度較高的地區與場所、避難弱勢族群、垂直避難、收容量能、整備量能、迎風坡、易淹水地區）'),

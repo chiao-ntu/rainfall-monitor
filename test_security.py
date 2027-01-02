@@ -23,5 +23,9 @@ ok(any('固定版本' in x for x in run({W: good.replace('-c requirements.txt ',
 ok(any('pull_request_target' in x for x in run({W: good + 'on:\n  pull_request_target:\n'})), 'pull_request_target')
 ok(any('外部程式' in x for x in run({'p.html': '<script src="https://cdn.example.com/a.js"></script>'})), '載入外部程式')
 ok(any('內容安全政策' in x for x in run({'index.html': '<html></html>'})), '主要頁面缺少內容安全政策')
+import json, tempfile; from datetime import datetime
+def log(**k):
+    d = tempfile.mkdtemp(); os.mkdir(os.path.join(d, 'archive')); json.dump(k, open(os.path.join(d, 'archive', 'slow_log.json'), 'w')); return d
+T = datetime(2027, 1, 3, 9); ok(len(S.stale(log(at='2027-01-02 08:00', v=2), T)) == 1 and not S.stale(log(at='2027-01-02 20:00', v=2), T) and not S.stale(log(at='2026-12-31 21:23'), T) and not S.stale(tempfile.mkdtemp(), T), '每小時的排程超過一天沒有存回時會提醒；修正以前的紀錄不算')
 now = S.check('.'); ok(not now, '目前的檔案全部通過 ' + '；'.join(now))
 print('全部通過' if not bad else f'FAIL {bad}'); sys.exit(bool(bad))

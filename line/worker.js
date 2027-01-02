@@ -516,6 +516,21 @@ var AskFormosa = (function(){
     const R = await ctx.path(a.c, b.c); if(!R) return {text:`${a.n}到${b.n}的路線現在算不出來。`, more:[], topic:'way'}; const t = took(R.t) || '路網資料還沒到這裡';
     return {text:`${a.n}到${b.n}：${t}。\n${R.bad ? `一定會經過${R.bad}，豪雨時坡地災害風險較高。` : R.dodge ? `最快的路會經過${R.dodge}，我改走避得開的。` : '這條路沒有經過坡地災害影響範圍，也不會淹水。'}${R.via ? `\n主要走${R.via}。` : ''}`, more:[], topic:'way', way:{a:{c:a.c, n:a.n}, b:{c:b.c, n:b.n}}, links:[a, b].filter(x=>x.i != null).map(x=>({n:x.n, i:x.i, c:x.c}))};
   }
+  // ── 空襲與防空避難：怎麼做一律轉述官方指引（ask/know.json）；在哪裡、多久走到，用警察局公開的名冊（air.js） ──
+  const AIR = /空襲|防空|飛彈|轟炸|戰災|一長.{0,3}[兩二]短|打仗|戰爭|開戰|戰時|投降|認知作戰/;
+  async function airText(q, P, idx, last, ctx, load){
+    const p = P[0] || null, more = (...a)=>a.filter(x=>!q.includes(x));
+    if(/(會不會|什麼時候|何時|幾時|機率|可能|快要|是不是要).{0,8}(打仗|戰爭|開戰|打過來|飛彈|空襲)|(打仗|戰爭|開戰).{0,6}(嗎|機率|什麼時候|何時)$/.test(q) && !/警報|怎麼|哪/.test(q)) return {text:'這個我沒辦法判斷，也不猜。\n真的有狀況時，以政府發布的警報和國家級警報簡訊為準。平常可以先看好家裡和上班地方附近的防空避難設施。', more:more('空襲警報怎麼分辨', '我這裡最近的防空避難設施')};
+    const A = ctx && ctx.air, know = async()=>{ const k = knowText(await load('ask/know.json').catch(()=>null), q, true); return k && {...k, airK:k.id, more:more('空襲警報怎麼分辨', '空襲時怎麼做', '我這裡最近的防空避難設施').slice(0, 2)}; };
+    const near = HERE.test(q) || /最近|附近|去哪|躲哪|哪裡躲|走多久|幾分鐘/.test(q), place = !!p && /設施|避難|處所|地下室|幾處|多少|夠不夠|有沒有|哪|附近|空襲$|防空$/.test(q); if(!A || !(near || place)) return know();
+    let o = null; if(ctx.spot) o = {n:'這裡', c:ctx.spot.c, tw:ctx.spot.tw}; else if(!HERE.test(q)){ const L = landmarks(await load('ask/places.json').catch(()=>null), null, idx), f = L && landmark(L, q, idx, last); if(f && f[0].length === 1 && !(p && p.t && f[1].length <= short(p.t).length)) o = f[0][0]; }
+    if(!o && !p && near){ const h = await ctx.here(); if(typeof h === 'string') return {text:h, topic:'here'}; o = {...h, n:'你這裡'}; }
+    if(o){ const L = await A.near(o.c), c = (o.tw || '').slice(0, 3); return {text:(L.length ? `離${o.n}最近的防空避難設施：\n${L.map(x=>`${x.n}（${[took(x.t) || `步行 ${mins(x.d * 1172)}`, x.f && `地下 ${x.f} 層`, x.q && `可容納 ${x.q.toLocaleString()} 人`].filter(Boolean).join('，')}）`).join('\n')}` : `${o.n}附近查不到防空避難設施。${await A.why(c)}`) + '\n官方指引是先進地下室或防空避難設施，來不及就進最近的建築物。', place:o.tw ? {c, t:o.tw.slice(3)} : null, more:more('空襲警報怎麼分辨', '空襲時怎麼做')}; }
+    if(!p) return know();
+    if(!p.t) return {text:await A.county(p.c), place:p, more:more('空襲時怎麼做')};
+    const v = await A.town(name(p)); if(!v) return {text:`${nick(p)}的防空避難設施我還查不到。${await A.why(p.c)}`, place:p, more:more('空襲時怎麼做')};
+    return {text:`${nick(p)}有 ${v.n.toLocaleString()} 處防空避難設施，可以容納 ${v.q.toLocaleString()} 人${v.p ? `，戶籍人口 ${v.p.toLocaleString()} 人` : ''}。${v.cov != null ? `\n${v.cov >= 99 ? '幾乎所有' : `約 ${v.cov}% 的`}房屋在 500 公尺內就有一處，走路大約 10 分鐘。` : ''}${v.wet ? `\n其中 ${v.wet.toLocaleString()} 處在 24 小時下 500 毫米時周圍會淹水，那時候地下室不適合待。` : ''}`, place:p, more:more('空襲時怎麼做', '空襲警報怎麼分辨')};
+  }
   const HERE = /我(這|家|現在|目前|所在|的位置|附近|旁邊|住的地方)|^(這|附近|周圍|周邊|這附近|這裡|這邊)|(目前|現在)(位置|的位置|在哪)|定位/;
   //  接著上一句問「為什麼、準嗎、怎麼知道」：說明上一個答案是怎麼來的
   const WHY = /^(那|所以|可是|但是?|欸|蛤)?(為什麼|為何|怎麼會|怎麼可能|真的嗎?|真的假的|確定嗎?|準嗎|可信嗎|(這|你)?(個|是)?(怎麼|從哪)(知道|來|算)|依據(是什麼)?|根據(什麼)?|是喔|蛤)(這樣|的|會這樣|呢|嗎|啊)*$/;
@@ -606,6 +621,7 @@ var AskFormosa = (function(){
     const lt = lastText(q); if(lt) return {text:lt, more:[], topic:'last'};
     const chat = TALK.find(x=>x[0].test(q0.trim()));
     const idx = await load('ask/index.json'), two = pair(q, idx); let P = places(q, idx), sc = scene(q); if(P.length && P.every(x=>x.t && LOOSE.test(x.t) && !q.includes(x.t) && !q.includes(x.c.slice(0, 2)))) P = [];      // 「山上會不會有事」說的不是臺南山上區
+    if(AIR.test(q)){ const a = await airText(q, P, idx, last, ctx, load); if(a) return {more:[], topic:'air', ...a}; }
     if(!P.length || !P[0].t){ const k = knowText(await load('ask/know.json').catch(()=>null), q); if(k) return {...k, more:[], topic:'know'}; }
     const why = last && last.topic && WHY.test(q) && WHYT[last.topic]; if(why) return {text:why, more:[], topic:'why'};
     if(((chat && !P.length) || !q) && !(chat && chat[2])) return {text:chat ? speak(chat, new Date(ms + 288e5).getUTCHours(), null, fixed) : '你說，我在聽。', more:[], topic:'talk'};

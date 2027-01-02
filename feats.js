@@ -25,6 +25,7 @@ const F = [
   ['imp', '影響建物', /影響(的)?建物|建物清單|哪些房子/, '哪些建物受淹水影響、水深多少，或在坡地災害影響範圍內，可以下載清單。', ()=>{ if(!Impact || !Impact.S.on) toggleImpact(); }, ['vill']],
   ['cap', '整備量能', /整備(量能)?|量能/, '收容、機構與病患、物資、對外交通、維生設施，哪一項的量能在這個雨量下不足。', town(sec('cap')), ['cap', 'shel']],
   ['shel', '避難收容所', /(收容所|避難所)(圖|圖層|在哪裡看|怎麼看)/, '收容所的位置、能收多少人、適用哪一種災害。顏色分成水災與土石流、水災與地震、只有地震。', ()=>Scene.user('f:shelter', true), ['shel']],
+  ['air', '防空避難設施', /防空避難(設施|處所|所)?(圖層|圖)?|空襲(圖層|圖)/, '各縣市警察局列冊的防空避難設施：可以容納多少人、地下幾層、走過去要多久，也看得出哪些地方下大雨時周圍會淹水。在地圖上點一個位置，會列出最近的三處。', ()=>Scene.user('f:air', true), ['air']],
   ['fac', '公共設施', /公共設施|圖層.{0,3}(醫院|學校)|物資(點|圖)/, '醫院、學校、消防、警察、長照機構、超市、加油站、水電通訊據點。點圖示看電話和周圍會不會淹。', menu('bFac'), ['sup']],
   ['road', '道路與路況', /(道路|路況|公路局).{0,4}(提醒|圖|監控|功能)|監控路段/, '公路局監控路段離預警門檻還差多少，以及在坡地災害、淹水範圍內的路。', sec('road'), ['road']], ['trans', '交通圖層', /交通圖(層)?|捷運圖|火車圖/, '公路、鐵路、高鐵、捷運和車站出入口。', menu('bTrans'), ['road']],
   ['sens', '淹水感測器', /淹水感測(器)?|感測器/, '水利署與縣市的淹水感測器，現在哪裡量到積水、多深。', ()=>Scene.user('sens', true), []],
@@ -40,14 +41,14 @@ const OPEN = /打開|開啟|開一下|打開來|帶我(去)?看|切到|切換到
 function match(q0, place){
   const q = q0.toLowerCase().replace(/\s/g, ''); if(/(有|會)(哪些|什麼)功能|功能(列表|清單|有哪些|介紹)|你(會|能|可以)(做)?(什麼|哪些)|能做什麼|怎麼用(你|formosa)|^功能$/.test(q)) return {all:1};
   const o = OPEN.test(q), h = HOW.test(q); let b = null; for(const f of F){ const m = q.match(f.re); if(m && (!b || m[0].length > b.l)) b = {f, l:m[0].length}; } if(!b) return null; const bare = q.replace(b.f.re, '').replace(/[的圖嗎呢啊喔？?！!。，,]/g, '').length === 0;
-  if(!(o || (h && !place) || bare && !place)) return null; if(/安全|會不會淹|會淹嗎|多少人|幾毫米|多大/.test(q) && !o) return null; return {f:b.f, open:o};
+  if(!(o || (h && !place) || bare && !place)) return null; if(/安全|會不會淹|會淹嗎|多少人|幾毫米|多大|最近的|附近|我(這|家)/.test(q) && !o) return null; return {f:b.f, open:o};
 }
 const list = ()=>F.map(f=>f.n), get = k=>F.find(f=>f.k === k || f.n === k);
 function run(f){ try{ const r = f.url ? window.open(f.url, '_blank', 'noopener') : f.go && f.go(); if(r && r.catch) r.catch(e=>console.warn('功能', f.k, e.message)); }catch(e){ console.warn('功能', f.k, e.message); } }
 //  回答資料問題時，要附哪些圖：第一個是最直接的那一張
 const EV = {rain:p=>p.t ? ['daily', 'hyeto', 'cases'] : p.c ? ['county', 'terr'] : ['terr'], all:p=>p.t ? ['hyeto', 'daily', 'margin'] : ['county', 'countyMargin'], go:()=>['daily', 'temp'], wind:()=>['wind', 'windh'], temp:()=>['temp', 'temph'], wave:()=>['wave', 'waveh'], margin:p=>p.t ? ['margin', 'hyeto'] : p.c ? ['countyMargin'] : ['etr'], alert:p=>p.t ? ['hyeto', 'margin', 'map:sl'] : p.c ? ['countyEtr', 'countyMargin'] : ['etr'],
-  flood:p=>p.t ? ['map:fl', 'vill', 'curve'] : ['terr'], shelter:()=>['shel', 'map:df'], case:()=>['cases', 'rec'], risk:()=>['map:sl', 'slope:df', 'slope:la'], road:()=>['road'], how:()=>['road'], cap:()=>['cap', 'shel', 'sup'], start:p=>p.t ? ['hyeto', 'daily'] : ['terr'], now3:p=>p.c ? ['top', 'countyObs'] : ['top'], obs:p=>p.t ? ['hyeto', 'top'] : p.c ? ['countyObs', 'top'] : ['top'], supply:()=>['sup', 'map:fl'], hosp:()=>['map:fl'], building:()=>['vill', 'map:fl'], ty:()=>['cases'], warn:()=>['rain24', 'top'], spot:()=>['map', 'hyeto', 'rec'], sens:()=>['top'], why:()=>['daily'], help:()=>['terr', 'etr']},
-  KN = {rain:['rain24'], etr:['etr'], dfwarn:['etr'], dfsign:['etr'], slide2:['etr'], flood:['deep'], car:['deep'], wind:['bft'], ty:['cases'], tyk:['bft'], hot:['temp'], cold:['temp'], src:['terr']};
+  flood:p=>p.t ? ['map:fl', 'vill', 'curve'] : ['terr'], shelter:()=>['shel', 'map:df'], case:()=>['cases', 'rec'], risk:()=>['map:sl', 'slope:df', 'slope:la'], road:()=>['road'], how:()=>['road'], cap:()=>['cap', 'shel', 'sup'], start:p=>p.t ? ['hyeto', 'daily'] : ['terr'], now3:p=>p.c ? ['top', 'countyObs'] : ['top'], obs:p=>p.t ? ['hyeto', 'top'] : p.c ? ['countyObs', 'top'] : ['top'], supply:()=>['sup', 'map:fl'], air:p=>p.c ? ['air'] : [], hosp:()=>['map:fl'], building:()=>['vill', 'map:fl'], ty:()=>['cases'], warn:()=>['rain24', 'top'], spot:()=>['map', 'hyeto', 'rec'], sens:()=>['top'], why:()=>['daily'], help:()=>['terr', 'etr']},
+  KN = {airdo:[], rain:['rain24'], etr:['etr'], dfwarn:['etr'], dfsign:['etr'], slide2:['etr'], flood:['deep'], car:['deep'], wind:['bft'], ty:['cases'], tyk:['bft'], hot:['temp'], cold:['temp'], src:['terr']};
 // ── 這一題要不要圖、要哪一種 ──────────────────────────
 //  先分辨問的是哪一類問題，再決定圖：查一個值、是或不是、電話、說明用文字就夠；隨時間變化用折線或逐時長條；比大小、排名用依大小排的長條；
 //  在哪裡、多大範圍用地圖；離門檻多少用門檻圖；問整體狀況才一次給兩三張。
@@ -74,7 +75,7 @@ const PLAN = {
   flood:(k, p, q)=>!p.t ? k === 'where' || k === 'rank' ? ['terr'] : [] : k === 'gap' ? ['curve'] : k === 'where' ? ['map:fl'] : k === 'over' ? ['map:fl', 'curve'] : /多深|水深|幾樓/.test(q) ? ['curve'] : /多少人|人數|村|里/.test(q) ? ['vill'] : ['map:fl'], vill:(k, p, q)=>/淹|水/.test(q) ? ['vill'] : ['slope:df'],
   shelter:(k, p, q)=>!p.t || /電話|地址/.test(q) ? [] : k === 'where' ? ['map:df'] : ['shel'], cap:(k, p)=>!p.t ? [] : k === 'over' || k === 'plain' ? ['cap', 'shel'] : ['cap'], risk:(k, p)=>!p.t ? [] : k === 'where' ? ['map:sl'] : ['slope:df', 'slope:la'],
   road:(k, p, q)=>/機率|順序|哪|最/.test(q) ? ['road'] : [], how:()=>[], case:(k, p)=>p.t ? ['rec'] : ['cases'], supply:(k, p)=>p.t ? k === 'where' ? ['map:fl'] : ['sup'] : [], hosp:(k, p)=>p.t && k === 'where' ? ['map:fl'] : [], building:()=>['vill'], d3:(k, p)=>p.t ? ['vill'] : [],
-  models:(k, p)=>p.c ? ['mrange'] : [], ver:()=>[], ty:()=>[], warn:()=>[], tel:()=>[], spot:(k, p, q)=>/電話|地址/.test(q) ? [] : k === 'value' && !/安全|淹|雨/.test(q) ? [] : ['map', 'hyeto'], sens:()=>[], why:()=>[], talk:()=>[], help:()=>[], iso:()=>[], care:()=>[], heli:()=>[], life:()=>[], res:()=>[]};
+  models:(k, p)=>p.c ? ['mrange'] : [], ver:()=>[], ty:()=>[], warn:()=>[], tel:()=>[], spot:(k, p, q)=>/電話|地址/.test(q) ? [] : k === 'value' && !/安全|淹|雨/.test(q) ? [] : ['map', 'hyeto'], sens:()=>[], why:()=>[], talk:()=>[], help:()=>[], iso:()=>[], air:(k, p, q)=>p.c && !p.t ? ['air'] : [], care:()=>[], heli:()=>[], life:()=>[], res:()=>[]};
 //  → {figs 現在就附的, more 按「看圖表」才畫的}
 function plan(q, R, p){ p = p || {c:'', t:''}; const t = R.topic, K = kindQ(q), base = t === 'know' ? KN[R.id] || [] : PLAN[t] ? PLAN[t](K.k, p, q) : [], all = [...new Set([...base, ...evid(t, p, R)])].filter(k=>k !== 'rows' || R.rows), figs = K.none ? [] : [...new Set(base)].filter(k=>k !== 'rows' || R.rows).slice(0, 3); if(K.want && !figs.length) figs.push(...all.slice(0, 1)); return {k:K.k, figs, more:all.filter(k=>!figs.includes(k)).slice(0, 3)}; }
 const evid = (topic, p, r)=>{ const f = topic === 'know' ? KN[r && r.id] : EV[topic] && EV[topic](p || {}); return f ? [...new Set(f)].slice(0, 3) : []; };

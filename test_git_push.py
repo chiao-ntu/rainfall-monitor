@@ -49,6 +49,15 @@ shutil.copy(os.path.join(H, 'git_latest.py'), L); put(L, 'job.py', "import json,
 q = sh(f'{sys.executable} job.py', L, {'GITHUB_ACTIONS': 'true'}); ok(q.stdout.count('RUN') == 1 and 'RUN 9' in q.stdout, '排隊時別人存了新版：開跑先換成最新版，而且只重新開始一次')
 q = sh(f'{sys.executable} job.py', L); ok('RUN 9' in q.stdout and '改用最新版' not in q.stdout, '自己電腦上執行不會動到檔案')
 put(L, 'data.json', '{"v":10}'); q = sh('git add data.json; git commit -qm 10; git pull -q --rebase --autostash; git push -q origin HEAD:main', L); ok(q.returncode == 0 and show('data.json') == '{"v":10}', '換成最新版之後，原本的存回步驟就不會衝突')
+# 一輪跑很久、期間別人存了新版，最後又印一次統計：抓到的資料不能被清掉（2026-12-31 到 2027-01-02 每小時的排程都顯示成功，卻一筆也沒有存回）
+P = os.path.join(T, 'long'); sh(f'git clone -q --depth 1 file://{R} {P}', T); shutil.copy(os.path.join(H, 'git_latest.py'), P); put(P, 'job.py', "import git_latest\ngit_latest.latest()\n"); put(P, 'data.json', '{"v":11}'); put(P, 'slow.json', '1'); sh('git add slow.json', P)
+sh('git fetch -q; git reset -q --hard origin/main', C); put(C, 'radar.json', '7'); sh('git add -A; git commit -qm radar; git push -q origin HEAD:main', C)
+q = sh(f'{sys.executable} job.py', P, {'GITHUB_ACTIONS': 'true'}); ok('還沒存回' in q.stdout and open(os.path.join(P, 'data.json')).read() == '{"v":11}' and os.path.exists(os.path.join(P, 'slow.json')), '手上有還沒存回的結果時，不會換版本把它清掉')
+q = sh('git add data.json; git commit -qm 11; git pull -q --rebase --autostash origin main; git push -q origin HEAD:main', P); ok(q.returncode == 0 and show('data.json') == '{"v":11}' and show('slow.json') == '1' and show('radar.json') == '7', '最後存回去時，兩邊的資料都在')
+s = open(os.path.join(H, 'probe_api_latency.py'), encoding='utf-8').read(); ok("if not {'--report', '--self-test'} & set(sys.argv)" in s, '印統計時不換版本')
+# 抓取程式逾時：連同它開的瀏覽器一起結束，不會卡住整輪；已經印出來的訊息留著
+import time; sys.path.insert(0, H); import probe_api_latency as PL
+t = time.time(); o = PL._sub([sys.executable, '-c', 'import subprocess,time\nprint("x1",flush=True)\nsubprocess.Popen(["sleep","40"])\ntime.sleep(40)'], 2); ok(time.time() - t < 8 and 'x1' in o and '超過 2 秒' in o, '逾時的程式連同子程序一起停')
 for f in ('fetch_rainfall.py', 'fetch_qpesums_hourly.py', 'probe_api_latency.py', 'fetch_opendata.py', 'audit_etr2_stations.py'):
     s = open(os.path.join(H, f), encoding='utf-8').read(); ok('git_latest.latest()' in s[s.index("__name__"):] , f'{f} 開跑時先換成最新版')
 shutil.rmtree(T); print('全部通過' if not bad else f'{bad} 項失敗'); sys.exit(1 if bad else 0)

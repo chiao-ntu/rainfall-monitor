@@ -1,39 +1,80 @@
-# 搬到 Cloudflare：登入後才看得到網站，聊天一起開
+# 登入才看得到、資料不公開，也不需要自己的電腦
 
-一支 Worker 同時負責兩件事：
-- **網站**：要先用 email 收驗證碼登入，名單以外的人打不開，搜尋引擎也收不到。
-- **聊天**：登入過就能直接聊，不用再輸入通行碼。
+分兩段做。第一段做完就有登入保護；第二段讓程式和資料也不公開，由免費的雲端主機接手排程。
+兩段都可以隨時退回原本的樣子。
 
-運算（抓資料、算預報）仍然在 GitHub Actions，不受影響。做到第 4 步，原本的網址都還能用，不滿意隨時可以停。
+金鑰、權杖只填在 Cloudflare 或 GitHub 的設定頁，不要放進檔案，也不要貼到任何對話。
 
-金鑰、權杖只填在 Cloudflare 的設定頁，不要放進 GitHub，也不要貼到任何對話。
+---
 
-## 先做這四步（免費方案即可，約 20 分鐘）
+## 第一段：登入才能看網站（免費，約 20 分鐘）
 
-1. **建立 Worker**：Workers & Pages → Create → Worker，名稱例如 `formosa` → Deploy → Edit code → 刪掉範例，貼上這個資料夾 `worker.js` 的全部內容 → Deploy。
+1. **建立 Worker**：Cloudflare → Workers & Pages → Create → Worker，名稱例如 `formosa` → Deploy → Edit code → 刪掉範例，貼上這個資料夾 `worker.js` 的全部內容 → Deploy。
    這時打開網址會看到「這個網站要先登入」，代表保護有作用。
-2. **開啟登入**：進這個 Worker 的 Access 分頁 → Protect this Worker behind Access → 範圍選 **All traffic** → Apply Access。第一次會先請你啟用 Zero Trust（免費，50 人以內）。
-   再到 Zero Trust → Access → Applications → 剛才那一個 → Policies，把允許的對象改成 **Emails**，填上你和信任的人的信箱；登入方式用 One-time PIN（寄驗證碼到信箱）。
-3. **開啟聊天**：Worker 的 Settings → Bindings → Add → Workers AI，變數名稱填 `AI`。不想開聊天就跳過。
-4. **試用**：用自己的信箱登入看一遍，再用無痕視窗、不在名單上的信箱試一次，確認進不來。
-
-## 確定要用之後
-
+2. **開啟登入**：這個 Worker 的 Access 分頁 → Protect this Worker behind Access → 範圍選 **All traffic** → Apply Access。第一次會請你啟用 Zero Trust（免費，50 人以內）。
+   再到 Zero Trust → Access → Applications → 剛才那一個 → Policies，允許的對象改成 **Emails**，填你和信任的人的信箱；登入方式用 One-time PIN（寄驗證碼到信箱）。
+3. **開啟聊天**：Worker 的 Settings → Bindings → Add → Workers AI，變數名稱填 `AI`。不想開就跳過。
+4. **試用**：用自己的信箱登入看一遍；再用無痕視窗、不在名單上的信箱試一次，確認進不來。
 5. **關掉公開網址**：GitHub 儲存庫 → Settings → Pages → 停用。之後只剩 Cloudflare 這個入口。
-   儲存庫還是公開的，知道網址的人仍看得到程式與資料。要完全保密，還要做第 6 步。
-6. **儲存庫改成私有**：
-   - 先建一把權杖：GitHub → Settings → Developer settings → Fine-grained tokens，只選這個儲存庫，權限只給 Contents: Read-only，填進 Worker 的 Secret，名稱 `GH_TOKEN`。
-   - 再決定排程在哪裡跑。私有儲存庫的 GitHub Actions 每月免費約 2,000 分鐘，FORMOSA 每 10 分鐘跑一次，遠遠不夠。用一臺 24 小時開著的電腦當執行器（self-hosted runner）不計費；要用 GitHub 的主機就要付費。
-   - 這一步沒有決定好之前不要改私有，否則排程會停。
+
+做到這裡，不認識的人打不開網站。但儲存庫還是公開的，知道網址的人仍看得到程式與資料，要做第二段才會完全關起來。
+
+---
+
+## 第二段：程式和資料也不公開
+
+儲存庫一改成私有，GitHub 代管主機每月只有 2,000 分鐘免費，FORMOSA 每 10 分鐘跑一次，不夠用。
+接在自己的主機上跑不算在這個額度裡。主機用甲骨文雲端的永久免費方案（2 核心、12 GB 記憶體、200 GB 硬碟，24 小時開著），不需要自己的電腦。
+
+### 準備主機（約 40 分鐘，只做一次）
+
+1. **申請**：cloud.oracle.com → Free Tier。要手機號碼和信用卡驗證身分，不升級付費方案就不會扣款。主要區域（Home Region）選東京或首爾，之後不能改。
+2. **開一臺主機**：Compute → Instances → Create。映像檔選 **Ubuntu 24.04**，規格選 **Ampere → VM.Standard.A1.Flex**，2 OCPU、12 GB；下載它給的私密金鑰（.key），收好。
+   出現 Out of capacity 是那個區域暫時沒有空的主機，隔幾小時再試。
+3. **連進去**：主機頁面右上的 Cloud Shell 可以在瀏覽器裡操作，不必在電腦裝東西。上傳剛才的 .key，輸入
+   `chmod 600 你的金鑰.key && ssh -i 你的金鑰.key ubuntu@主機的公開 IP`
+4. **安裝**：把這個資料夾的 `host.sh` 傳上去，輸入
+   `sudo bash host.sh https://github.com/你的帳號/rainfall-monitor`
+   照畫面提示貼兩樣東西：GitHub 給的執行器登錄碼，以及把它印出來的一行加到 Deploy keys。
+
+### 切換（約 15 分鐘，照順序做）
+
+5. **上傳排程檔**：GitHub 儲存庫打開 `.github/workflows` 這個資料夾 → Add file → Upload files → 把這裡 `workflows` 資料夾的 5 個檔拖進去。這一步還不會改變任何事。
+6. **停用用不到的排程**：Actions → 「發布公開版（程式碼）」「發布到公開 repo」→ 右上 ⋯ → Disable workflow。
+7. **改成私有**：Settings → 最下面 Change visibility → Private。
+   一定要先改私有再做下一步：公開的儲存庫接自己的主機，別人送來的程式有機會在主機上執行。
+8. **交給主機跑**：Settings → Secrets and variables → Actions → Variables → New variable，名稱 `RUNNER`，值 `formosa`。下一輪就會在主機上跑。
+   想退回 GitHub 的主機，把這個變數刪掉就好。
+9. **讓網站讀得到私有的資料**：GitHub → Settings → Developer settings → Fine-grained tokens，只選這個儲存庫，權限只給 Contents: Read-only；填進 Worker 的 Secret，名稱 `GH_TOKEN`。重新整理網站，有資料就完成。
+
+### 為什麼不用另一個公開的儲存庫代跑
+
+公開儲存庫的 GitHub 主機不限分鐘數，所以網路上有人另外開一個公開儲存庫，專門替私有的那個跑排程。
+GitHub 的條款不允許代管主機做和那個儲存庫的專案無關的事，情節重大可以停用帳號。FORMOSA 的全部資料都在這個帳號裡，不值得冒這個險。
+
+---
 
 ## 這樣擋掉什麼
 
 | 情況 | 做法 |
 |---|---|
 | 不認識的人打開網站、搜尋引擎收錄 | 沒有登入，請求到不了網站 |
-| 有人大量連線想癱瘓網站 | 由 Cloudflare 的防護先擋 |
-| 有人想看程式碼、排程、測試檔 | Worker 只提供網頁用得到的檔案 |
 | 忘了開 Access | 全部拒絕，不會變成公開 |
-| 有人借用聊天額度 | 只接受登入者從網站本身提問，每人十分鐘 30 句 |
+| 有人看程式碼、排程、歷年觀測與預報存檔 | 網站不提供這些檔案；第二段之後儲存庫也看不到 |
+| 登入的人整批下載 | 同一個人十分鐘內讀取過多會被擋下 |
+| 別的網站把 FORMOSA 的資料嵌進去用 | 瀏覽器會拒絕 |
+| 大量連線癱瘓網站 | 由 Cloudflare 的防護先擋 |
+| 有人借用聊天額度 | 只接受登入者從網站提問，每人十分鐘 30 句 |
+| 資料被改壞、被刪掉、GitHub 帳號出事 | 主機上每天留一份完整備份，被覆寫的版本也在 |
+| 傳輸途中被偷看 | 全程 HTTPS；GitHub、Cloudflare、甲骨文存放時也都加密 |
 
-權杖外洩時：到 GitHub 把那一把刪掉重建即可，它只能讀、不能改。
+## 擋不住的
+
+- **已經登入的人**可以截圖、抄數字。名單只放信得過的人，不再合作時從 Policies 移除。
+- **改成私有以前**已經被別人下載走的，收不回來。
+- 在網頁裡放一組密碼的做法不算保護：密碼和資料都會先送到對方的瀏覽器，懂的人看得到。所以登入一定要在網站前面做。
+
+## 帳號本身
+
+GitHub、Cloudflare、甲骨文、收驗證碼的信箱，四個都要開兩步驟驗證。帳號被拿走，前面的保護就都沒有用。
+權杖外洩時，到 GitHub 把那一把刪掉重建即可，它只能讀、不能改。

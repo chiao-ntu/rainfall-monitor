@@ -102,7 +102,8 @@ def parse(path):
             k = kind(t)
             if k and (nm := B.n_(t.get('name:zh') or t.get('name'))):
                 R = [[(q.lon, q.lat) for q in r] for r in o.outer_rings()]
-                M.append((k, nm, max(R, key=lambda r: abs(FP.ring_km2(r)))))
+                if R:                                       # 外框拼不起來的（2026-12-31 整份路網因為一個這樣的區塊做不出來）略過
+                    M.append((k, nm, max(R, key=lambda r: abs(FP.ring_km2(r)))))
         elif o.is_node() and t.get('railway') in ('subway_entrance', 'train_station_entrance'):
             r = re.search(r'[A-Z]?\d{1,2}[A-Z]?', t.get('ref') or t.get('name') or '')
             X.append([round(o.location.lon, 6), round(o.location.lat, 6), r[0] if r else ''])
@@ -370,7 +371,7 @@ def main(argv=()):
     st['try'] = now.strftime('%Y-%m-%d %H')
     p = next((a for a in argv if a.endswith('.pbf')), '/tmp/taiwan.osm.pbf')
     try:
-        if not os.path.exists(p):
+        if p == '/tmp/taiwan.osm.pbf' or not os.path.exists(p):
             import infra_data as I
             I.osm_file(p)
         R = parse(p)

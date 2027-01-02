@@ -5,7 +5,7 @@
 'use strict';
 const km = (a, b)=>Math.hypot((a[0] - b[0]) * 111.32 * Math.cos((a[1] + b[1]) * Math.PI / 360), (a[1] - b[1]) * 110.57);
 let W = null, no = 0; const wait = new Map();
-const call = (job, arg)=>new Promise((ok, bad)=>{ try{ if(!W){ W = new Worker('route-worker.js?v=20270102e'); W.onmessage = e=>{ const p = wait.get(e.data.id); if(!p) return; wait.delete(e.data.id); e.data.e ? p[1](new Error(e.data.e)) : p[0](e.data.r); }; W.onerror = e=>{ for(const p of wait.values()) p[1](new Error('路線計算無法啟動')); wait.clear(); W = null; }; } const id = ++no; wait.set(id, [ok, bad]); W.postMessage({id, job, arg}); }catch(e){ bad(e); } });
+const call = (job, arg)=>new Promise((ok, bad)=>{ try{ if(!W){ W = new Worker('route-worker.js?v=20270102f'); W.onmessage = e=>{ const p = wait.get(e.data.id); if(!p) return; wait.delete(e.data.id); e.data.e ? p[1](new Error(e.data.e)) : p[0](e.data.r); }; W.onerror = e=>{ for(const p of wait.values()) p[1](new Error('路線計算無法啟動')); wait.clear(); W = null; }; } const id = ++no; wait.set(id, [ok, bad]); W.postMessage({id, job, arg}); }catch(e){ bad(e); } });
 
 // ── 時間 ────────────────────────────────
 const MODE = {walk:'步行', moto:'騎車', car:'開車'}, KEYS = ['walk', 'moto', 'car'], EST = {walk:4.3, moto:24, car:24};
@@ -26,7 +26,11 @@ const close = (L, a, b, k)=>L.filter(p=>km(p, a) + km(p, b) < km(a, b) + k * 2);
 // ── 計算 ────────────────────────────────
 //  淹水以哪一種雨量計：地圖上的雨量情境（rain.js）→ {24:級數, 12:…, 6:…}
 const lim = (a, b)=>window.Rain ? Rain.way(a, b || a) : {24:FR.lvl(24, 500)};
-async function times(c, to){ const E = to.map(p=>est(km(c, p))); if(!to.length) return E; try{ const far = Math.max(...to.map(p=>km(c, p))), w = close(await wet(), c, c, far + 1), R = await call('many', {c, to, modes:KEYS, sc:lim(c), wet:w}); if(!R) return E; return E.map((e, i)=>({walk:km(c, to[i]) < .15 ? Math.min(R[i].walk ?? e.walk, e.walk * 1.3) : R[i].walk ?? e.walk, moto:R[i].moto ?? e.moto, car:R[i].car ?? e.car, est:R[i].car == null})); }catch(e){ console.warn('路線', e.message); return E; } }
+//  附近清單上的時間：有開淹水情境才算繞開會淹的路；沒開時照平常的路走，不然幾百公尺會算成半小時
+//  巷弄的路網還沒建好時（full＝0，只有主要道路），路線會繞一大圈：清單上的時間不超過直線推估的時間
+let FULL = null; const full = ()=>FULL || (FULL = call('info').then(h=>!!h.full).catch(()=>{ FULL = null; return true; }));
+const wetOn = ()=>!!(window.Rain && typeof _haz !== 'undefined' && _haz.flood && Rain.src());
+async function times(c, to){ const E = to.map(p=>est(km(c, p))); if(!to.length) return E; try{ const far = Math.max(...to.map(p=>km(c, p))), w = close(await wet(), c, c, far + 1), R = await call('many', {c, to, modes:KEYS, sc:wetOn() ? lim(c) : null, wet:w}); if(!R) return E; if(!await full()) R.forEach((r, i)=>{ for(const k of KEYS) if(r[k] != null) r[k] = Math.min(r[k], E[i][k]); }); return E.map((e, i)=>({walk:km(c, to[i]) < .15 ? Math.min(R[i].walk ?? e.walk, e.walk * 1.3) : R[i].walk ?? e.walk, moto:R[i].moto ?? e.moto, car:R[i].car ?? e.car, est:R[i].car == null})); }catch(e){ console.warn('路線', e.message); return E; } }
 async function path(a, b, mode){ return call('path', {a, b, mode, sc:lim(a, b), wet:close(await wet(), a, b, 3)}); }
 
 // ── 畫在地圖上（2D、3D 共用 Leaflet 圖形）────────────────────
