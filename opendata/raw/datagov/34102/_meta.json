@@ -13,9 +13,9 @@
   "cost": "free",
   "dataProvider": "bannanng30",
   "publisherOID": "2.16.886.101.20003.20001.20001",
-  "publisherContactName": "王琇慧",
-  "publisherContactPhone": "02-23931791#6122",
-  "publisherContactEmail": "vibe@npa.gov.tw",
+  "publisherContactName": "鍾先生",
+  "publisherContactPhone": "02-27332108#3042",
+  "publisherContactEmail": "kaimai@cdo.npa.gov.tw",
   "updateFrequency": {
    "regularupdate": "2"
   },
@@ -23,7 +23,7 @@
   "coverageStartedDate": "",
   "coverageEndedDate": "1900-01-01",
   "publishedDate": "2016-08-10",
-  "modifiedDate": "2025-12-02 11:34:21",
+  "modifiedDate": "2026-12-16 15:50:07",
   "spatialCoverage": "",
   "language": "zh",
   "relatedUrl": "https://www.tgos.tw/MDE/MetaData/CRUD/ViewMetaData?GUID=08e7cb05-8f01-4d7b-8e5e-023f341b895c&VIEW_TYPE=only&SOURCE=1",
@@ -78,16 +78,16 @@
    }
   ],
   "keyword": [
-   "海嘯",
-   "AI-Ready Data 詮釋資料框架指標"
+   "AI-Ready Data 詮釋資料框架指標",
+   "海嘯"
   ],
   "en": {
    "title": "National Tsunami Warning Center Address Coordinates Information",
    "description": "Provide national tsunami warning station coordinates.",
-   "publisherContactName": "王琇慧",
-   "publisherContactPhone": "02-23931791#6122",
+   "publisherContactName": "鍾先生",
+   "publisherContactPhone": "02-27332108#3042",
    "publisherContactEmail": [
-    "vibe@npa.gov.tw"
+    "kaimai@cdo.npa.gov.tw"
    ],
    "updateFrequency": "Irregular updates",
    "cost": "free",

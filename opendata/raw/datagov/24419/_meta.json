@@ -17,13 +17,15 @@
   "publisherContactPhone": "23931791#6122",
   "publisherContactEmail": "shaochen@npa.gov.tw,vibe@npa.gov.tw,moi1844@moi.gov.tw,od@moi.gov.tw",
   "updateFrequency": {
-   "regularupdate": "2"
+   "regularupdate": "1",
+   "Frequency": "1",
+   "unittime": "月"
   },
   "dataQuality": "G",
   "coverageStartedDate": "",
   "coverageEndedDate": "1900-01-01",
   "publishedDate": "2015-11-05",
-  "modifiedDate": "2026-11-06 15:53:03",
+  "modifiedDate": "2026-12-04 10:57:03",
   "spatialCoverage": "",
   "language": "zh",
   "relatedUrl": "https://www.tgos.tw/MDE/MetaData/CRUD/ViewMetaData?GUID=1db9045d-aa3e-4664-a4ae-0709f4b643c1&VIEW_TYPE=only&SOURCE=1",
@@ -63,8 +65,8 @@
     "qcLevel": "",
     "resourceFormat": "CSV",
     "resourceCharacterEncoding": "UTF-8",
-    "resourceQualityCheckTime": "2026-11-10 14:41:55",
-    "resourceDownloadUrl": "https://www.tgos.tw/tgos/VirtualDir/Product/07d0b12c-8f61-45b1-a428-81d1c6468d21/1151106.zip",
+    "resourceQualityCheckTime": "",
+    "resourceDownloadUrl": "https://www.tgos.tw/tgos/VirtualDir/Product/07d0b12c-8f61-45b1-a428-81d1c6468d21/1151204.zip",
     "resourceAmount": 0,
     "resourceNotes": "",
     "resourceRequestMethod": "",
@@ -74,7 +76,8 @@
    }
   ],
   "keyword": [
-   "警政署"
+   "警政署",
+   "AI-Ready Data 詮釋資料框架指標"
   ],
   "en": {
    "title": "Police Department and its affiliated units address information",

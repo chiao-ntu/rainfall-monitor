@@ -25,11 +25,11 @@
   "coverageStartedDate": "2024-04-15",
   "coverageEndedDate": "2910-12-31",
   "publishedDate": "2024-04-22",
-  "modifiedDate": "2026-12-02 07:05:22",
+  "modifiedDate": "2027-01-02 07:05:15",
   "spatialCoverage": "臺灣",
   "language": "zh",
   "relatedUrl": "",
-  "notes": "「權屬別名稱」資料係依衛生福利部醫事司定義\r\n相關欄位定義可參考https://schema.gov.tw/lists/157#HOSP_CNT_TYPE\r\n授權說明網址: https://info.nhi.gov.tw/IODE0000/IODE0000S06 \r\nOAS標準之API說明文件：https://info.nhi.gov.tw/IODE0000/openapi.json \r\n本資料集編碼(resource_id)：A21030000I-D2100G-001（檔案更新時間：2026-12-02 07:00:42）",
+  "notes": "「權屬別名稱」資料係依衛生福利部醫事司定義\r\n相關欄位定義可參考https://schema.gov.tw/lists/157#HOSP_CNT_TYPE\r\n授權說明網址: https://info.nhi.gov.tw/IODE0000/IODE0000S06 \r\nOAS標準之API說明文件：https://info.nhi.gov.tw/IODE0000/openapi.json \r\n本資料集編碼(resource_id)：A21030000I-D2100G-001（檔案更新時間：2027-01-02 07:00:39）",
   "apiDocUrl": "",
   "distribution": [
    {
@@ -100,7 +100,9 @@
     "resourcePathParameters": []
    }
   ],
-  "keyword": [],
+  "keyword": [
+   "AI-Ready Data 詮釋資料框架指標"
+  ],
   "en": {
    "title": "The list of contracted medical institutions under the National Health Insurance program",
    "description": "Health Insurance Contracted Medical Institutions List Details",

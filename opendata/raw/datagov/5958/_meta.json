@@ -17,13 +17,15 @@
   "publisherContactPhone": "23931791#6122",
   "publisherContactEmail": "shaochen@npa.gov.tw,vibe@npa.gov.tw,moi1844@moi.gov.tw,od@moi.gov.tw",
   "updateFrequency": {
-   "regularupdate": "2"
+   "regularupdate": "1",
+   "Frequency": "1",
+   "unittime": "月"
   },
   "dataQuality": "無(白名單)",
   "coverageStartedDate": "",
   "coverageEndedDate": "1900-01-01",
   "publishedDate": "2014-03-13",
-  "modifiedDate": "2026-11-06 15:54:05",
+  "modifiedDate": "2026-12-04 10:59:05",
   "spatialCoverage": "",
   "language": "zh",
   "relatedUrl": "https://www.tgos.tw/MDE/MetaData/CRUD/ViewMetaData?GUID=49351b88-cd5e-44ab-8c09-6b3d7464c53d&VIEW_TYPE=only&SOURCE=1",
@@ -65,8 +67,8 @@
     "qcLevel": "",
     "resourceFormat": "CSV",
     "resourceCharacterEncoding": "UTF-8",
-    "resourceQualityCheckTime": "2026-12-01 08:10:07",
-    "resourceDownloadUrl": "https://www.tgos.tw/tgos/VirtualDir/Product/9927eb8a-efed-40c0-8bc4-83121ad6834a/1151106.zip",
+    "resourceQualityCheckTime": "",
+    "resourceDownloadUrl": "https://www.tgos.tw/tgos/VirtualDir/Product/9927eb8a-efed-40c0-8bc4-83121ad6834a/1151204.zip",
     "resourceAmount": 0,
     "resourceNotes": "",
     "resourceRequestMethod": "",
@@ -76,7 +78,8 @@
    }
   ],
   "keyword": [
-   "警政署、派出所"
+   "警政署、派出所",
+   "AI-Ready Data 詮釋資料框架指標"
   ],
   "en": {
    "title": "Police (branch) bureau and its resident (outpost) address information for each county (city).",
