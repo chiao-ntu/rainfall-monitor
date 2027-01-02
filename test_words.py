@@ -3,7 +3,7 @@
 import io, re, sys, tokenize
 
 FILES = ['index.html', 'ask.js', 'ahead.js', 'capacity.py', 'cases.js', 'cwa_win.js', 'drill.js', 'effect.js', 'exdoc.js', 'exercise.js', 'exits.js', 'feats.js', 'figs.js', 'flood_live.js', 'flow.js', 'gauge.js', 'impact.js', 'layout.js',
-         'models.js', 'nlsc3d.js', 'bldtip.js', 'fx.js', 'warn_obs.js', 'places.js', 'push.js', 'rain.js', 'route.js', 'scene.js', 'short.js', 'sources.js', 'view3d.js', 'windmap.js', 'verify.html', 'line/webhook.js', 'line/README.md', 'chat/worker.js', 'ask/know.json']
+         'models.js', 'nlsc3d.js', 'bldtip.js', 'fx.js', 'warn_obs.js', 'places.js', 'push.js', 'rain.js', 'route.js', 'scene.js', 'short.js', 'sources.js', 'view3d.js', 'water3d.js', 'windmap.js', 'verify.html', 'line/webhook.js', 'line/README.md', 'chat/worker.js', 'ask/know.json']
 BAD = [  # (規則, 為什麼)
     (r'行動(較)?不便|撐不住|撐不到|收不下|收得下|待不住|留在樓上|沒有樓上|哪一面山坡|容易淹水的地方', '口語，改用災害管理、氣象、水土保持的專業用詞（脆弱度較高的地區與場所、避難弱勢族群、垂直避難、收容量能、整備量能、迎風坡、易淹水地區）'),
     (r'(請|應|要|須|必須|立即|馬上|儘速|盡速|儘快|盡快|趕快|趕緊|立刻)[^，。；、\n]{0,8}(撤離|疏散|離開|撤出)', '下命令'), (r'(撤離|疏散)(命令|指示)(?!由)', '命令'), (r'(不要|禁止|不得|不可)(前往|進入|靠近|外出|出門|開車)', '下命令'),

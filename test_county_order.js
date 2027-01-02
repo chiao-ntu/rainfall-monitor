@@ -17,7 +17,7 @@ let T = ''; try{ T = P.build(D, '', now).S.map(s=>s.L.join('\n')).join('\n'); }c
   // 讓每個縣市都有達標的鄉鎮，數值故意和順序相反，再把各面板與匯出叫出來
   const R = await g.evaluate(async()=>{
     const out = {}, by = {}; TOWNSHIPS.forEach(t=>{ (by[t.county] = by[t.county] || []).push(t); }); const keep = TOWNSHIPS.map(t=>[t, t.alert_val, t.etr2_pct, t.etr2_mm]); const f0 = _etrPctAt; window.__n = 0; COUNTY_SEQ.forEach((c, i)=>(by[c] || []).slice(0, 3).forEach((t, j)=>{ t.alert_val = t.alert_val || 300; t.__p = 52 + i * 2 + j; })); _etrPctAt = t=>t.__p == null ? null : t.__p;
-    updateEtrAlertPanel(); await new Promise(r=>setTimeout(r, 400));
+    if(document.body.classList.contains('no-lsb')) document.getElementById('u2-lsb').click(); updateEtrAlertPanel(); await new Promise(r=>setTimeout(r, 400));
     const copied = []; const c0 = _copyRich; _copyRich = (btn, t, h)=>copied.push(t); copyEtrPanel(document.createElement('button')); _copyRich = c0;
     const heads = el=>[...el.querySelectorAll('*')].filter(e=>!e.children.length && COUNTY_SEQ.includes(e.textContent.trim()) && e.tagName !== 'OPTION' && e.offsetParent).map(e=>e.textContent.trim());
     out.lsb = heads(document.getElementById('lsb')); out.copied = copied;

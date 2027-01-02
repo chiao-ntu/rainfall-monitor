@@ -28,7 +28,7 @@ const F = [
   ['fac', '公共設施', /公共設施|圖層.{0,3}(醫院|學校)|物資(點|圖)/, '醫院、學校、消防、警察、長照機構、超市、加油站、水電通訊據點。點圖示看電話和周圍會不會淹。', menu('bFac'), ['sup']],
   ['road', '道路與路況', /(道路|路況|公路局).{0,4}(提醒|圖|監控|功能)|監控路段/, '公路局監控路段離預警門檻還差多少，以及在坡地災害、淹水範圍內的路。', sec('road'), ['road']], ['trans', '交通圖層', /交通圖(層)?|捷運圖|火車圖/, '公路、鐵路、高鐵、捷運和車站出入口。', menu('bTrans'), ['road']],
   ['sens', '淹水感測器', /淹水感測(器)?|感測器/, '水利署與縣市的淹水感測器，現在哪裡量到積水、多深。', ()=>Scene.user('sens', true), []],
-  ['d3', '3D 檢視', /3d|立體|三維/, '地形、建物、淹水深度都是一比一，水有厚度、會流動。滑鼠移到建物上看它多高、水淹到哪一樓的什麼位置；右邊的「貼近看」會飛到水深最大、建物最密集的地方。點一下會立一根水位標尺，按住右鍵拖曳可以轉方向。', ()=>open3d(selected ? selected.county + selected.township : ''), ['curve']],
+  ['d3', '3D 檢視', /3d|立體|三維/, '地形、建物、淹水深度都是一比一，水有厚度、會流動。滑鼠移到建物上看它多高、水淹到哪一樓的什麼位置；整棟在水面下的建物會用黃色虛線畫出輪廓，一樣可以點；右邊的按鈕可以飛到附近淹得最深的地方。點一下會立一根水位標尺，按住右鍵拖曳可以轉方向。', ()=>open3d(selected ? selected.county + selected.township : ''), ['curve']],
   ['bld', '建物高度與水深', /(建物|房子|大樓|這棟|樓)(的)?(高度|多高|幾公尺|幾層)|淹到(幾樓|哪一樓|建物|樓)|外觀模型/, '拉近到街道，滑鼠移到建物上：多高、約幾層樓、周圍水深多少、淹到哪一樓的什麼位置、地面和水面的海拔，旁邊附一比一的剖面圖。手機點一下就有。', ()=>open3d(selected ? selected.county + selected.township : ''), ['depth', 'curve']],
   ['loc', '定位與路線', /定位|我的位置|附近(與|和)?路線|避災路線|導航|路線規劃/, '找到你在哪裡，列出附近的收容所、醫院、物資，以及避開災害範圍的走法和時間。位置只在你的裝置上用。', ()=>Places.locate(), []],
   ['ver', '預報校驗', /校驗|驗證|準(不準|確度)|命中率/, '每天把前一天的預報和中央氣象署的觀測對答案，看哪個模式、哪種天氣報得準。', null, [], 'verify.html'], ['cwa', '和氣象署對照', /(和|跟|與)?氣象署(的)?(對照|比較|時段)/, '用氣象署 08–20、20–08 時的時段，把我的雨量和氣象署的圖放在一起比。', ()=>CwaWin.open(), []],
@@ -48,6 +48,35 @@ function run(f){ try{ const r = f.url ? window.open(f.url, '_blank', 'noopener')
 const EV = {rain:p=>p.t ? ['daily', 'hyeto', 'cases'] : p.c ? ['county', 'terr'] : ['terr'], all:p=>p.t ? ['hyeto', 'daily', 'margin'] : ['county', 'countyMargin'], go:()=>['daily', 'temp'], wind:()=>['wind', 'windh'], temp:()=>['temp', 'temph'], wave:()=>['wave', 'waveh'], margin:p=>p.t ? ['margin', 'hyeto'] : p.c ? ['countyMargin'] : ['etr'], alert:p=>p.t ? ['hyeto', 'margin', 'map:sl'] : p.c ? ['countyEtr', 'countyMargin'] : ['etr'],
   flood:p=>p.t ? ['map:fl', 'vill', 'curve'] : ['terr'], shelter:()=>['shel', 'map:df'], case:()=>['cases', 'rec'], risk:()=>['map:sl', 'slope:df', 'slope:la'], road:()=>['road'], how:()=>['road'], cap:()=>['cap', 'shel', 'sup'], start:p=>p.t ? ['hyeto', 'daily'] : ['terr'], now3:p=>p.c ? ['top', 'countyObs'] : ['top'], obs:p=>p.t ? ['hyeto', 'top'] : p.c ? ['countyObs', 'top'] : ['top'], supply:()=>['sup', 'map:fl'], hosp:()=>['map:fl'], building:()=>['vill', 'map:fl'], ty:()=>['cases'], warn:()=>['rain24', 'top'], spot:()=>['map', 'hyeto', 'rec'], sens:()=>['top'], why:()=>['daily'], help:()=>['terr', 'etr']},
   KN = {rain:['rain24'], etr:['etr'], dfwarn:['etr'], dfsign:['etr'], slide2:['etr'], flood:['deep'], car:['deep'], wind:['bft'], ty:['cases'], tyk:['bft'], hot:['temp'], cold:['temp'], src:['terr']};
+// ── 這一題要不要圖、要哪一種 ──────────────────────────
+//  先分辨問的是哪一類問題，再決定圖：查一個值、是或不是、電話、說明用文字就夠；隨時間變化用折線或逐時長條；比大小、排名用依大小排的長條；
+//  在哪裡、多大範圍用地圖；離門檻多少用門檻圖；問整體狀況才一次給兩三張。
+//  問題的分類取自 Amar, Eagan & Stasko 2005（IEEE InfoVis, 111，十種分析任務）；同一種圖對不同任務的好壞差很多（Saket, Endert & Demiralp 2019, IEEE TVCG 25, 2505）；
+//  查單一數值用文字或表格，看關係和趨勢用圖（認知適配：Vessey 1991, Decision Sciences 22, 219）
+const ASKS = [
+  ['none', /(不用|不要|不必|免|別)(附|給|畫|放|看)?圖|只要?(文字|數字)|直接(說|講|跟我說)|簡單(說|講)|一句話/],
+  ['want', /(畫|附|看|秀|列|放|來|給)[^。]{0,8}(圖|圖表|折線|長條|曲線|地圖)|圖表|視覺化|有圖嗎/],
+  ['gap', /還(差|要|能|可以)[^。]{0,6}(多少|幾)|離[^。]{0,8}(警戒|門檻)|(下|雨量)?(多少|幾)(毫米|mm)[^。]{0,6}(才|會|就|開始)|下多少[^。]{0,6}(會|才|就)|門檻|餘裕/],
+  ['trend', /趨勢|變化|走勢|逐時|逐日|逐小時|每(天|日|小時)|(什麼時候|何時|幾點|哪一?天|哪個時段)|(未來|接下來|往後|這)[^。]{0,4}(天|日|[週周]|小時|禮拜|星期)|一[週周]|會不會(變|停|愈|越)|(愈|越)來(愈|越)|還會(下|增|漲)|累積/],
+  ['where', /在哪|哪(裡|邊|一帶|一區)|哪些?(地方|區|地區|位置|路|條)|範圍|分布|附近|周圍|位置|地圖上/],
+  ['rank', /哪(一?個|些|幾個)|最(多|大|高|低|嚴重|危險|慘|強|冷|熱|深)|排(行|名|序)|前[幾\d]|比較|差別/],
+  ['over', /狀況|情況|安全|怎(麼)?樣|概況|整理|總結|危不危險|要不要緊|有沒有事|擔心/],
+  ['value', /多少|幾(度|級|公尺|人|處|棟|戶|毫米|點|公分|床)|多(高|深|大|遠|久|強)|電話|地址|是不是|有沒有|會不會|[嗎呢]$|夠不夠/]];
+const kindQ = q=>{ const s = q.replace(/[\s　？?。！!]/g, ''), K = ASKS.filter(x=>x[1].test(s)).map(x=>x[0]); return {none:K.includes('none'), want:K.includes('want') && !K.includes('none'), k:K.find(x=>x !== 'none' && x !== 'want') || 'plain'}; };
+const HR = q=>/小時|逐時|今天|今晚|現在|目前|等一下|待會|幾點|下午|晚上|早上|凌晨|中午/.test(q);      // 問的是幾個小時內的事：給逐時的圖，不給逐日
+//  每個主題、每一類問題給哪些圖。沒有列的就是文字回答夠了
+const PLAN = {
+  rain:(k, p, q)=>p.t ? k === 'over' ? ['daily', 'hyeto'] : [HR(q) ? 'hyeto' : 'daily'] : k === 'trend' && p.c && /模式|各國/.test(q) ? ['mrange'] : p.c ? ['county'] : ['terr'],
+  obs:(k, p)=>p.t ? k === 'value' ? [] : ['hyeto'] : p.c ? ['countyObs'] : ['top'], peak:()=>['rows'], cmp:()=>['rows'], over:()=>['rows'],
+  all:(k, p)=>p.t ? ['hyeto', 'daily', 'margin'] : ['county', 'countyMargin'], go:(k, p)=>p.t ? ['hyeto'] : [], start:(k, p)=>p.t ? ['hyeto'] : [], now3:(k, p)=>p.t ? ['hyeto'] : p.c ? ['countyObs'] : ['top'],
+  wind:(k, p, q)=>p.t ? [HR(q) ? 'windh' : 'wind'] : ['rows'], temp:(k, p, q)=>p.t ? [HR(q) ? 'temph' : 'temp'] : ['rows'], wave:(k, p, q)=>p.t ? [HR(q) ? 'waveh' : 'wave'] : ['rows'],
+  margin:(k, p)=>p.t ? ['margin'] : p.c ? ['countyMargin'] : ['etr'], alert:(k, p)=>k === 'where' ? p.t ? ['map:sl'] : ['etr'] : p.t ? k === 'over' ? ['margin', 'map:sl'] : k === 'trend' ? ['hyeto'] : ['margin'] : p.c ? ['countyEtr'] : k === 'value' || k === 'plain' ? [] : ['etr'],
+  flood:(k, p, q)=>!p.t ? k === 'where' || k === 'rank' ? ['terr'] : [] : k === 'gap' ? ['curve'] : k === 'where' ? ['map:fl'] : k === 'over' ? ['map:fl', 'curve'] : /多深|水深|幾樓/.test(q) ? ['curve'] : /多少人|人數|村|里/.test(q) ? ['vill'] : ['map:fl'], vill:(k, p, q)=>/淹|水/.test(q) ? ['vill'] : ['slope:df'],
+  shelter:(k, p, q)=>!p.t || /電話|地址/.test(q) ? [] : k === 'where' ? ['map:df'] : ['shel'], cap:(k, p)=>!p.t ? [] : k === 'over' || k === 'plain' ? ['cap', 'shel'] : ['cap'], risk:(k, p)=>!p.t ? [] : k === 'where' ? ['map:sl'] : ['slope:df', 'slope:la'],
+  road:(k, p, q)=>/機率|順序|哪|最/.test(q) ? ['road'] : [], how:()=>[], case:(k, p)=>p.t ? ['rec'] : ['cases'], supply:(k, p)=>p.t ? k === 'where' ? ['map:fl'] : ['sup'] : [], hosp:(k, p)=>p.t && k === 'where' ? ['map:fl'] : [], building:()=>['vill'], d3:(k, p)=>p.t ? ['vill'] : [],
+  models:(k, p)=>p.c ? ['mrange'] : [], ver:()=>[], ty:()=>[], warn:()=>[], tel:()=>[], spot:(k, p, q)=>/電話|地址/.test(q) ? [] : k === 'value' && !/安全|淹|雨/.test(q) ? [] : ['map', 'hyeto'], sens:()=>[], why:()=>[], talk:()=>[], help:()=>[], iso:()=>[], care:()=>[], heli:()=>[], life:()=>[], res:()=>[]};
+//  → {figs 現在就附的, more 按「看圖表」才畫的}
+function plan(q, R, p){ p = p || {c:'', t:''}; const t = R.topic, K = kindQ(q), base = t === 'know' ? KN[R.id] || [] : PLAN[t] ? PLAN[t](K.k, p, q) : [], all = [...new Set([...base, ...evid(t, p, R)])].filter(k=>k !== 'rows' || R.rows), figs = K.none ? [] : [...new Set(base)].filter(k=>k !== 'rows' || R.rows).slice(0, 3); if(K.want && !figs.length) figs.push(...all.slice(0, 1)); return {k:K.k, figs, more:all.filter(k=>!figs.includes(k)).slice(0, 3)}; }
 const evid = (topic, p, r)=>{ const f = topic === 'know' ? KN[r && r.id] : EV[topic] && EV[topic](p || {}); return f ? [...new Set(f)].slice(0, 3) : []; };
-window.Feats = {F, match, list, get, run, evid};
+window.Feats = {plan, kindQ, F, match, list, get, run, evid};
 })();

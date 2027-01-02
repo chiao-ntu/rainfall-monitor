@@ -61,34 +61,35 @@ function shade(){
 }
 
 // ── 粒子 ─────────────────────────────────
-//  密度跟著風級走：每一級、每 58×58 像素 0.05 條（3 級約 0.15 條、10 級 0.5 條），平常疏、風大的地方才密，底圖和雨量都看得清楚
-const K = 22, EV = 3, CELL = 58, dens = b=>Math.max(.03, b * .05) * (is3() ? .6 : 1); let cur = null;                                  // 每條線 22 節、每 3 格記一節
+//  密度跟著風級走：每一級、每 58×58 像素 0.025 條（3 級約 0.08 條、10 級 0.25 條），平常疏、風大的地方才密，底圖和雨量都看得清楚；
+//  走得慢、線一樣長：每 5 格記一節，看得出方向又不搶畫面
+const K = 22, EV = 5, CELL = 58, SLOW = .6, dens = b=>Math.max(.015, b * .025) * (is3() ? .6 : 1); let cur = null;                      // 每條線 22 節、每 5 格記一節
 class Wind{
   constructor(){ this.id = 'wf-canvas'; this.on = false; this.P = []; this.tick = this.tick.bind(this); this.wipe = this.wipe.bind(this); this.resize = this.resize.bind(this); this.z0 = ()=>{ if(this.cv) this.cv.style.opacity = 0; }; }
   start(){ this.stop(); const c = this.cv = document.createElement('canvas'); c.id = this.id; c.className = 'flow'; c.style.cssText = 'position:absolute;inset:0;z-index:650;pointer-events:none;transition:opacity .25s'; map.getContainer().appendChild(c); this.g = c.getContext('2d'); this.on = true; cur = this; Flow.all.add(this); map.on('zoomend', this.wipe); map.on('zoomstart', this.z0); map.on('resize', this.resize); this.resize(); if(CALM) map.on('moveend', this.wipe); this.n = performance.now(); this.wipe(); this.tick(this.n); if(F.f || F.w) shade(); return this; }
   stop(){ this.on = false; Flow.all.delete(this); cancelAnimationFrame(this.raf); this.raf = 0; map.off('zoomend', this.wipe); map.off('zoomstart', this.z0); map.off('resize', this.resize); map.off('moveend', this.wipe); if(this.cv) this.cv.remove(); this.cv = null; this.P = []; if(cur === this){ cur = null; if(glow){ map.removeLayer(glow); glow = null; } } }
   hold(){ return !!window._wfManual; }
-  resize(){ if(!this.cv) return; const s = map.getSize(), r = Math.min(is3() ? 1.25 : 2, devicePixelRatio || 1), w = Math.round(s.x * r), h = Math.round(s.y * r); if(this.cv.width !== w || this.cv.height !== h){ this.cv.width = w; this.cv.height = h; } this.cv.style.width = s.x + 'px'; this.cv.style.height = s.y + 'px'; this.r = r; const n = Math.round(Math.max(36, Math.min(300, s.x * s.y / 5200)) * (is3() ? .6 : 1) * (this.slow || 1)); while(this.P.length > n) this.P.pop(); while(this.P.length < n) this.P.push({x:null, a:0, L:200 + Math.random() * 160, T:new Float64Array(K * 2), B:new Uint8Array(K), n:0}); this.still = false; }
+  resize(){ if(!this.cv) return; const s = map.getSize(), r = Math.min(is3() ? 1.25 : 2, devicePixelRatio || 1), w = Math.round(s.x * r), h = Math.round(s.y * r); if(this.cv.width !== w || this.cv.height !== h){ this.cv.width = w; this.cv.height = h; } this.cv.style.width = s.x + 'px'; this.cv.style.height = s.y + 'px'; this.r = r; const n = Math.round(Math.max(18, Math.min(150, s.x * s.y / 10400)) * (is3() ? .6 : 1) * (this.slow || 1)); while(this.P.length > n) this.P.pop(); while(this.P.length < n) this.P.push({x:null, a:0, L:320 + Math.random() * 260, T:new Float64Array(K * 2), B:new Uint8Array(K), n:0}); this.still = false; }
   //  縮放後重新撒，並先往前推幾十格：一出現就是完整的線，不是一堆點慢慢長出來
-  wipe(){ if(!this.cv) return; for(const p of this.P){ p.x = null; p.wait = 0; } this.cv.style.opacity = ''; this.still = false; const V = Flow.view(); if(this.hid = V.W > 256 * 2 ** 13.4) return; for(let i = 0; i < (is3() ? 24 : 46); i++) this.move(V, 1); for(const p of this.P) p.a = Math.random() * p.L * .75; }
+  wipe(){ if(!this.cv) return; for(const p of this.P){ p.x = null; p.wait = 0; } this.cv.style.opacity = ''; this.still = false; const V = Flow.view(); if(this.hid = V.W > 256 * 2 ** 13.4) return; for(let i = 0; i < (is3() ? 24 : 46); i++) this.move(V, 1 / SLOW); for(const p of this.P) p.a = Math.random() * p.L * .75; }
   //  隨機找幾個位置，挑「該有的條數」比現有條數多最多的地方長出來：風多大、線就多密，同級風的地方間距一致
   seed(p, V, C, cw, ch){
     let best = null, bn = 0; for(let i = 0; i < 5; i++){ const sx = Math.random() * V.w, sy = Math.random() * V.h, c = V.from(sx, sy); if(!c || !(c[1] > .3 && c[1] < .6)) continue; const w = wind(x2lng(c[0]), y2lat(c[1])); if(!w) continue;
       const X = Math.min(cw - 1, sx / CELL | 0), Y = Math.min(ch - 1, sy / CELL | 0); let q = 0, m = 0; for(let j = Math.max(0, Y - 1); j <= Math.min(ch - 1, Y + 1); j++) for(let h = Math.max(0, X - 1); h <= Math.min(cw - 1, X + 1); h++){ q += C[j * cw + h]; m++; }
       const t = dens(bf(Math.hypot(w[0], w[1]))), k = (t - q / m) / t; if(k > bn){ bn = k; best = [c, Y * cw + X]; } }
-    p.n = 0; p.a = 0; p.k = 0; p.L = 190 + Math.random() * 170; if(!best){ p.x = null; p.s = null; p.wait = 12 + 40 * Math.random(); return false; } p.x = best[0][0]; p.y = best[0][1]; C[best[1]]++; return true; }
+    p.n = 0; p.a = 0; p.k = 0; p.L = 310 + Math.random() * 280; if(!best){ p.x = null; p.s = null; p.wait = 12 + 40 * Math.random(); return false; } p.x = best[0][0]; p.y = best[0][1]; C[best[1]]++; return true; }
   move(V, dt){
     const cw = Math.max(1, Math.ceil(V.w / CELL)), ch = Math.max(1, Math.ceil(V.h / CELL)), C = new Uint16Array(cw * ch), z = Math.log2(V.W / 256), sc = Math.min(1.5, .72 + Math.max(0, z - 6.5) * .16);
     for(const p of this.P) if(p.s) C[Math.min(ch - 1, Math.max(0, p.s[1] / CELL | 0)) * cw + Math.min(cw - 1, Math.max(0, p.s[0] / CELL | 0))]++;
     for(const p of this.P){ if(p.x == null){ if(p.wait > 0){ p.wait -= dt; p.s = null; continue; } if(!this.seed(p, V, C, cw, ch)) continue; }
       const lo = x2lng(p.x), la = y2lat(p.y), w = wind(lo, la), s = V.to(p.x, p.y); if(!w || !s || p.a > p.L || s[0] < -40 || s[1] < -40 || s[0] > V.w + 40 || s[1] > V.h + 40){ p.x = null; p.s = null; p.wait = 0; continue; }
       const v = Math.hypot(w[0], w[1]); if(p.k <= 0){ if(p.n === K){ p.T.copyWithin(0, 2); p.B.copyWithin(0, 1); p.n--; } p.T[p.n * 2] = p.x; p.T[p.n * 2 + 1] = p.y; p.B[p.n] = Math.round(bf(v)) | (land(lo, la) ? 32 : 0); p.n++; p.k = EV; } p.k -= dt;
-      const px = (.46 + v * .12) * sc; p.x += w[0] / (v || 1) * px * dt / V.W; p.y -= w[1] / (v || 1) * px * dt / V.W; p.a += dt; p.s = s; }
+      const px = (.46 + v * .12) * sc * SLOW; p.x += w[0] / (v || 1) * px * dt / V.W; p.y -= w[1] / (v || 1) * px * dt / V.W; p.a += dt; p.s = s; }
   }
   paint(V){
     if(was !== tab()){ was = tab(); SEA = was ? SEA1.map(b=>STD(b).join()) : SEA0; LAND = was ? LAND1 : LAND0; shade(); key(); }
     const g = this.g, r = this.r; g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, V.w, V.h); const hid = V.W > 256 * 2 ** 13.4; if(hid !== this.hid0){ this.hid0 = hid; if(this.shown) this.shown(!hid); } this.hid = hid; if(hid) return;      // 放大到街道時不畫：模式解析度 3 公里，畫在建物上會誤導
-    const Q = {}; for(const p of this.P){ if(p.x == null || p.n < 2) continue; const life = Math.min(1, p.a / 26, (p.L - p.a) / 40); if(life <= 0) continue; let a = V.to(p.T[0], p.T[1]); const n = p.n;
+    const Q = {}; for(const p of this.P){ if(p.x == null || p.n < 2) continue; const life = Math.min(1, p.a / 40, (p.L - p.a) / 64); if(life <= 0) continue; let a = V.to(p.T[0], p.T[1]); const n = p.n;
       for(let i = 1; i <= n; i++){ const b = i < n ? V.to(p.T[i * 2], p.T[i * 2 + 1]) : p.s; if(a && b){ const f = i / n * life, A = Math.min(5, f * 6 | 0), k = p.B[Math.min(i, n - 1)] * 8 + A; (Q[k] || (Q[k] = [])).push(a[0], a[1], b[0], b[1]); } a = b; } }
     g.lineCap = 'round'; g.lineJoin = 'round'; const path = S=>{ g.beginPath(); for(let i = 0; i < S.length; i += 4){ g.moveTo(S[i], S[i + 1]); g.lineTo(S[i + 2], S[i + 3]); } g.stroke(); }, KS = Object.keys(Q).map(Number);
     for(const k of KS){ const l = k >> 3 & 32, b = k >> 3 & 31, A = (k & 7) / 5; if(l && A > .3){ g.strokeStyle = `rgba(255,255,255,${(.62 * A).toFixed(2)})`; g.lineWidth = WID(b) + 1.8; path(Q[k]); } }

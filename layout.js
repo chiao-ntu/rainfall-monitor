@@ -260,7 +260,7 @@ body.imp-near #colorbar{display:none!important}
 
   // ── 工具 ──
   const bSrc = el('button', 'b', '資料來源'); bSrc.id = 'bSrc';                                    // 點了才載入 sources.js
-  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20270102c', onload:go})); };
+  bSrc.onclick = ()=>{ hide($('u2ToolMenu')); const go = ()=>Sources.open().catch(e=>console.warn('資料來源清單讀不到：', e.message)); if(window.Sources) go(); else document.head.appendChild(Object.assign(document.createElement('script'), {src:'sources.js?v=20270102d', onload:go})); };
   const bPush = el('button', 'b', '推播預覽'); bPush.id = 'bPush'; bPush.onclick = ()=>{ hide($('u2ToolMenu')); _lib('push.js').then(()=>Push.open()).catch(e=>console.warn('推播預覽', e.message)); };
   const bTool = drop('u2ToolMenu', '工具', [$('bVerifyPage'), bPush, bSrc, btnBy('taiwan_blank_map'), btnBy('downloadRangeCsv')]);
 
@@ -319,7 +319,8 @@ body.imp-near #colorbar{display:none!important}
     fold.onclick = ()=>{ const c = document.body.classList.toggle('u2-fold'); fold.textContent = c ? '▴' : '▾'; fold.setAttribute('aria-label', c ? '展開時間列' : '收合時間列'); };
     let auto = false; new MutationObserver(()=>{ const i = document.body.classList.contains('imp-on'); if(i !== auto){ auto = i; if(document.body.classList.contains('u2-fold') !== i) fold.click(); } }).observe(document.body, {attributes:true, attributeFilter:['class']});      // 看影響建物時，時間列收成一列
   }
-  if(!phone && window.innerWidth < 1280) lsb.onclick();                      // 螢幕較窄：提醒面板先收著，按左側「提醒」打開
+  if(!phone) lsb.onclick();                      // 提醒面板先收著，地圖留大一點；要看時按左側「提醒」
+  _ddSelect($('countyPick')); _ddSelect($('sbCountyPick'));
   old.forEach(r=>{ if(r !== wrap && r.id !== 'cust-ctrl' && r.id !== 'custom-scale-editor') r.style.display = 'none'; });
   inset();
   //  縮放到縣市、路段時避開面板；固定尺寸的動畫（animate:false）不受影響

@@ -60,18 +60,19 @@ const LY = {
   ...Object.fromEntries(['shelter', 'iso', 'fuel'].map(k=>['f:' + k, [()=>_facIsOn(k), v=>_facSet(k, v)]])), ...Object.fromEntries(['mon', 'seg', 'haz'].map(k=>['r:' + k, [()=>!!_rr.on[k], v=>_rrSet(k, v)]]))};
 const SC = {flood:['淹水', ['flood', 'sens', 'wetroad', 'f:shelter']], debris:['土石流', ['s:debris', 'p:df', 'p:ws', 'r:haz', 'f:shelter']], slide:['大規模崩塌', ['s:slide', 'p:la', 'p:lp', 'r:haz', 'f:shelter']], second:['二次災害', ['s:second', 'p:df', 'p:la', 'f:shelter']], road:['道路中斷', ['r:mon', 'r:seg', 'r:haz', 'f:iso']]};
 const MAIN = {flood:'flood', 's:debris':'debris', 'p:df':'debris', 'p:ws':'debris', 's:slide':'slide', 'p:la':'slide', 'p:lp':'slide', 's:second':'second'};
-const cur = new Set(), own = new Set(); let stack = false, busy = Promise.resolve();
+const cur = new Set(), own = new Set(), by = new Map(); let stack = false, busy = Promise.resolve();
 const set = async(id, v)=>{ try{ if(!!LY[id][0]() !== !!v || typeof v === 'string') await LY[id][1](v); }catch(e){ console.warn('圖層', id, e.message); } };
-const menu = ()=>{ const m = document.getElementById('ddAr6'); if(m && m.style.display === 'block') m.innerHTML = _ar6MenuHtml(); if(typeof _hazBtn === 'function') _hazBtn(); };
+const menu = ()=>{ _ddFresh(); if(typeof _hazBtn === 'function') _hazBtn(); };
 const queue = f=>busy = busy.then(f).catch(e=>console.warn('圖層連動', e.message)).then(menu);
 //  打開一種災害；沒有要疊的時候，前一種自動打開的就關掉（使用者自己開的不動）
 async function go(h, keep){
   if(!stack) for(const k of [...cur]) if(k !== h) await stop(k, h, keep); cur.add(h); for(const id of SC[h][1]) if(!LY[id][0]()){ own.add(id); await set(id, true); }
 }
-async function stop(h, next, keep){ cur.delete(h); const need = new Set([...cur, ...(next ? [next] : [])].flatMap(k=>SC[k][1])); for(const id of SC[h][1]) if(own.has(id) && !need.has(id) && id !== keep){ own.delete(id); await set(id, false); } }
+async function stop(h, next, keep){ cur.delete(h); by.delete(h); const need = new Set([...cur, ...(next ? [next] : [])].flatMap(k=>SC[k][1])); for(const id of SC[h][1]) if(own.has(id) && !need.has(id) && id !== keep){ own.delete(id); await set(id, false); } }
 const pick = h=>queue(()=>cur.has(h) ? stop(h) : go(h));
-//  選單裡單獨勾選一項：換到別種災害時，一樣把相關的開好、把前一種關掉
-const user = (id, v)=>queue(async()=>{ const h = MAIN[id]; await set(id, v); if(id === 'flood' && HR) hazRoad(HR); if(v){ own.add(id); if(h && !cur.has(h)) await go(h, id); }else{ own.delete(id); if(id === 'flood' && cur.has('flood')) await stop('flood'); else for(const k of [...cur]) if(!SC[k][1].some(x=>LY[x][0]())) cur.delete(k); } });
+//  選單裡單獨勾選一項：換到別種災害時，一樣把相關的開好、把前一種關掉。
+//  一整組是因為勾這一項才開的（by），再按一次就整組收起來；之前只關這一項，跟著打開的影響範圍、收容所、道路都留在地圖上
+const user = (id, v)=>queue(async()=>{ const h = MAIN[id]; await set(id, v); if(id === 'flood' && HR) hazRoad(HR); if(v){ own.add(id); if(h && !cur.has(h)){ await go(h, id); by.set(h, id); } }else{ own.delete(id); if(h && cur.has(h) && (id === 'flood' || by.get(h) === id)) await stop(h); else for(const k of [...cur]) if(!SC[k][1].some(x=>LY[x][0]())) cur.delete(k); } });
 const html = ()=>`<div class="sc-b" role="group" aria-label="災害情境">${Object.entries(SC).map(([k, v])=>`<button aria-pressed="${cur.has(k)}" onclick="Scene.pick('${k}')">${v[0]}</button>`).join('')}</div><label class="dd-it sc-s"><input type="checkbox" ${stack ? 'checked' : ''} onchange="Scene.stack=this.checked">疊在一起看</label>`;
 
 // ── 會受影響的道路（淹水 0.3 公尺以上），2D、3D 共用 ───────────────

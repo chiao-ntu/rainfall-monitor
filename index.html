@@ -39,10 +39,10 @@
      若本地檔缺失，下面的 onerror 會自動退回 CDN，不會直接開天窗。 -->
 <link rel="stylesheet" href="vendor/leaflet.css"/>
 <script src="vendor/leaflet.js"></script>
-<script src="flow.js?v=20270102c"></script>
-<script src="route.js?v=20270102c"></script>
-<script src="windmap.js?v=20270102c"></script>
-<script src="ahead.js?v=20270102c"></script>
+<script src="flow.js?v=20270102d"></script>
+<script src="route.js?v=20270102d"></script>
+<script src="windmap.js?v=20270102d"></script>
+<script src="ahead.js?v=20270102d"></script>
 <script src="cwa_win.js?v=20261231c"></script>
 <script src="stn_rain.js?v=20261231c"></script>
   <script>
@@ -87,6 +87,7 @@ body.panel-full canvas{ max-width:1100px }
   padding:5px 8px;min-width:170px;max-width:320px;max-height:70vh;overflow-y:auto;font-size:11px;color:#cfe4f5;
   box-shadow:0 4px 14px rgba(0,0,0,.5)}
 .dd-menu a{color:#8ac8e8}
+#ddCty{max-width:min(440px,94vw)}.dd-dh{font-weight:700;font-size:13px;margin:8px 0 4px}.dd-dw{display:flex;flex-wrap:wrap;gap:5px}.dd-dw button{border:1px solid #1e4d70;background:#0d2438;color:#e3eef8;border-radius:7px;padding:5px 10px;font:inherit;font-size:13px;cursor:pointer}.dd-dw button:hover{border-color:#6bc8ff}.dd-dw button.on{background:#1f77b8;border-color:#6bc8ff;color:#fff}@media (max-width:1000px){.dd-dw button{padding:10px 13px;font-size:15px}}
 #ask{display:none;position:fixed;z-index:6000;top:46px;right:12px;width:min(380px,calc(100vw - 24px));height:min(600px,calc(100vh - 70px));
   flex-direction:column;background:#071524;border:1px solid #2a6a8a;border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.6);font-size:13px;color:#dcebf7}
 #ask.on{display:flex}
@@ -1441,7 +1442,7 @@ let sidebarOpen = true;
 //   曾發生過更新了 index.html、實際測到的卻是舊檔（瀏覽器快取或沒部署成功），
 //   症狀是「修好的東西又出現」。沒有版本資訊就無法自我診斷。
 //   查法：瀏覽器主控台輸入 FORMOSA_BUILD，或看載入時印出的那行。
-const FORMOSA_BUILD = '2027-01-02T06:00Z';
+const FORMOSA_BUILD = '2027-01-02T09:00Z';
 try{ console.log('%cFORMOSA build ' + FORMOSA_BUILD,
      'color:#6bc8e8;font-weight:700'); }catch(e){}
 
@@ -2407,6 +2408,7 @@ function _ddToggle(id, btn){
   m.style.overflowY = 'auto'; m.style.maxHeight = (window.innerHeight - 24) + 'px'; m.style.display = 'block';
   //  左側圖示列的選單往右開；下方時間列的選單往上開；其他往下開。一律不超出畫面
   const w = m.offsetWidth, h = m.offsetHeight, H = window.innerHeight, up = !side && r.top > H * .6, x = side ? r.right + 8 : r.left, y = side ? r.top : up ? Math.max(12, r.top - 6 - Math.min(h, r.top - 18)) : r.bottom + 4;
+  clearInterval(_ddT); _ddT = setInterval(_ddFresh, 250);
   m.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px';
   m.style.top = Math.max(12, side ? Math.min(y, H - h - 12) : y) + 'px';
   if(!side) m.style.maxHeight = Math.max(200, up ? r.top - 18 : H - r.bottom - 16) + 'px';
@@ -2416,10 +2418,37 @@ function _ddRegister(id){
   if(_ddRegister.bound) return;
   _ddRegister.bound = true;
   document.addEventListener('mousedown', e=>{
-    if(e.target.closest && (e.target.closest('.dd-menu') || e.target.closest('.dd-btn'))) return;
+    if(e.target.closest && (e.target.closest('.dd-menu') || e.target.closest('.dd-btn')) || _ddSelAt(e)) return;
     Object.keys(_DD).forEach(k=>{ const o = document.getElementById(k); if(o) o.style.display = 'none'; });
   });
 }
+//  選單的內容有一部分要看目前的狀態才出現（整備量能的情境選單、標題上的開啟數、還沒有資料的項目）。
+//  開著的時候狀態一變就跟著重畫；之前只在打開的那一刻畫一次，所以勾了整備量能，下面的情境選單要關掉再開才看得到
+const _ddB = {}; let _ddT = 0, _ddDown = false;
+for(const [k, v] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) addEventListener(k, ()=>{ _ddDown = v; }, true);
+document.addEventListener('change', e=>{ if(e.target.closest && e.target.closest('.dd-menu')) setTimeout(_ddFresh, 0); });
+function _ddFresh(){
+  let any = false;
+  for(const [id, f] of Object.entries(_ddB)){
+    const m = document.getElementById(id); if(!m || m.style.display !== 'block') continue; any = true;
+    const a = document.activeElement, mine = m.contains(a); if(_ddDown || mine && /^(range|number|text|date|time|datetime-local)$/.test(a.type || '')) continue;      // 正在拉、正在打字的時候不重畫
+    const h = f(); if(h === m._h) continue;
+    const Q = 'input,select,button,a,summary', y = m.scrollTop, i = mine ? [...m.querySelectorAll(Q)].indexOf(a) : -1; m._h = h; m.innerHTML = h; m.scrollTop = y;
+    const e = i >= 0 && m.querySelectorAll(Q)[i]; if(e) e.focus({preventScroll:true}); _ddFit(m);
+  }
+  if(!any) clearInterval(_ddT);
+}
+//  縣市選單：macOS 和手機的系統選單不理會文字顏色，分署的代表色出不來，所以點下去改開自己的清單；用鍵盤操作時仍是原本的選單
+let _ddSel = null; const _ddSels = [], _ddSelAt = e=>_ddSels.find(s=>{ const r = s.getBoundingClientRect(); return s.offsetParent && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom && s.parentElement.contains(e.target); });
+const _ddSelHtml = ()=>{ const s = _ddSel; if(!s) return ''; const b = o=>`<button data-v="${o.value}"${o.value === s.value ? ' class="on"' : ''}>${o.textContent}</button>`; return [...s.children].map(c=>c.tagName === 'OPTGROUP' ? `<div class="dd-dh" style="color:${DISTRICT_COLOR[c.label] || 'inherit'}">${c.label}</div><div class="dd-dw">${[...c.children].map(b).join('')}</div>` : `<div class="dd-dw">${b(c)}</div>`).join(''); };
+function _ddSelect(s){
+  if(!s || _ddSels.includes(s)) return; for(let i = _ddSels.length; i--;) if(!_ddSels[i].isConnected) _ddSels.splice(i, 1); _ddSels.push(s); s.style.pointerEvents = 'none';
+  s.parentElement.addEventListener('click', e=>{
+    if(_ddSelAt(e) !== s) return; const same = _ddSel === s, m = document.getElementById('ddCty'); if(m && !same) m.style.display = 'none'; _ddSel = s; _ddMenu('ddCty', _ddSelHtml).style.minWidth = Math.round(s.offsetWidth) + 'px'; _ddToggle('ddCty', s);
+    const el = document.getElementById('ddCty'); el.onclick = q=>{ const v = q.target.closest('[data-v]'); if(!v) return; el.style.display = 'none'; if(_ddSel.value !== v.dataset.v){ _ddSel.value = v.dataset.v; _ddSel.dispatchEvent(new Event('change', {bubbles:true})); } };
+  });
+}
+//  html 是函式：每次都依目前的狀態重新產生
 function _ddMenu(id, html){
   let m = document.getElementById(id);
   if(!m){
@@ -2428,7 +2457,7 @@ function _ddMenu(id, html){
     document.body.appendChild(m);
     _ddRegister(id);
   }
-  m.innerHTML = html;
+  _ddB[id] = html; m._h = html(); m.innerHTML = m._h;
   return m;
 }
 function _paneCanvas(name, z){
@@ -2473,11 +2502,10 @@ function _ar6MenuHtml(){
   return _hazMenuHtml() + _ddG('ar6', 'NCDR：氣候變遷情境下的危害度', `${hz}<div style="color:#8a9aaa;margin:3px 0 1px">升溫情境</div>${sc}`);
 }
 function openAr6Menu(btn){
-  _ddMenu('ddAr6', _ar6MenuHtml()); _ddToggle('ddAr6', btn);
+  _ddMenu('ddAr6', _ar6MenuHtml); _ddToggle('ddAr6', btn);
   if(!_haz.geo) fetch('impact_geo.json', {method:'HEAD', cache:'no-store'}).then(r=>{            // 影響範圍圖資還沒建立時，選單直接寫明，不讓人勾了沒反應
     if(_haz.noGeo === !r.ok) return;
     _haz.noGeo = !r.ok;
-    const m = document.getElementById('ddAr6'); if(m && m.style.display === 'block') m.innerHTML = _ar6MenuHtml();
   }).catch(()=>{});
 }
 async function _ar6Set(k, v){ _ar6.on[k] = v; await renderAr6Layer(); }
@@ -2617,7 +2645,7 @@ const _hazPick = (n, k)=>{
   const now = !!(_haz.risk || _haz.flood);
   if(was !== now){ document.getElementById('map').classList.toggle('haz-risk', now); renderLayer(); }   // 兩種色階不同時出現
   renderLegend();
-  const m = document.getElementById('ddAr6'); if(m && m.style.display === 'block') m.innerHTML = _ar6MenuHtml();
+  _ddFresh();
   const r = renderHazLayer(); if(window.Rain){ Rain.bar(); Rain.tell(); } return r;
 };
 async function _hazLoad(slot, file, label){
@@ -2755,7 +2783,7 @@ function _hazLegendHtml(){
   const A = Object.keys(HAZ_POLY).filter(k=>_haz.on[k]).map(k=>`<div>${_hazSwatch(k)}${HAZ_POLY[k][0]}</div>`)
     .concat(Object.keys(HAZ_TILE).filter(k=>_haz.on[k]).map(k=>`<div>${HAZ_TILE[k][2] ? sw(HAZ_TILE[k][2]) : ''}${HAZ_TILE[k][0]}</div>`));
   if(A.length) H.push(`<div style="font-weight:700;margin-bottom:2px">坡地災害潛勢</div>${A.join('')}` + (_haz.on.df || _haz.on.la ? `<div style="margin-top:3px;color:#64748b">${Rain.lab()}占警戒值</div>${SL_LV.map(x=>`<div>${['df', 'la'].filter(k=>_haz.on[k]).map(k=>sw(x[2][k], 1)).join('')}${x[1]}</div>`).join('')}` : ''));
-  if(_haz.flood) H.push(`<div style="font-weight:700;margin-bottom:2px">淹水潛勢</div>${_floodLegend()}${window.Scene && Scene.hazard === 'flood' && map.getZoom() >= 11 ? `<div><span style="display:inline-block;width:22px;height:0;border-top:4px solid #e07b00;vertical-align:middle;margin-right:6px"></span>會淹 0.3 公尺以上的路</div>` : ''}${window.View3D && View3D.V.on ? `<div><span style="display:inline-block;width:16px;height:10px;background:#e8432e;margin-right:6px;vertical-align:-1px"></span>沒有不淹水樓層的建物</div>` : ''}`);
+  if(_haz.flood) H.push(`<div style="font-weight:700;margin-bottom:2px">淹水潛勢</div>${_floodLegend()}${window.Scene && Scene.hazard === 'flood' && map.getZoom() >= 11 ? `<div><span style="display:inline-block;width:22px;height:0;border-top:4px solid #e07b00;vertical-align:middle;margin-right:6px"></span>會淹 0.3 公尺以上的路</div>` : ''}${window.View3D && View3D.V.on ? `<div><span style="display:inline-block;width:16px;height:10px;background:#e8432e;margin-right:6px;vertical-align:-1px"></span>沒有不淹水樓層的建物</div><div><span style="display:inline-block;width:16px;height:10px;background:#ffb02e;margin-right:6px;vertical-align:-1px"></span>上面樓層不淹<span style="display:inline-block;width:12px;height:6px;border:2px dashed #ffd640;margin:0 6px 0 10px;vertical-align:-1px"></span>整棟在水面下</div>` : ''}`);
   if(_haz.risk) H.push(`<div style="font-weight:700;margin-bottom:2px">村里坡地災害風險（${_haz.risk === 'a' ? Ahead.label() : '平時'}）</div><div>數字愈大愈值得先留意</div><div>白色：沒有土石流或大規模崩塌保全戶</div>`);
   return H.join('<div style="height:5px"></div>');
 }
@@ -2827,19 +2855,20 @@ function _askSay(text, more, me, place, chart, win, topic, link, R){
   if(!me && R) _askEvid(fg, R, place, chart, win);
   const B = (more || []).map(m=>[m, ()=>askSend(m)]);
   if(link) B.unshift([link[0], ()=>window.open(link[1], '_blank', 'noopener')]);
+  if(!me && R && R.moreFigs && R.moreFigs.length) B.push([R.figs && R.figs.length ? '更多圖表' : '看圖表', b=>{ b.remove(); _askEvid(fg, R, place, null, win, R.moreFigs); }]);
   if(R && R.feat) B.unshift([R.feat.url ? `開啟${R.feat.n}頁` : `打開${R.feat.n}`, ()=>{ Feats.run(R.feat); _askHide(); }]);
   if(R && R.way) B.unshift(['看路線', ()=>_askWay(R.way)]);
   if(topic === 'd3' || place && place.t && /^(flood|cap)$/.test(topic)) B.unshift(['看 3D', ()=>open3d(place && place.t ? place.c + place.t : '')]);
   if(place && place.t) (topic !== 'feat') && B.unshift(['在地圖上看', ()=>{ if(topic === 'flood' && !_haz.flood) Scene.pick('flood'); if(topic === 'spot' && place.s) _askSpot(place.s); else focusTownship(place.c, place.t); _askHide(); }]);
-  if(B.length){ const d = document.createElement('div'); B.forEach(([t, f])=>{ const b = document.createElement('button'); b.textContent = t; b.onclick = f; d.appendChild(b); }); log.appendChild(d); }
+  if(B.length){ const d = document.createElement('div'); B.forEach(([t, f])=>{ const b = document.createElement('button'); b.textContent = t; b.onclick = ()=>f(b); d.appendChild(b); }); log.appendChild(d); }
   log.scrollTop = me ? log.scrollHeight : Math.min(log.scrollHeight, p.offsetTop - 60);
 }
 //  佐證圖：每一個回答附一到三張，內容和文字是同一份資料（feats.js 決定附哪些、figs.js 畫）。點圖放大
-async function _askEvid(box, R, place, chart, win){
-  const K = (R.figs || Feats.evid(R.topic, place, R)).filter(k=>k !== chart); if(!K.length) return; const p = place || {c:'', t:''}, log = document.getElementById('ask-log'); let n = box.children.length; await _lib('figs.js'); await Promise.all([Rain.areas(), Cases.load()]).catch(()=>0);
-  for(const k of K){ if(n >= 3 || !box.isConnected) return; const at = log.scrollHeight - log.scrollTop - log.clientHeight; if(ASK_CHART[k] && (p.t || ASK_CHART[k][3] && ASK_CHART[k][3].m)){ _askChart(k, p, win, box); n = box.children.length; continue; }
-    const [kind, haz] = k.split(':'), o = {dark:true, w:Math.min(420, box.clientWidth || 340), haz, win}; if(/^(map|vill|shel|care)$/.test(kind) && (R.mm || !Rain.src() || !_haz.flood)) o.sim = {h:24, mm:R.mm || 500}; else if(kind === 'curve') o.mm = R.mm || 0; const r = await Figs.make(kind, p, o); if(!r || !box.isConnected) continue;
-    const f = document.createElement('figure'), h = document.createElement('figcaption'), s = document.createElement('small'); h.textContent = `${/^(rain24|deep|bft|road)$/.test(kind) ? '' : (p.c + p.t || '全臺') + '　'}${r.cap}`; s.textContent = `資料：${r.src}`; r.cv.onclick = ()=>_figZoom(kind, p, o, h.textContent); f.append(h, r.cv, s); box.appendChild(f); n++; if(at > 40) log.scrollTop = log.scrollHeight - log.clientHeight - at; }
+async function _askEvid(box, R, place, chart, win, K){
+  K = (K || R.figs || Feats.evid(R.topic, place, R)).filter(k=>k !== chart); if(!K.length) return; const p = place || {c:'', t:''}, log = document.getElementById('ask-log'); let n = box.children.length; await _lib('figs.js'); await Promise.all([Rain.areas(), Cases.load()]).catch(()=>0);
+  const n0 = n; for(const k of K){ if(n - n0 >= 3 || !box.isConnected) return; const at = log.scrollHeight - log.scrollTop - log.clientHeight; if(ASK_CHART[k] && (p.t || ASK_CHART[k][3] && ASK_CHART[k][3].m)){ _askChart(k, p, win, box); n = box.children.length; continue; }
+    const [kind, haz] = k.split(':'), o = {dark:true, w:Math.min(420, box.clientWidth || 340), haz, win}; if(/^(map|vill|shel|care)$/.test(kind) && (R.mm || !Rain.src() || !_haz.flood)) o.sim = {h:24, mm:R.mm || 500}; else if(kind === 'curve') o.mm = R.mm || 0; else if(kind === 'rows') o.rows = R.rows; const r = await Figs.make(kind, p, o); if(!r || !box.isConnected) continue;
+    const f = document.createElement('figure'), h = document.createElement('figcaption'), s = document.createElement('small'); h.textContent = `${/^(rain24|deep|bft|road)$/.test(kind) || kind === 'rows' && R.topic === 'cmp' ? '' : (p.c + p.t || '全臺') + '　'}${r.cap}`; s.textContent = `資料：${r.src}`; r.cv.onclick = ()=>_figZoom(kind, p, o, h.textContent); f.append(h, r.cv, s); box.appendChild(f); n++; if(at > 40) log.scrollTop = log.scrollHeight - log.clientHeight - at; }
 }
 async function _figZoom(kind, p, o, t){
   const W = Math.min(1000, innerWidth - 40), r = await Figs.make(kind, p, {...o, w:kind === 'map' ? W / 1.6 : W, h:o.h ? undefined : 460}); if(!r) return; let e = document.getElementById('fig-zoom'); if(e) e.remove(); e = document.createElement('div'); e.id = 'fig-zoom'; const b = document.createElement('div'), h = document.createElement('b'), x = document.createElement('button'), d = document.createElement('button'); h.textContent = t; x.textContent = '×'; x.setAttribute('aria-label', '關閉'); d.textContent = '下載圖片'; d.onclick = ()=>{ const a = document.createElement('a'); a.href = r.cv.toDataURL('image/png'); a.download = t.replace(/[\\/:*?"<>|\s]+/g, '_') + '.png'; a.click(); }; const hd = document.createElement('header'); hd.append(h, d, x); b.append(hd, r.cv); e.appendChild(b); document.body.appendChild(e); const off = ()=>{ e.remove(); removeEventListener('keydown', k); }, k = q=>q.key === 'Escape' && off(); x.onclick = off; e.onclick = q=>q.target === e && off(); addEventListener('keydown', k);
@@ -2882,13 +2911,15 @@ async function askSend(q, spot){      // spot：從地圖上的卡片問的，�
     await Promise.all([_askLib(), _lib('feats.js')]);
     //  問的是 FORMOSA 自己的功能：說明用途、附上那張圖，要它打開就直接打開
     { const P = spot ? [1] : AskFormosa.places(AskFormosa.norm(q), await _askLoad('ask/index.json')), m = Feats.match(q, P.length > 0); if(m){ const p = P[0] && P[0].c ? P[0] : _askLast && _askLast.c ? _askLast : {c:'', t:''}, big = k=>{ const t = [...TOWNSHIPS].sort((a, b)=>(b.etr2_pct || 0) - (a.etr2_pct || 0))[0]; return /^(margin|hyeto|daily|wind|windh|temp|temph|wave|waveh|curve|map|slope|vill|cap|shel|rec|sup|elev|county|countyMargin)/.test(k) && t ? {c:t.county, t:t.township} : {c:'', t:''}; };
-      if(m.all){ _askSay(`我有這些功能，點一個我跟你說怎麼看，或直接說「打開風力預測」：`, Feats.list().map(n=>`${n}怎麼看`), false, null, null, null, 'feat', null, {topic:'feat', figs:['terr', 'etr']}); } else{ const f = m.f, q0 = p.t ? p : selected ? {c:selected.county, t:selected.township} : f.fig[0] ? big(f.fig[0]) : p; if(m.open){ Feats.run(f); if(innerWidth < 700) setTimeout(_askHide, 900); } _askSay(`${m.open ? `打開${f.n}了。` : ''}${f.t}`, null, false, q0.c ? q0 : {c:'', t:''}, null, null, 'feat', null, {topic:'feat', figs:f.fig, ...(m.open ? {} : {feat:f})}); } _askBusy = false; return; } }
+      if(m.all){ _askSay(`我有這些功能，點一個我跟你說怎麼看，或直接說「打開風力預測」：`, Feats.list().map(n=>`${n}怎麼看`), false, null, null, null, 'feat', null, {topic:'feat', figs:[]}); } else{ const f = m.f, q0 = p.t ? p : selected ? {c:selected.county, t:selected.township} : f.fig[0] ? big(f.fig[0]) : p; if(m.open){ Feats.run(f); if(innerWidth < 700) setTimeout(_askHide, 900); } _askSay(`${m.open ? `打開${f.n}了。` : ''}${f.t}`, null, false, q0.c ? q0 : {c:'', t:''}, null, null, 'feat', null, {topic:'feat', figs:f.fig.slice(0, 1), moreFigs:f.fig.slice(1), ...(m.open ? {} : {feat:f})}); } _askBusy = false; return; } }
     //  問「我這裡」時才取得位置：只在這台裝置上比對圖資，不傳出去（places.js）
     const here = async()=>{ try{ const P = Places.here && Date.now() - Places.here.at < 6e5 ? Places.here : await Places.pos(), a = await Places.around(P.c); return a ? {c:P.c, acc:P.acc, tw:a.t.county + a.t.township, v:a.v, fl:a.fl, z:a.z} : '你的位置不在臺灣的鄉鎮市區範圍內，跟我說地名好了。'; }catch(e){ return `${typeof e === 'string' ? e : '定位失敗。'}也可以直接跟我說鄉鎮市區，或附近的學校、車站。`; } };
     const r = await AskFormosa.ask(q, _askLoad, _askLast, undefined, window.Places ? {here, spot:spot && (spot.i != null && typeof spot.i === 'number' ? spot : await (async()=>{ const a = await Places.around(spot.c).catch(()=>null); return a && {n:spot.n, c:spot.c, tw:a.t.county + a.t.township, v:a.v, fl:a.fl, z:a.z}; })()),
+      tel:async o=>o.i != null ? Places.phone(o.i) : '', vill:async(k, mm)=>{ await Effect.load(); await Rain.areas(); return Effect.vill(k, {h:24, mm}); },
       times:(c, to)=>Route.times(c, to), goods:async c=>(await Places.goods(c)).map(x=>({n:x.s.n, c:x.s.c, k:x.k, i:typeof x.s.i === 'number' ? x.s.i : null})),
       path:async(a, b)=>{ const t = (await Route.times(a, [b]))[0], q = await Route.path(a, b, Route.km(a, b) < 3 ? 'walk' : 'car').catch(()=>null); if(!q) return t.est ? null : {t}; const s = q.safe || q.fast; return {t, bad:Route.bad(s).join('、'), dodge:q.same ? '' : Route.bad(q.fast).join('、'), via:Route.via(s)}; }} : null);
     if(r.place) _askLast = {...r.place, topic:r.topic}; else if(_askLast && !/^(why|talk|help|which|here|way)$/.test(r.topic)) _askLast.topic = r.topic; else if(!_askLast && WHYABLE.test(r.topic)) _askLast = {c:'', t:'', topic:r.topic};
+    const pl = Feats.plan(q, r, r.place); r.figs = pl.figs; r.moreFigs = pl.more; r.chart = null;      // 要不要附圖、附哪一種，看問的是哪一類問題（feats.js）
     const t = /^(help|talk)$/.test(r.topic) ? await _askChat(q) : null;            // 自己答不出來的和閒聊，交給自由聊天（有設定才會有）
     _askSay(t || r.text, t ? null : r.more, false, r.place || (r.chart ? {c:'', t:''} : null), r.chart, r.win, r.topic, r.link, t ? null : r);
     _askPast.push({role:'user', content:q}, {role:'assistant', content:(t || r.text).slice(0, 600)}); _askPast.splice(0, Math.max(0, _askPast.length - 8));
@@ -3167,7 +3198,7 @@ async function toggle3d(v){
   const b2 = document.getElementById('b2d'), b3 = document.getElementById('b3d'), mark = on=>{ if(b2) b2.classList.toggle('on', !on); if(b3) b3.classList.toggle('on', on); };
   if(v && !can3d()){ if(b3){ b3.textContent = '不支援 3D'; b3.disabled = true; b3.title = '這個瀏覽器沒有開啟 WebGL 2'; } return false; }
   if(!v && !window.View3D) return false; mark(v);
-  try{ if(v){ await _lib('impact.js'); await _lib('vendor/maplibre-gl.js', 'vendor/maplibre-gl.css'); await _lib('vendor/earcut.min.js'); await _lib('models.js').catch(e=>console.warn(e.message)); await _lib('nlsc3d.js').catch(e=>console.warn(e.message)); await _lib('view3d.js'); await _lib('bldtip.js').catch(e=>console.warn(e.message)); } mark(await View3D.toggle(v)); _renderOverlayLegend(); }catch(e){ console.warn('3D', e.message); mark(false); }
+  try{ if(v){ await _lib('impact.js'); await _lib('vendor/maplibre-gl.js', 'vendor/maplibre-gl.css'); await _lib('vendor/earcut.min.js'); await _lib('models.js').catch(e=>console.warn(e.message)); await _lib('nlsc3d.js').catch(e=>console.warn(e.message)); await _lib('water3d.js').catch(e=>console.warn(e.message)); await _lib('view3d.js'); await _lib('bldtip.js').catch(e=>console.warn(e.message)); } mark(await View3D.toggle(v)); _renderOverlayLegend(); }catch(e){ console.warn('3D', e.message); mark(false); }
 }
 //  2D 拉近到街道時，滑鼠移到建物上也看得到高度與水深（bldtip.js）
 window.addEventListener('load', ()=>map.on('zoomend', ()=>{ if(map.getZoom() >= 16 && !window.BldTip) _lib('impact.js').then(()=>_lib('bldtip.js')).catch(e=>console.warn(e.message)); }));
@@ -3268,8 +3299,8 @@ function openTransMenu(btn){
   const it = K=>TRANS_ITEMS.filter(([k])=>K.includes(k)).map(([k, v])=>`<label class="dd-it"><input type="checkbox" ${(k === 'road' ? _roadOn : _tr.on[k]) ? 'checked' : ''} onchange="_trSet('${k}', this.checked)">${v}</label>`).join('');
   const rr = ()=>RR_ITEMS.map(([k, v])=>{ const no = _rr.data && !(_rr.data[k] || []).length; return `<label class="dd-it"${no ? ' style="opacity:.45"' : ''}><input type="checkbox" ${no ? 'disabled' : _rr.on[k] ? 'checked' : ''} onchange="_rrSet('${k}', this.checked)">${v}${no ? '（資料建立中）' : ''}</label>`; }).join('');
   const html = ()=>_ddG('tr0', '道路提醒', rr(), true) + _ddG('tr1', '路線', it(['road', 'rail', 'hsr', 'mrt', 'lrt']), true) + _ddG('tr2', '車站、機場與港口', it(['st_tra', 'st_hsr', 'st_mrt', 'airport', 'port']));
-  _ddMenu('ddTrans', html()); _ddToggle('ddTrans', btn);
-  if(!_rr.data) _rrLoad().then(()=>{ const m = document.getElementById('ddTrans'); if(m && m.style.display === 'block') m.innerHTML = html(); });
+  _ddMenu('ddTrans', html); _ddToggle('ddTrans', btn);
+  if(!_rr.data) _rrLoad();
 }
 async function _trSet(k, v){
   _bindNewLayerMoves();
@@ -3459,14 +3490,12 @@ function _facMenuHtml(){
     }).join(''), !i)).join('');
 }
 async function openFacMenu(btn){
-  _ddMenu('ddFac', _facMenuHtml());
+  _ddMenu('ddFac', _facMenuHtml);
   _ddToggle('ddFac', btn);
   // 清單要知道哪些類別有資料：第一次打開時載入 facilities.json，再補上那些項目
   if(!_fac.data && !_fac.loadErr){
     try{ _fac.data = await _loadJsonOnce('facilities.json', '公共設施圖資'); await _supLoad(); }
     catch(e){ _fac.loadErr = true; }
-    const m = document.getElementById('ddFac');
-    if(m && m.style.display === 'block') m.innerHTML = _facMenuHtml();
   }
 }
 async function _facSet(k, v){
@@ -3611,6 +3640,9 @@ async function _mtyLoad(){
 }
 async function openMtyMenu(btn){
   await _mtyLoad();
+  _ddMenu('ddMty', _mtyMenuHtml); _ddToggle('ddMty', btn);
+}
+function _mtyMenuHtml(){
   const g = _mtyGroups();
   let html;
   if(!g.size){
@@ -3629,8 +3661,7 @@ async function openMtyMenu(btn){
           + `${_ln(col, 3)}${k}</label>`;
       }).join('');
   }
-  _ddMenu('ddMty', html);
-  _ddToggle('ddMty', btn);
+  return html;
 }
 function _mtySave(){ try{ localStorage.setItem(MTY_LS, JSON.stringify(_mty.sel)); }catch(e){} }
 function _mtySet(k, v){
@@ -3641,8 +3672,7 @@ function _mtySet(k, v){
 }
 function _mtyAll(v){
   _mty.sel = v ? [..._mtyGroups().keys()] : [];
-  _mtySave(); renderMtyLayer();
-  const b = document.getElementById('bMty'); if(b) openMtyMenu(b);
+  _mtySave(); renderMtyLayer(); _ddFresh();
 }
 async function renderMtyLayer(){
   const gen = (_mty.gen = (_mty.gen || 0) + 1);   // 非同步競態：只有最後一次呼叫可以畫
@@ -4043,7 +4073,7 @@ L.Tooltip.prototype._setPosition = function(pos){
 let _hoverTip = null, _pinDown = null;
 map.on('tooltipopen', e=>{ if(!e.tooltip.options.permanent && e.tooltip.options.className !== 'town-tip') _hoverTip = e.tooltip; });
 map.on('tooltipclose', e=>{ if(e.tooltip === _hoverTip) _hoverTip = null; });
-function _pinTip(html, ll){ return Places.pin(html, ll); }      // 電話、網址變成連結；再點一次同一個就關掉（places.js）
+function _pinTip(html, ll, src){ return Places.pin(html, ll, src ? 't' + L.stamp(src) : null); }      // 電話、網址變成連結；再點一次同一個就關掉（places.js）
 //  手指點下去時離得最近的圖形（22 像素內）：線和小圓點不必點得剛剛好
 function _tipNear(p){
   let best = null; const tol = 22;
@@ -4059,11 +4089,12 @@ function _tipNear(p){
     if(e.target.closest('.leaflet-control,.leaflet-popup,button,select,input,a')) return;
     if(_pinDown && Math.hypot(e.clientX - _pinDown[0], e.clientY - _pinDown[1]) > 6) return;                // 拖曳地圖不算點選
     const read = ()=>{ const c = _hoverTip && _hoverTip.options.className !== 'pl-tip' ? _hoverTip.getContent() : null; return typeof c === 'string' ? c : c && c.outerHTML; }, r = box.getBoundingClientRect(), p = L.point(e.clientX - r.left, e.clientY - r.top), ll = map.mouseEventToLatLng(e), t0 = Date.now();
-    let html = read();
+    let html = read(); const src = html && _hoverTip._source;
     setTimeout(()=>{
       if(!window.Places || Places.at >= t0 - 40) return;                   // 點到的是據點，已經開了自己的卡片
-      const last = ()=>{ if(document.body.classList.contains('is3d') && map.getZoom() >= 16) Places.house(ll); };
-      if(html || type === 'mouse') return html ? _pinTip(html, ll) : last();
+      //  什麼都沒點到：把開著的卡片收起來
+      const had = Places.key, last = async()=>{ const hit = document.body.classList.contains('is3d') && map.getZoom() >= 16 && await Places.house(ll); if(!hit && had && Places.key === had) Places.close(); };
+      if(html || type === 'mouse') return html ? _pinTip(html, ll, src) : last();
       if(html = _tipNear(p)) return _pinTip(html, ll);
       //  手機沒有「滑過」：影響範圍、淹水深度這些跟著滑鼠走的，用點的位置查一次。淹水圖第一次點要先下載那一塊，等一下再查
       const probe = n=>{ map.fire('mousemove', {latlng:ll, containerPoint:p, layerPoint:map.containerPointToLayerPoint(p), originalEvent:e}); const h = read(); if(_hoverTip) map.closeTooltip(_hoverTip); if(h) _pinTip(h, ll); else if(n < 4 && _haz.flood && !Places.key) setTimeout(()=>probe(n + 1), 400); else last(); };
@@ -9615,6 +9646,7 @@ function renderLayer(){
       poly.bindTooltip(tooltipHtml, {sticky:true, opacity:.92, className:'town-tip'});
       poly.on('click', (e)=>{
         L.DomEvent.stopPropagation(e);
+        if(selected === t && map.getZoom() < 12 && !_hoverTip && !(window.Places && Places.key)){ _unpick(); return; }      // 再點一次同一個鄉鎮市區：取消選取，回到全臺。拉近看細部時不取消
         selected=t; renderLayer(); updateInfo(t);
       });
     }
@@ -12091,6 +12123,10 @@ function init(){
     if(Date.now() - (window._townClickAt || 0) < 120) return;
     // ★ 點地圖空白處（海面）→ 整個回到全臺層級（使用者指定）：
     //   取消選取、清掉縣市篩選，並同步所有地區切換的下拉與面板。
+    _unpick();
+  });
+  //  取消選取，回到全臺：點海面、或再點一次同一個鄉鎮市區
+  function _unpick(){
     if(!selected && !_pickedCounty) return;
     selected = null;
     _pickedCounty = '';
@@ -12105,7 +12141,8 @@ function init(){
     try{ updateInfo(null); }catch(e){}
     try{ if(showTownName) renderTownNameLayer(); }catch(e){}
     setTimeout(()=>updateAllDistrictCharts(), 100);
-  });
+  }
+  window._unpick = _unpick;
 
   // ★ 一切都等真實資料到齊再做：按鈕的日期文字取自 SEG_EPOCH（由
   //   BASE_TIME 決定），若在 tryLoadLive 之前建立，用的是內建示範
@@ -12679,8 +12716,7 @@ function _drawDistrictHourlyChart(cv, isZoom){
   DISTRICT_ORDER.forEach(district=>{
     const c=DISTRICT_COLOR[district]||'#88aacc';
     ctx.fillStyle=c; ctx.fillRect(lx, legY-legFs*0.7, legFs*0.9, legFs*0.9);
-    ctx.fillStyle='#cfe6ff';
-    const nm=district.replace('分署','');
+    const nm=district.replace('分署','');      // 文字也用這個分署的代表色，和其他圖一致
     ctx.fillText(nm, lx+legFs*1.1, legY);
     lx += legFs*1.1 + nm.length*legFs + (isZoom?40:20);
   });
@@ -17543,15 +17579,15 @@ function toggleBlurRender(){
       id="scn-apply" onclick="scnApplyAndClose()">確定套用</button>
   </div>
 </div>
-<script src="rain-core.js?v=20270102c" onerror="console.warn('rain-core.js 載入失敗')"></script>
-<script src="cases.js?v=20270102c" onerror="console.warn('cases.js 載入失敗')"></script>
-<script src="rain.js?v=20270102c" onerror="console.warn('rain.js 載入失敗')"></script>
-<script src="places.js?v=20270102c" onerror="console.warn('places.js 載入失敗')"></script>
-<script src="effect.js?v=20270102c" onerror="console.warn('effect.js 載入失敗')"></script>
-<script src="drill.js?v=20270102c" onerror="console.warn('drill.js 載入失敗')"></script>
-<script src="exits.js?v=20270102c" onerror="console.warn('exits.js 載入失敗')"></script>
-<script src="scene.js?v=20270102c" onerror="console.warn('scene.js 載入失敗')"></script>
-<script src="layout.js?v=20270102c" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
-<script src="fx.js?v=20270102c" onerror="console.warn('fx.js 載入失敗')"></script>
+<script src="rain-core.js?v=20270102d" onerror="console.warn('rain-core.js 載入失敗')"></script>
+<script src="cases.js?v=20270102d" onerror="console.warn('cases.js 載入失敗')"></script>
+<script src="rain.js?v=20270102d" onerror="console.warn('rain.js 載入失敗')"></script>
+<script src="places.js?v=20270102d" onerror="console.warn('places.js 載入失敗')"></script>
+<script src="effect.js?v=20270102d" onerror="console.warn('effect.js 載入失敗')"></script>
+<script src="drill.js?v=20270102d" onerror="console.warn('drill.js 載入失敗')"></script>
+<script src="exits.js?v=20270102d" onerror="console.warn('exits.js 載入失敗')"></script>
+<script src="scene.js?v=20270102d" onerror="console.warn('scene.js 載入失敗')"></script>
+<script src="layout.js?v=20270102d" onerror="console.warn('layout.js 載入失敗，使用舊版面')"></script>
+<script src="fx.js?v=20270102d" onerror="console.warn('fx.js 載入失敗')"></script>
 </body>
 </html>

@@ -46,6 +46,13 @@ function idmap(c, n){
   for(const t of L){ g.fillStyle = g.strokeStyle = `rgb(${(t.i & 7) * 32 + 16},${(t.i >> 3 & 7) * 32 + 16},${(t.i >> 6 & 7) * 32 + 16})`; g.beginPath(); for(const p of t.P) for(const r of p) r.forEach((q, i)=>i ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1]))); g.fill('evenodd'); g.stroke(); }
   const D = g.getImageData(0, 0, n, n).data, A = new Uint16Array(n * n); let last = 0; for(let i = 0; i < A.length; i++){ const p = i * 4; if(D[p + 3] < 8){ A[i] = last = 0; continue; } const r = D[p] - 16, q = D[p + 1] - 16, b = D[p + 2] - 16; if(D[p + 3] > 250 && !(r & 31) && !(q & 31) && !(b & 31)) last = (r >> 5) + (q >> 5 << 3) + (b >> 5 << 6); A[i] = last; } return A;
 }
+//  依預報、歷史案例時每個鄉鎮市區雨量不同：直接算好這一塊圖磚每一格現在的水深（一級 0.02 公尺），3D 的水面用（water3d.js）。dv 變了才要重算
+const dv = ()=>`${S.sm}|${S.ev}|${_haz.flood}|${Ahead.key()}|${window.Cases && Cases.C ? 1 : 0}`;
+async function depths(z, x, y){
+  const id = idmap({x, y, z}, TS); if(!id) return null; const use = new Set(id), lv = new Map(); for(const t of towns()) if(use.has(t.i)){ const q = town(t.k); if(q.length) lv.set(t.i, q); } if(!lv.size) return null;
+  const hs = HS.filter(h=>[...lv.values()].some(q=>q.some(r=>r.h === h))), A = Object.fromEntries(await Promise.all(hs.map(async h=>[h, await tile(h, z, x, y)]))), D = new Uint8Array(N1); let any = false;
+  for(let p = 0; p < N1; p++){ const q = lv.get(id[p]); if(!q) continue; let d = 0; for(const r of q){ const a = A[r.h]; if(a && a[p] !== NO) d = Math.max(d, FR.depth(a, r.h, r.mm, p, N1)); } if(d > 0){ D[p] = Math.min(255, Math.round(d * 50)); any = true; } } return any ? D : null;
+}
 //  畫面上的水：追著設定的雨量漲上來、退下去。級數之間用比例內插，邊界是慢慢推出去的，不會一級一級跳
 //  以前播放時看起來一頓一頓，有兩個原因：到水利署模擬的雨量（200、350、500、650 毫米）刻意停 0.7 秒，以及每 50 或 100 毫米才換一次圖
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches; let VS = null, vraf = 0, vt = 0, vp = 0;
@@ -173,5 +180,5 @@ const css = document.createElement('style'); css.textContent = `#rs{position:abs
 @media (max-width:1000px){#rs,.rs-h{touch-action:none}.rs-l,.rs-p,.rs-f{touch-action:pan-y}}
 @media (max-width:640px){#rs::before{content:'';display:block;width:38px;height:4px;border-radius:2px;background:#2f5a78;margin:0 auto 5px}#rs.min::before{display:none}}
 @media (max-width:380px){.rs-g button{padding:11px 8px}.rs-v span{display:none}.rs-d{font-size:11px;gap:2px 3px}.rs-d i{width:13px;margin-left:3px}}`; document.head.appendChild(css);
-window.Rain = {S, U, way, set, step, dur, mode, event, cur, custom, fc, cas, per, src, lab, kind, name, town, site, area, areas, eq24, layer, at, bar, parse, key, where, play, stop, MM, OFF, on:(f, s)=>{ hooks.push(f); if(s) soft.push(f); }, tell, flood, peak, vis, part, sim:()=>{ const c = flood(); return FR.sim(c.h, c.mm); }, get TR(){ return TR; }, get running(){ return !!run; }, get lay(){ return lay; }, get el(){ return el; }};
+window.Rain = {close, get dv(){ return dv(); }, depths, S, U, way, set, step, dur, mode, event, cur, custom, fc, cas, per, src, lab, kind, name, town, site, area, areas, eq24, layer, at, bar, parse, key, where, play, stop, MM, OFF, on:(f, s)=>{ hooks.push(f); if(s) soft.push(f); }, tell, flood, peak, vis, part, sim:()=>{ const c = flood(); return FR.sim(c.h, c.mm); }, get TR(){ return TR; }, get running(){ return !!run; }, get lay(){ return lay; }, get el(){ return el; }};
 })();

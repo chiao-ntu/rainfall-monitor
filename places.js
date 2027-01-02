@@ -106,7 +106,7 @@ function spread(a){
 // ── 卡片：桌機固定在右側，手機從下方拉起；都要按 × 或再點一次才關 ───────
 const px = k=>parseFloat(getComputedStyle(document.body).getPropertyValue(k)) || 0;
 const body = document.body; let re_ = null, sheet = null, ring = null, cardKey = '', nearG = null, offs = [];
-function closeCard(){ if(window.Gauge) Gauge.stop(); cardKey = ''; re_ = null; pick(null); if(window.Exits) Exits.clear(); if(sheet) sheet.classList.remove('on'); body.classList.remove('pc-on'); mark(null); dots(null); if(window.Route) Route.clear(); map.getContainer().classList.remove('has-pin'); }
+function closeCard(){ if(window.Gauge) Gauge.stop(); cardKey = ''; _pid = null; re_ = null; pick(null); if(window.Exits) Exits.clear(); if(sheet) sheet.classList.remove('on'); body.classList.remove('pc-on'); mark(null); dots(null); if(window.Route) Route.clear(); map.getContainer().classList.remove('has-pin'); }
 //  桌機的卡片蓋在右側清單上，地圖中間整片留給地圖；清單收起、或「FORMOSA 說」開著時，移到旁邊
 function place_(){ if(sheet) sheet.classList.toggle('away', px('--R') < 200 || !!($('ask') && $('ask').classList.contains('on'))); }
 //  畫面上沒被面板和卡片蓋住的範圍
@@ -118,10 +118,12 @@ function card(h, ll, ready, key){
   if(key && key === cardKey){ closeCard(); return null; } closeCard(); cardKey = key || h; const el = document.createElement('div'); el.className = 'pc'; el.innerHTML = h; links(el, ll);
   if(!sheet){ sheet = document.createElement('div'); sheet.id = 'pl-sheet'; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', '位置資訊'); sheet.innerHTML = '<button class="pc-x" aria-label="關閉">×</button><div class="pc-b"></div>'; document.body.appendChild(sheet); sheet.querySelector('.pc-x').onclick = closeCard; }
   const b = sheet.querySelector('.pc-b'); b.replaceChildren(el); b.scrollTop = 0; sheet.classList.toggle('dock', !PHONE()); place_(); sheet.classList.add('on'); body.classList.add('pc-on'); if(ll){ ll = L.latLng(ll); mark(ll); setTimeout(()=>{ if(sheet.classList.contains('on') && el.isConnected) reveal(ll); }, 80); }
-  map.getContainer().classList.add('has-pin'); if(ready) ready(el); return el;
+  map.getContainer().classList.add('has-pin'); const pb = $('pl-pick'); if(pb) pb.classList.toggle('on', /^[pb]/.test(cardKey) && !!key); if(ready) ready(el); return el;
 }
-//  點圖層上的線、範圍、深度時的卡片：內容照原樣，下面多一個入口看這裡的附近與路線
-function pin(h, ll){ const q = L.latLng(ll), el = card(`${h}<div class="pc-a in"><button data-near>這裡的附近與路線</button></div>`, q, null, h); if(el) el.querySelector('[data-near]').onclick = ()=>spot([q.lng, q.lat]); return el; }
+//  點圖層上的線、範圍、深度時的卡片：內容照原樣，下面多一個入口看這裡的附近與路線。
+//  再點一次就收起來：同一個圖形、同一段內容，或點在卡片所指位置的 18 像素內都算同一個（內容裡的深度、時間會變，只比內容會認不出來）
+let _pid = null; const samePin = ll=>!!ring && !!cardKey && map.latLngToContainerPoint(ring.getLatLng()).distanceTo(map.latLngToContainerPoint(ll)) < 18;
+function pin(h, ll, id){ const q = L.latLng(ll), had = cardKey; if(had && (id != null && id === _pid || samePin(q))){ closeCard(); return null; } const el = card(`${h}<div class="pc-a in"><button data-near>這裡的附近與路線</button></div>`, q, null, h); if(el) el.querySelector('[data-near]').onclick = ()=>spot([q.lng, q.lat]); if(el) _pid = id == null ? null : id; return el; }
 function mark(ll){ if(ring) map.removeLayer(ring); ring = ll ? L.marker(ll, {pane:'plPane', interactive:false, keyboard:false, icon:L.divIcon({className:'pl-ring', iconSize:[46, 46]})}).addTo(map) : null; }
 //  電話、網址、地址變成可以直接用的連結。名冊的電話常被試算表吃掉開頭的 0，補回來
 const tel = t=>{ let n = t.replace(/(#|轉|分機|\*).*$/, '').replace(/\D/g, ''); if(n[0] !== '0' && n.length >= 8 && n.length <= 9) n = '0' + n; return n; };
@@ -174,7 +176,7 @@ function open(s, tog, tab){
 }
 //  地圖上任意一點
 async function spot(c, name, more, way){
-  const key = `p${c[0].toFixed(5)},${c[1].toFixed(5)}`, t = _townAtLatLng(c[1], c[0]); if(!t){ card('<div class="pc-t"><b>這裡沒有資料</b></div><div class="pc-n">這個位置不在臺灣的鄉鎮市區範圍內。</div>', [c[1], c[0]], null, key); return; }
+  const key = more && more.key || `p${c[0].toFixed(5)},${c[1].toFixed(5)}`, t = _townAtLatLng(c[1], c[0]); if(!t){ card('<div class="pc-t"><b>這裡沒有資料</b></div><div class="pc-n">這個位置不在臺灣的鄉鎮市區範圍內。</div>', [c[1], c[0]], null, key); return; }
   const o = {key, c, t:name || (more && more.t) || '選取的位置', sub:t.county + t.township, warn:more && more.warn}, el = show(way ? Object.assign(o, {way:{a:way.a, b:way.b, mode:km(way.a.c, way.b.c) < 3 ? 'walk' : 'car'}}) : o, way ? 'way' : 'near', !way); if(!el || name || more && more.t) return; const w = window.Route && await Route.where(c); if(w && el.isConnected && w.d < 200) el.querySelector('.pc-t b').textContent = o.t = `${w.n.replace(/^(台\S+線) (.+)$/, '$2（$1）')}${w.d < 25 ? '' : '附近'}`; if(o.way && o.way.a && o.way.a.c === c) o.way.a.n = o.t;
 }
 
@@ -218,8 +220,8 @@ function paintH(){
 async function house(ll){
   if(window.BldTip && BldTip.cur) ll = {lng:BldTip.cur.p[0], lat:BldTip.cur.p[1]};      // 指著屋頂時，那個位置對應的地面在建物後面，要用看到的那一棟
   const c = [ll.lng, ll.lat], [x, y] = tileOf(c); try{ await _lib('impact.js'); await Impact.base(); }catch(e){ return false; }
-  for(const D of await tile(x, y)) for(const b of polys(D, x, y)){ if(c[0] < b.b[0] || c[0] > b.b[2] || c[1] < b.b[1] || c[1] > b.b[3] || !inR(c[0], c[1], b.r)) continue; const k = HB.find(q=>q.r === b.r); if(k){ open(k.s, true); return true; }
-    spot(c, '', {t:b.h ? `約 ${Impact.floors(b.h * 2)} 層樓，高 ${b.h < 10 ? b.h.toFixed(1) : Math.round(b.h)} 公尺` : '這一棟建物', warn:''}); return true; } return false;
+  let n = 0; for(const D of await tile(x, y)) for(const b of polys(D, x, y)){ n++; if(c[0] < b.b[0] || c[0] > b.b[2] || c[1] < b.b[1] || c[1] > b.b[3] || !inR(c[0], c[1], b.r)) continue; const k = HB.find(q=>q.r === b.r); if(k){ open(k.s, true); return true; }
+    spot(c, '', {key:`b${x}/${y}/${n}`, t:b.h ? `約 ${Impact.floors(b.h * 2)} 層樓，高 ${b.h < 10 ? b.h.toFixed(1) : Math.round(b.h)} 公尺` : '這一棟建物', warn:''}); return true; } return false;
 }
 
 // ── 我的位置與附近 ───────────────────────────
@@ -240,7 +242,7 @@ async function goods(c){ try{ if(!_fac.data) _fac.data = await J('facilities.jso
 const cap = x=>{ const r = x.s.r.find(r=>r.k === 'shelter'), n = r && r.x && r.x[1]; return n ? `可收容 ${n.toLocaleString()} 人` : ''; };
 const item = (x, i)=>`<div class="pc-i"><button class="pc-l" data-i="${i}">${glyph(x.k, 28, {n:x.s.n}, x.s.r.find(r=>r.k === x.k))}<span>${esc(x.s.n)}<small>${Route.line(x.t)}</small><small class="dim">${dist(x.d)}${x.k === 'shelter' && cap(x) ? `　${cap(x)}` : ''}</small></span></button><button class="pc-go" data-go="${i}" aria-label="到${esc(x.s.n)}的路線" title="路線"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V11a4 4 0 0 1 4-4h8M14 3l4 4-4 4"/></svg></button></div>`;
 //  清單上的地方同時標在地圖上
-function dots(A){ if(nearG){ map.removeLayer(nearG); nearG = null; } if(!A || !A.length) return; nearG = L.layerGroup(A.map(x=>L.marker([x.s.c[1], x.s.c[0]], {pane:'plPane', keyboard:false, icon:L.divIcon({className:'pl pl-nr', html:glyph(x.k, 26, {n:x.s.n}, x.s.r.find(r=>r.k === x.k)), iconSize:[26, 26]})}).on('click', e=>{ L.DomEvent.stop(e); Places.at = Date.now(); open(x.s); }))).addTo(map); }
+function dots(A){ if(nearG){ map.removeLayer(nearG); nearG = null; } if(!A || !A.length) return; nearG = L.layerGroup(A.map(x=>L.marker([x.s.c[1], x.s.c[0]], {pane:'plPane', keyboard:false, icon:L.divIcon({className:'pl pl-nr', html:glyph(x.k, 26, {n:x.s.n}, x.s.r.find(r=>r.k === x.k)), iconSize:[26, 26]})}).on('click', e=>{ L.DomEvent.stop(e); Places.at = Date.now(); open(x.s, true); }))).addTo(map); }
 async function nearTab(box, o, el, go){
   box.innerHTML = '<div class="pc-n">查附近的資料…</div>'; const c = o.c, gp = goods(c), [a] = await Promise.all([around(c).catch(e=>(console.warn('附近', e.message), null)), window.Ahead && Ahead.load()]); if(!box.isConnected) return; if(!a){ box.innerHTML = '<div class="pc-n">附近的資料暫時讀不到，稍後再點一次。</div>'; return; }
   const nm = a.t.county + a.t.township, e = window.Ahead && Ahead.etr(a.t), r = window.Ahead && Ahead.rain(nm), w1 = window.Ahead ? Ahead.first(a.t) : {}; if(!o.s) el.querySelector('.pc-t small').textContent = nm + a.v + (o.acc ? `　誤差約 ${o.acc < 1000 ? Math.round(o.acc) + ' 公尺' : (o.acc / 1000).toFixed(1) + ' 公里'}` : '');
@@ -298,13 +300,13 @@ const cOf = e=>{ const r = map.getContainer().getBoundingClientRect(), q = map.c
 //  第一次回報常是網路推估的概略位置：誤差 50 公尺以內馬上用，否則等 3.5 秒取最準的一次；之後 12 秒內如果更準，藍點和卡片自己更新
 let me = null, here = null, halt = null, ask_ = 0; const KEEP = 'formosa-home', home = ()=>{ try{ const v = JSON.parse(localStorage.getItem(KEEP)); return Array.isArray(v) && v.length === 2 ? v : null; }catch(e){ return null; } };
 const locBtn = k=>{ const b = $('pl-loc'); if(!b) return; b.classList.toggle('busy', k === 'busy'); b.classList.toggle('on', k === 'on'); const t = k === 'on' ? '關閉我的位置' : k === 'busy' ? '定位中，按一下取消' : '我的位置'; b.title = t; b.setAttribute('aria-label', t); b.setAttribute('aria-pressed', k === 'on'); };
-function locOff(){ ask_++; if(halt) halt(); if(me){ map.removeLayer(me); me = null; } here = null; if(cardKey === 'me') closeCard(); locBtn(''); }
+function locOff(){ ask_++; if(halt) halt(); if(me){ map.removeLayer(me); me = null; } here = null; if(cardKey === 'me' || cardKey && window.Route && Route.G) closeCard(); locBtn(''); }      // 從我的位置出發的路線也一起收掉
 const pos = on=>new Promise((ok, no)=>{
   if(!navigator.geolocation) return no('這個瀏覽器不支援定位。'); let best = null, id = 0, given = 0; const stop = halt = ()=>{ clearTimeout(t1); clearTimeout(t2); navigator.geolocation.clearWatch(id); }, give = ()=>{ if(given) return; if(best){ given = 1; ok(here = best); } }, t1 = setTimeout(give, 3500), t2 = setTimeout(()=>{ stop(); if(!given && !best){ given = 1; no('定位逾時，移到窗邊或戶外再試一次。'); } }, 12000);
   id = navigator.geolocation.watchPosition(p=>{ const a = p.coords.accuracy; if(best && a > best.acc * .7) return; best = {c:[p.coords.longitude, p.coords.latitude], acc:a, at:Date.now()}; const late = given && !(here && here.fix); if(late) here = best; if(on && (late || !given)) on(best, late); if(a <= 50) give(); if(a <= 15) stop(); }, e=>{ if(best || given) return; given = 1; stop(); no(e.code === 1 ? '沒有開放定位權限。到瀏覽器的網站設定允許「位置」就能用。' : e.code === 3 ? '定位逾時，移到窗邊或戶外再試一次。' : '這台裝置現在定位不到。'); }, {enableHighAccuracy:true, timeout:11000, maximumAge:0});
 });
 function putMe(p){
-  const ll = [p.c[1], p.c[0]]; if(me) map.removeLayer(me); const ci = p.fix ? null : L.circle(ll, {radius:Math.min(p.acc, 8000), color:'#1d7ff0', weight:1.200, fillColor:'#1d7ff0', fillOpacity:.12, interactive:false}), m = L.marker(ll, {pane:'plPane', keyboard:false, draggable:!is3(), autoPan:true, icon:L.divIcon({className:'pl-me', iconSize:[24, 24]})}).on('click', e=>{ L.DomEvent.stop(e); Places.at = Date.now(); meCard(here); })
+  const ll = [p.c[1], p.c[0]]; if(me) map.removeLayer(me); const ci = p.fix ? null : L.circle(ll, {radius:Math.min(p.acc, 8000), color:'#1d7ff0', weight:1.200, fillColor:'#1d7ff0', fillOpacity:.12, interactive:false}), m = L.marker(ll, {pane:'plPane', keyboard:false, draggable:!is3(), autoPan:true, icon:L.divIcon({className:'pl-me', iconSize:[24, 24]})}).on('click', e=>{ L.DomEvent.stop(e); Places.at = Date.now(); cardKey === 'me' ? closeCard() : meCard(here); })
     .on('dragstart', ()=>{ if(ci && me) me.removeLayer(ci); }).on('dragend', ()=>{ const q = m.getLatLng(); fixMe([q.lng, q.lat]); }); me = L.layerGroup(ci ? [ci, m] : [m]).addTo(map);
 }
 function fixMe(c){ here = {c, acc:0, at:Date.now(), fix:1}; putMe(here); locBtn('on'); meCard(here); }
@@ -315,7 +317,7 @@ function meCard(p){
 }
 const askMe = ()=>pick(c=>fixMe(c), null, '點一下你現在的位置');
 async function locate(){
-  if(halt) halt(); const n = ++ask_; locBtn('busy'); let first = 1;
+  if(picking) pick(null); if(halt) halt(); const n = ++ask_; locBtn('busy'); let first = 1;
   try{ const p = await pos((q, late)=>{ if(n !== ask_) return; putMe(q); if(late){ if(cardKey === 'me') meCard(q); return; } if(first){ first = 0; map.setView([q.c[1], q.c[0]], q.acc > 2000 ? 12 : q.acc > 300 ? 14 : 16); } }), sv = home(); if(n !== ask_) return; if(p.acc > 150 && sv && km(sv, p.c) * 1000 < Math.max(p.acc * 1.5, 3000)){ here = {c:sv, acc:0, at:Date.now(), fix:1}; }      // 只有網路推估，而之前記過的位置就在這附近：用記住的
     putMe(here); map.setView([here.c[1], here.c[0]], here.acc > 2000 ? 12 : here.acc > 300 ? 14 : 16); locBtn('on'); meCard(here); }
   catch(m){ if(n !== ask_) return; locBtn(''); const t = typeof m === 'string' ? m : '定位失敗，稍後再試一次。'; if(typeof m !== 'string') console.warn('定位', m); card(`<div class="pc-t"><b>我的位置</b></div><div class="pc-n">${t}</div><div class="pc-a in"><button data-a="fix">在地圖上點我的位置</button></div>`, null, el=>el.querySelector('[data-a=fix]').onclick = askMe); }
@@ -369,9 +371,11 @@ const st = document.createElement('style'); st.textContent = `
 // ── 接到地圖 ───────────────────────────────
 const sync = ()=>{ clearTimeout(_q); _q = setTimeout(()=>{ render(); if(window.Exits) Exits.render(); }, 30); };
 map.on('moveend zoomend', ()=>{ if(!kinds().length){ if(G) clear(); return; } const z = Math.round(map.getZoom()); if(box && box.contains(map.getBounds()) && z === map._plz){ tidy(); return houses(); } map._plz = z; sync(); });
-const Loc = L.Control.extend({options:{position:'topleft'}, onAdd(){ const c = L.DomUtil.create('div', 'leaflet-bar leaflet-control'), a = L.DomUtil.create('a', '', c); a.id = 'pl-loc'; a.href = '#'; a.title = '我的位置'; a.setAttribute('role', 'button'); a.setAttribute('aria-label', '我的位置'); a.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.500"/><circle cx="12" cy="12" r="1.600" fill="currentColor" stroke="none"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3"/></svg>'; L.DomEvent.on(a, 'click', e=>{ L.DomEvent.stop(e); me || a.classList.contains('busy') ? locOff() : locate(); }); const p = L.DomUtil.create('a', '', c); p.id = 'pl-pick'; p.href = '#'; p.title = '選地點：看附近資訊與路線（也可以在地圖上按右鍵，手機長按）'; p.setAttribute('role', 'button'); p.setAttribute('aria-label', '選地點'); p.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.500c4.500-5 7-8.400 7-11.700a7 7 0 0 0-14 0c0 3.300 2.500 6.700 7 11.700z"/><circle cx="12" cy="9.700" r="2.500"/></svg>'; L.DomEvent.on(p, 'click', e=>{ L.DomEvent.stop(e); if(picking) return pick(null); pick(c=>spot(c), null, '點一下要查的位置'); p.classList.add('on'); }); L.DomEvent.disableClickPropagation(c); return c; }}); map.addControl(new Loc());
+const Loc = L.Control.extend({options:{position:'topleft'}, onAdd(){ const c = L.DomUtil.create('div', 'leaflet-bar leaflet-control'), a = L.DomUtil.create('a', '', c); a.id = 'pl-loc'; a.href = '#'; a.title = '我的位置'; a.setAttribute('role', 'button'); a.setAttribute('aria-label', '我的位置'); a.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.500"/><circle cx="12" cy="12" r="1.600" fill="currentColor" stroke="none"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3"/></svg>'; L.DomEvent.on(a, 'click', e=>{ L.DomEvent.stop(e); me || a.classList.contains('busy') ? locOff() : locate(); }); const p = L.DomUtil.create('a', '', c); p.id = 'pl-pick'; p.href = '#'; p.title = '選地點：看附近資訊與路線（也可以在地圖上按右鍵，手機長按）'; p.setAttribute('role', 'button'); p.setAttribute('aria-label', '選地點'); p.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.500c4.500-5 7-8.400 7-11.700a7 7 0 0 0-14 0c0 3.300 2.500 6.700 7 11.700z"/><circle cx="12" cy="9.700" r="2.500"/></svg>'; L.DomEvent.on(p, 'click', e=>{ L.DomEvent.stop(e); if(picking) return pick(null); if(p.classList.contains('on')) return closeCard(); pick(c=>spot(c), null, '點一下要查的位置'); p.classList.add('on'); }); L.DomEvent.disableClickPropagation(c); return c; }}); map.addControl(new Loc());
 //  雨量情境改變：打開著的卡片重算（適合的收容所、避開淹水的路線都會變）
 if(window.Rain) Rain.on(()=>{ const t = sheet && sheet.classList.contains('on') && sheet.querySelector('.pc-tabs [aria-selected=true]'); if(re_ && t) re_(t.dataset.t); });
 document.addEventListener('keydown', e=>{ if(e.key === 'Escape'){ if(picking) pick(null); else if(cardKey) closeCard(); } });
-window.Places = {esc, fit, depth4, K, glyph, sync, render, open, close:closeCard, card, links, load, list, legend, around, near, find, locate, locOff, pos, house, houses, spot, show, place:place_, pin, pick, goods, flood, dist, km, dry, rainShelter, tel, plainText, at:0, get here(){ return here; }, get key(){ return cardKey; }, get data(){ return P; }, get HB(){ return HB; }, _M:M};
+//  名冊上的公開電話（FORMOSA 說問電話時用）
+async function phone(i){ await load(); const s = P.s.find(s=>s.i === i); if(!s) return ''; for(const r of s.r){ const f = await raw(s, r).catch(()=>null), t = f && (f.tel || f.phone); if(t) return telTxt(String(t).split(/[,、;；]/)[0].trim()); } return ''; }
+window.Places = {phone, esc, fit, depth4, K, glyph, sync, render, open, close:closeCard, card, links, load, list, legend, around, near, find, locate, locOff, pos, house, houses, spot, show, place:place_, pin, pick, goods, flood, dist, km, dry, rainShelter, tel, plainText, at:0, get here(){ return here; }, get key(){ return cardKey; }, get data(){ return P; }, get HB(){ return HB; }, _M:M};
 })();

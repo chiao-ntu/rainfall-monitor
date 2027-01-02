@@ -120,14 +120,16 @@ const fill = (t, r)=>t.replace(/\{t\}/g, S.x.t.slice(3)).replace(/\{v\}/g, r && 
 
 // ── 面板 ─────────────────────────────────
 const TAB = [['set', '情境'], ['zone', '自訂範圍'], ['line', '時間軸'], ['doc', '文件']];
+//  開兵推前淹水情境有沒有開著：是兵推自己打開的，關掉兵推時就一起收起來，畫面回到原來的樣子
+let had = true;
 async function open(){
-  S.on = true; if(!S.x) S.x = restore(); if(!el){ el = document.createElement('div'); el.id = 'ex'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '自訂情境兵推'); document.body.appendChild(el); el.addEventListener('click', click); el.addEventListener('change', change); } el.hidden = false; document.body.classList.add('ex-on'); lit(); Places.close();
+  if(!S.on) had = !!_haz.flood; S.on = true; if(!S.x) S.x = restore(); if(!el){ el = document.createElement('div'); el.id = 'ex'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '自訂情境兵推'); document.body.appendChild(el); el.addEventListener('click', click); el.addEventListener('change', change); } el.hidden = false; document.body.classList.add('ex-on'); lit(); Places.close();
   const w = Rain.where(); if(w.length > 3) S.x.t = w; else if(S.x.t && !selected) focusTownship(S.x.t.slice(0, 3), S.x.t.slice(3)); if(!Rain.src() || !_haz.flood) await Rain.mode(Rain.src() || 'c'); await Promise.all([_lib('figs.js'), Cases.load(), Rain.areas()]).catch(e=>console.warn('兵推', e.message)); zonesDraw(); show(); again(); fit();
 }
 //  把兵推的鄉鎮市區移到畫面中間（右邊讓出面板的寬度）；已經在看那裡就不動
 function fit(){ const g = S.x.t && geo(S.x.t); if(!g) return; const b = bb(rings(g).flatMap(p=>p[0])), c = map.getCenter(), v = map.getBounds(), w = (b[2] - b[0]) / (v.getEast() - v.getWest()); if(c.lng > b[0] && c.lng < b[2] && c.lat > b[1] && c.lat < b[3] && w > .3) return; map.fitBounds([[b[1], b[0]], [b[3], b[2]]], innerWidth > 1000 ? {paddingTopLeft:[360, 90], paddingBottomRight:[500, 40]} : {padding:[20, 90]}); }
 const lit = ()=>{ const b = $('bDrill'); if(b) b.classList.toggle('on', S.on); };
-function close(){ S.on = false; lit(); Rain.peak(null); stopDraw(); if(el) el.hidden = true; document.body.classList.remove('ex-on'); if(lay){ map.removeLayer(lay); lay = null; } }
+function close(){ S.on = false; lit(); Rain.peak(null); stopDraw(); if(el) el.hidden = true; document.body.classList.remove('ex-on'); if(lay){ map.removeLayer(lay); lay = null; } if(!had && _haz.flood && window.Rain) Rain.close(); had = true; }
 let _g = 0, _gt = 0; function again(){ if(!S.on) return; clearTimeout(_gt); _gt = setTimeout(async()=>{ const n = ++_g; S.busy = true; const b = el.querySelector('.ex-w'); if(b) b.hidden = false; try{ const r = await build(); if(n !== _g) return; S.r = r; save(); }catch(e){ console.warn('兵推', e); } S.busy = false; if(n === _g) show(); }, 250); }
 const inp = (l, k, t = 'text', o = '')=>`<label class="ex-f"><span>${l}</span><input type="${t}" data-x="${k}" value="${esc(S.x[k])}" ${o}></label>`;
 function show(){
@@ -200,7 +202,7 @@ function drawLine(){
 }
 function stopDraw(){ if(!drawing) return; clearInterval(drawing.raf); drawing.ov.remove(); drawing = null; if(el) el.classList.remove('low'); }
 function endDraw(){ const d = drawing; if(!d || d.p.length < 3) return; stopDraw(); S.x.zones.push({id:Date.now().toString(36), k:d.k, n:'', why:WHY[0], d:d.k === 'mud' ? 1 : 1.5, h:Math.round((S.r ? S.r.H : 24) * .5), p:d.p}); zonesDraw(); show(); again(); }
-function zonesDraw(){ if(lay) map.removeLayer(lay); lay = L.layerGroup(); if(!map.getPane('exPane')){ map.createPane('exPane'); map.getPane('exPane').style.zIndex = 605; } const C = {.3:'#b9dbf8', .5:'#7cb9ee', 1:'#3d8bd6', 1.5:'#3d8bd6', 2:'#1a57ab', 3:'#0a2a66'}; for(const z of S.x ? S.x.zones : []) lay.addLayer(L.polygon(z.p.map(p=>[p[1], p[0]]), {pane:'exPane', color:z.k === 'mud' ? '#6b4216' : '#06315f', weight:2.5, fillColor:z.k === 'mud' ? '#b0793a' : C[z.d] || '#3d8bd6', fillOpacity:.72}).bindTooltip(`<b>${esc(z.n || '自訂範圍')}</b><br>${z.k === 'mud' ? '土砂' : '淹水'} ${z.d} 公尺`, {sticky:true})); if(S.on) lay.addTo(map); }
+function zonesDraw(){ if(lay) map.removeLayer(lay); lay = L.layerGroup(); if(!map.getPane('exPane')){ map.createPane('exPane'); map.getPane('exPane').style.zIndex = 605; } const C = {.3:'#b9dbf8', .5:'#7cb9ee', 1:'#3d8bd6', 1.5:'#3d8bd6', 2:'#1a57ab', 3:'#0a2a66'}; for(const z of S.x ? S.x.zones : []) lay.addLayer(L.polygon(z.p.map(p=>[p[1], p[0]]), {pane:'exPane', wet:z.k !== 'mud', color:z.k === 'mud' ? '#6b4216' : '#06315f', weight:2.5, fillColor:z.k === 'mud' ? '#b0793a' : C[z.d] || '#3d8bd6', fillOpacity:.72}).bindTooltip(`<b>${esc(z.n || '自訂範圍')}</b><br>${z.k === 'mud' ? '土砂' : '淹水'} ${z.d} 公尺`, {sticky:true})); if(S.on) lay.addTo(map); }
 
 // ── 文件與圖表：按到才載入（figs.js 畫圖、exdoc.js 寫文件、ooxml.js 產檔） ────────────
 const LV = (h, mm)=>mm >= 500 ? '超大豪雨' : mm >= 350 || h <= 3 && mm >= 200 ? '大豪雨' : mm >= 200 || h <= 3 && mm >= 100 ? '豪雨' : '大雨';      // 中央氣象署的雨量分級（2020 年 3 月起）：大雨 24 小時 80 或 1 小時 40、豪雨 200 或 3 小時 100、大豪雨 350 或 3 小時 200、超大豪雨 24 小時 500 毫米以上

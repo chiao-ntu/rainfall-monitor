@@ -9,7 +9,7 @@
 'use strict';
 const {MM, codes, lvl} = FR, CLS = ['0.3–0.5 公尺', '0.5–1 公尺', '1–2 公尺', '2–3 公尺', '3 公尺以上'], LOW = '0–0.3 公尺或不淹水', PAL = ['#b9dbf8', '#7cb9ee', '#3d8bd6', '#1a57ab', '#0a2a66'];
 //  深度級距：0–0.3、0.3–0.5、0.5–1、1–2、2–3、3 公尺以上。水利署的圖從 0.3 公尺開始畫，所以 0–0.3 公尺和不淹水分不開，兩者合成一列、不上色
-const HOT = '#e8432e', ZONE = '#f6c667', DRY = '#9aa8b5', FLOOR = 3.3, ZT = 14, EXT = 8192, N14 = 2 ** ZT, EM = 900, LEN = 15000, CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const HOT = '#e8432e', SOAK = '#ffb02e', ZONE = '#f6c667', DRY = '#9aa8b5', FLOOR = 3.3, ZT = 14, EXT = 8192, N14 = 2 ** ZT, EM = 900, LEN = 15000, CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 //  E：3D 判斷坡地有沒有達到警戒值用的雨量（自訂＝這場雨；預報、案例＝畫面中央那個鄉鎮市區的有效累積雨量）
 const S = {on:false, haz:'flood', sub:'', h:24, R:500, get E(){ if(Rain.custom()) return Rain.cur().mm; const w = near(), no = w && Effect.zones(w)[0], v = no && Effect.pct(no); return v == null ? 0 : v * S.Z[no][1]; }, get play(){ return !!Rain.running; }, spin:false, ex:1, tw:null, D:null, Z:null, vil:null};      // sub：坡地只看 df 土石流或 la 大規模崩塌，空的兩種都看
 const $ = i=>document.getElementById(i), nf = v=>Math.round(v).toLocaleString(), esc = s=>String(s).replace(/[&<>"]/g, c=>({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
@@ -85,10 +85,11 @@ function build(){
 }
 //  點一棟建物：高度、下到多少毫米會淹到各深度、在哪一處影響範圍內
 async function pick(e){
-  if(!S.on || map.getZoom() < 14) return; if(window.BldTip && BldTip.cur) e = {latlng:L.latLng(BldTip.cur.p[1], BldTip.cur.p[0])}; const X = lng2x(e.latlng.lng) * N14, Y = lat2y(e.latlng.lat) * N14, x = Math.floor(X), y = Math.floor(Y), px = (X - x) * EXT, py = (Y - y) * EXT;
-  for(const D of await flat(x, y).catch(()=>[])) for(let i = 0; i < D.n; i++){ const B = D.box; if(px < B[i * 4] || py < B[i * 4 + 1] || px > B[i * 4 + 2] || py > B[i * 4 + 3]) continue; let q = false; for(let a = D.at[i], b = D.at[i + 1] - 1; a < D.at[i + 1]; b = a++){ const xa = D.xy[2 * a], ya = D.xy[2 * a + 1], xb = D.xy[2 * b], yb = D.xy[2 * b + 1]; if((ya > py) !== (yb > py) && px < (xb - xa) * (py - ya) / (yb - ya) + xa) q = !q; } if(!q) continue;
+  if(!S.on || map.getZoom() < 14 || !(window.BldTip && BldTip.cur) && typeof _hoverTip !== 'undefined' && _hoverTip) return; const P0 = window.Places; if(P0) P0.at = Date.now() + 60; const had = P0 && P0.key; if(window.BldTip && BldTip.cur) e = {latlng:L.latLng(BldTip.cur.p[1], BldTip.cur.p[0])}; const X = lng2x(e.latlng.lng) * N14, Y = lat2y(e.latlng.lat) * N14, x = Math.floor(X), y = Math.floor(Y), px = (X - x) * EXT, py = (Y - y) * EXT;
+  let off = 0; for(const D of await flat(x, y).catch(()=>[])){ const o0 = off; off += D.n; for(let i = 0; i < D.n; i++){ const B = D.box; if(px < B[i * 4] || py < B[i * 4 + 1] || px > B[i * 4 + 2] || py > B[i * 4 + 3]) continue; let q = false; for(let a = D.at[i], b = D.at[i + 1] - 1; a < D.at[i + 1]; b = a++){ const xa = D.xy[2 * a], ya = D.xy[2 * a + 1], xb = D.xy[2 * b], yb = D.xy[2 * b + 1]; if((ya > py) !== (yb > py) && px < (xb - xa) * (py - ya) / (yb - ya) + xa) q = !q; } if(!q) continue;
     const h = D.h[i], no = D.fl[i] & 1, z = D.zone[i] >= 0 ? D.zones[D.zone[i]] : null, Q = z && S.Z[z], W = FR.DEP.slice(0, 5).map((d, k)=>[d, FR.mmOf(S.h, D.th[i * 5 + k])]).filter(([, m], k, A)=>m < Infinity && (k === 4 || A[k + 1][1] > m)).map(([d, m])=>`${m.toLocaleString()} 毫米：淹到 ${d} 公尺${trapped(d, no ? 0 : h) ? '，沒有不淹水的樓層' : ''}`);
-    Places.spot([e.latlng.lng, e.latlng.lat], '', {t:no ? '這一棟沒有高度資料' : `約 ${floors(h)} 層樓，高 ${h < 20 ? (h / 2).toFixed(1) : Math.round(h / 2)} 公尺`, warn:(W.length ? `<div class="pc-w wet">${S.h} 小時雨量與周圍水深<br>${W.join('<br>')}</div>` : '') + (Q ? `<div class="pc-w slope">在影響範圍內：${esc(z)}，警戒值 ${Q[1] || '—'} 毫米</div>` : '')}); return; }
+    Places.spot([e.latlng.lng, e.latlng.lat], '', {key:`b${x}/${y}/${o0 + i + 1}`, t:no ? '這一棟沒有高度資料' : `約 ${floors(h)} 層樓，高 ${h < 20 ? (h / 2).toFixed(1) : Math.round(h / 2)} 公尺`, warn:(W.length ? `<div class="pc-w wet">${S.h} 小時雨量與周圍水深<br>${W.join('<br>')}</div>` : '') + (Q ? `<div class="pc-w slope">在影響範圍內：${esc(z)}，警戒值 ${Q[1] || '—'} 毫米</div>` : '')}); return; }
+  } if(had && P0.key === had) P0.close();      // 點在沒有建物的地方：收起卡片
 }
 //  土石流、大規模崩塌的影響範圍與溪流（達到警戒值就變紅）
 const zsty = z=>{ const on = alarm(z.k), no = !of(z.k); if(no) return {color:'#9aa8b5', fillColor:'#9aa8b5', fillOpacity:.08, weight:.8, on:-1}; return {color:on ? z.t === 'la' ? '#7a0f6b' : '#8f1409' : '#c9820a', fillColor:on ? z.t === 'la' ? '#b5179e' : '#d62f1f' : '#f2b134', fillOpacity:on ? .5 : .22, weight:1.3, on}; };
@@ -205,5 +206,6 @@ async function toggle(v, o){
 }
 let _sel = null; function sel(){ if(!S.on || !S.D) return; const w = where(); if(w !== _sel){ _sel = w; S.vil = S.pick = null; S.more = S.allv = false; } sync(); }
 Rain.on(()=>sync());
-window.Impact = {S, toggle, haz, panel:sel, sync, go, play, stop, refresh, hour, depthOf, wdepth, trapped, cls, alarm, tile, ctys, lng2x, lat2y, x2lng, y2lat, CLS, PAL, HOT, ZONE, ZT, EXT, N14, on:f=>hooks.push(f), base, list, rows, floors, spot};
+const inRing = (p, r)=>{ let q = false; for(let i = 0, j = r.length - 1; i < r.length; j = i++) if((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) q = !q; return q; };
+window.Impact = {S, inRing, toggle, haz, panel:sel, sync, go, play, stop, refresh, hour, depthOf, wdepth, trapped, cls, alarm, tile, ctys, lng2x, lat2y, x2lng, y2lat, CLS, PAL, HOT, SOAK, ZONE, ZT, EXT, N14, on:f=>hooks.push(f), base, list, rows, floors, spot};
 })();
